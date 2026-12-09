@@ -19,6 +19,7 @@
 #include "input/device_context.hpp"
 #include "light/directional.hpp"
 #include "mesh_preview.hpp"
+#include "player_controller.hpp"
 #include "voxel/renderer.hpp"
 #include "voxel/rendering_system.hpp"
 #include "voxel/mesher.hpp"
@@ -37,8 +38,6 @@ namespace
 	using Clock = std::chrono::steady_clock;
 	constexpr auto FixedTick = std::chrono::milliseconds(16);
 	constexpr auto MaximumFrame = std::chrono::milliseconds(250);
-	constexpr float WalkSpeed = 4;
-	constexpr float JumpSpeed = 5;
 	constexpr Vector3 Spawn{0, 0.8f, 6};
 	constexpr Vector2UInt Resolution{960, 540};
 
@@ -54,13 +53,12 @@ namespace
 		std::vector<std::unique_ptr<Entity3D>> _objects;
 		Entity3D *_player = nullptr;
 		PhysicsComponent3D *_physics = nullptr;
+		vaylora::PlayerController *_controller = nullptr;
 		ColorMesh3DRenderer *_playerRenderer = nullptr;
 		EngineWidget _viewport;
 		Clock::duration _accumulator{};
 		Clock::duration _simulationTime{};
-		bool _previousSpace = false;
 		bool _previousF = false;
-		bool _jumpPending = false;
 		bool _firstPerson = false;
 
 		Entity3D &add(const std::string &name, const Vector3 &position, const Geometry::Mesh &mesh, const RGB &color)
@@ -138,24 +136,8 @@ namespace
 			_camera.transform().setRotation(Quaternion::lookAt(eye, target));
 		}
 
-		void tick(const Keyboard &keyboard, Profiler &profiler)
+		void tick(Profiler &profiler)
 		{
-			const auto pressed = [&](Keyboard::Key key) {
-				return keyboard[key] == InputState::Down ? 1.0f : 0.0f;
-			};
-			Vector3 direction{pressed(Keyboard::D) - pressed(Keyboard::Q), 0, pressed(Keyboard::S) - pressed(Keyboard::Z)};
-			if (direction != Vector3{})
-			{
-				direction = direction.normalized() * Vector3{WalkSpeed, WalkSpeed, WalkSpeed};
-			}
-			const bool grounded = _physics->isGrounded();
-			direction.y = grounded ? 0 : _physics->velocity().y;
-			if (_jumpPending && grounded)
-			{
-				direction.y = JumpSpeed;
-			}
-			_jumpPending = false;
-			_physics->setVelocity(direction);
 			_simulationTime += FixedTick;
 			UpdateContext fixed{_simulationTime, FixedTick, profiler};
 			_engine.updateState(fixed);
@@ -170,9 +152,8 @@ namespace
 	protected:
 		void _updateState(UpdateContext &context, DeviceContext &device) override
 		{
-			const bool space = device.keyboard[Keyboard::Space] == InputState::Down;
+			_controller->sampleInput(device.keyboard);
 			const bool toggle = device.keyboard[Keyboard::F] == InputState::Down;
-			_jumpPending = _jumpPending || (space && !_previousSpace);
 			if (toggle && !_previousF)
 			{
 				_firstPerson = !_firstPerson;
@@ -185,12 +166,11 @@ namespace
 					_playerRenderer->activate();
 				}
 			}
-			_previousSpace = space;
 			_previousF = toggle;
 			_accumulator += (std::min)(context.deltaTime, std::chrono::duration_cast<Clock::duration>(MaximumFrame));
 			while (_accumulator >= FixedTick)
 			{
-				tick(device.keyboard, context.profiler);
+				tick(context.profiler);
 				_accumulator -= FixedTick;
 			}
 			camera();
@@ -231,6 +211,8 @@ namespace
 			ramp.transform().rotate({45,0,0});
 			_player = &add("player", Spawn, Geometry::Primitives::capsule({}, 0.35f, 0.45f), {0.05f, 0.4f, 1});
 			_physics = &_player->addComponent<PhysicsComponent3D>();
+			_controller = &_player->addBehaviour<vaylora::PlayerController>();
+			_controller->activate();
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
 			_physics->setGravityEnabled(true);
 			_physics->setStepHeight(0.35f);

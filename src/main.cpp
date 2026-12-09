@@ -91,9 +91,9 @@ namespace
 
 		void terrain()
 		{
-			_atlas = Image::open("resources/texture/grass.bmp");
+			_atlas = Image::open("resources/texture/atlas.png");
 			Material::Builder material;
-			material.add("albedo", _atlas, Texture::Section::whole);
+			material.add("albedo", _atlas, Texture::Section::fromPixels(_atlas.size(), {0, 0}, {16, 16}));
 			Voxel::Palette::Builder palette;
 			palette.setMaterial("grass", material.build());
 			_palette = palette.build();

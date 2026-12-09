@@ -23,7 +23,7 @@
 #include "player_locomotion.hpp"
 #include "services/translator.hpp"
 #include <filesystem>
-#include <string_view>
+#include "system/argument_parser.hpp"
 #include "shortcut_center.hpp"
 #include "world_debug_screen.hpp"
 #include "voxel/renderer.hpp"
@@ -252,8 +252,16 @@ int main(int argc, char** argv)
         bind("MoveLeft",spk::Keyboard::Q);
         bind("MoveRight",spk::Keyboard::D);
         bind("Jump",spk::Keyboard::Space);
-        const bool french = argc > 1 && std::string_view(argv[1]) == "--lang=fr";
-        vlr::Services::Translator.append(std::filesystem::path(french ? "assets/translations/fr.json" : "assets/translations/en.json"));
+        spk::ArgumentParser arguments;
+        arguments.setSynopsis("Vaylora [--lang=fr|en]");
+        arguments.addOption({"lang", 'l', "Interface language (fr or en)", 1, "en"});
+        arguments.addOption({"help", 'h', "Show help"});
+        arguments.parse(argc, argv);
+        if (arguments.has("help")) { arguments.printHelp(); return EXIT_SUCCESS; }
+        const auto& option = arguments.get("lang");
+        const auto language = option.values.empty() ? option.defaultValue.value_or("en") : option.values.front();
+        if (language != "fr" && language != "en") throw std::invalid_argument("Unsupported language: " + language);
+        vlr::Services::Translator.append(std::filesystem::path("resources/i18n") / (language + ".json"));
         spk::Application application;
 		auto &window = application.createWindow("character movement", {.title = vlr::Services::Translator.translate("window.title"), .area = {.anchor = {100, 100}, .size = Resolution}});
 		WorldWidget showcase(&window.root());

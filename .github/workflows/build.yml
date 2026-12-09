@@ -3,8 +3,37 @@ name: Build
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          vcpkg install glew:x64-windows stb:x64-windows
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+      - name: Package Windows executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item build/Release/Vaylora.exe package/Vaylora.exe
+          Compress-Archive -Path package/* -DestinationPath Vaylora-Windows-x64.zip -Force
+      - name: Upload downloadable Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vaylora-Windows-x64
+          path: Vaylora-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
   linux:
     runs-on: ubuntu-24.04
     steps:

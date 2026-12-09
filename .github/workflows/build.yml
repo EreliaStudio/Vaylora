@@ -43,16 +43,3 @@ jobs:
           path: Vaylora-Windows-x64.zip
           if-no-files-found: error
           retention-days: 30
-
-  linux:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install graphics dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libglew-dev libgl1-mesa-dev libstb-dev
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build
-        run: cmake --build build --config Release --parallel 2

@@ -6,7 +6,7 @@
 #include "geometry/geometric_mesh.hpp"
 #include "geometry/mesh_3d.hpp"
 
-namespace vaylora
+namespace vlr
 {
 	// Visualize the exact indexed collision surface, with one flat normal
 	// per triangle. Never regenerate a second approximation of a primitive.

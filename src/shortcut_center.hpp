@@ -1,25 +1,25 @@
 #pragma once
 #include <functional>
-#include <map>
-#include "input/device_context.hpp"
+#include <vector>
+#include "services/action_mapper.hpp"
 #include "ui/widget.hpp"
-namespace vaylora {
+namespace vlr {
 class ShortcutCenter final : public spk::Widget {
-    struct Binding { std::function<void()> action; bool down = false; };
-    std::map<spk::Keyboard::Key, Binding> _bindings;
+    struct Binding { const spk::ActionMapper::Control* control; std::function<void()> action; bool down=false; };
+    std::vector<Binding> _bindings;
 protected:
-    void _updateState(spk::UpdateContext&, spk::DeviceContext& device) override {
-        for (auto& [key, binding] : _bindings) {
-            const bool down = device.keyboard[key] == spk::InputState::Down;
-            const bool trigger = down && !binding.down;
-            binding.down = down;
-            if (trigger) binding.action();
+    void _updateState(spk::UpdateContext&,spk::DeviceContext& device) override {
+        for(auto& b:_bindings) {
+            const bool down=b.control->matches(device);
+            const bool trigger=down&&!b.down;
+            b.down=down;
+            if(trigger) b.action();
         }
     }
 public:
-    explicit ShortcutCenter(spk::Widget* parent) : Widget("Shortcut center", parent) { activate(); }
-    void bind(spk::Keyboard::Key key, std::function<void()> action) {
-        _bindings.insert_or_assign(key, Binding{std::move(action)});
+    explicit ShortcutCenter(spk::Widget* parent):Widget("Shortcut center",parent){activate();}
+    void bind(const std::string& name,std::function<void()> action) {
+        _bindings.push_back({&Services::ActionMapper.control(name),std::move(action)});
     }
 };
 }

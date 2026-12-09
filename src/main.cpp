@@ -20,6 +20,8 @@
 #include "light/directional.hpp"
 #include "mesh_preview.hpp"
 #include "player_controller.hpp"
+#include "shortcut_center.hpp"
+#include "world_debug_screen.hpp"
 #include "voxel/renderer.hpp"
 #include "voxel/rendering_system.hpp"
 #include "voxel/mesher.hpp"
@@ -56,6 +58,8 @@ namespace
 		vaylora::PlayerController *_controller = nullptr;
 		ColorMesh3DRenderer *_playerRenderer = nullptr;
 		EngineWidget _viewport;
+		vaylora::ShortcutCenter _shortcuts{this};
+		std::unique_ptr<vaylora::WorldDebugScreen> _debug;
 		Clock::duration _accumulator{};
 		Clock::duration _simulationTime{};
 		bool _previousF = false;
@@ -222,6 +226,9 @@ namespace
 			_viewport.setGeometry(geometry().atOrigin());
 			_viewport.setEngine(&_engine);
 			_viewport.activate();
+			_debug = std::make_unique<vaylora::WorldDebugScreen>(this, _player->transform(), *_physics);
+			_debug->setGeometry(geometry().atOrigin());
+			_shortcuts.bind(Keyboard::F7, [this] { _debug->toggleVisibility(); });
 			activate();
 		}
 	};
@@ -232,7 +239,7 @@ int main()
 	try
 	{
 		spk::Application application;
-		auto &window = application.createWindow("character movement", {.title = "Vaylora | ZQSD / Space / F camera", .area = {.anchor = {100, 100}, .size = Resolution}});
+		auto &window = application.createWindow("character movement", {.title = "Vaylora | ZQSD / Space / F camera / F7 debug", .area = {.anchor = {100, 100}, .size = Resolution}});
 		WorldWidget showcase(&window.root());
 		return application.run();
 	} catch (const std::exception &error)

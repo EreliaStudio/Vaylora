@@ -43,15 +43,15 @@ jobs:
       - name: Install software OpenGL for golden tests
         shell: pwsh
         run: ./tools/ci/install-mesa.ps1 -Destination build/Release
-      - name: Render and compare menu
-        run: ctest --test-dir build -C Release -R MainMenuGoldenTest --verbose --output-on-failure --no-tests=error --timeout 120 --output-junit golden-results.xml
-      - name: Upload menu capture
+      - name: Render and compare gameplay goldens
+        run: ctest --test-dir build -C Release -L Golden --verbose --output-on-failure --no-tests=error --timeout 120 --output-junit golden-results.xml
+      - name: Upload gameplay captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: MainMenu-Golden
+          name: World-Goldens
           path: |
-            build/golden-output/*.png
+            build/golden-output/**
             build/golden-results.xml
             build/Testing/Temporary/LastTest.log
           if-no-files-found: error

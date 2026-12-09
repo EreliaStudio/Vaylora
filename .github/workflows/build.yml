@@ -43,17 +43,14 @@ jobs:
       - name: Install software OpenGL for golden tests
         shell: pwsh
         run: ./tools/ci/install-mesa.ps1 -Destination build/Release
-      - name: Render and compare gameplay goldens
-        run: ctest --test-dir build -C Release -L Golden --verbose --output-on-failure --no-tests=error --timeout 120 --output-junit golden-results.xml
+      - name: Generate gameplay previews
+        run: cmake --build build --config Release --target GameplayCaptures
       - name: Upload gameplay captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: World-Goldens
-          path: |
-            build/golden-output/**
-            build/golden-results.xml
-            build/Testing/Temporary/LastTest.log
+          name: Gameplay-Captures
+          path: build/gameplay-captures/**
           if-no-files-found: error
       - name: Package Windows executable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

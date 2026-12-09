@@ -22,6 +22,8 @@
 #include "player_controller.hpp"
 #include "player_locomotion.hpp"
 #include "services/translator.hpp"
+#include <filesystem>
+#include <string_view>
 #include "shortcut_center.hpp"
 #include "world_debug_screen.hpp"
 #include "voxel/renderer.hpp"
@@ -237,7 +239,7 @@ namespace
 	};
 }
 
-int main()
+int main(int argc, char** argv)
 {
 	try
 	{
@@ -250,7 +252,8 @@ int main()
         bind("MoveLeft",spk::Keyboard::Q);
         bind("MoveRight",spk::Keyboard::D);
         bind("Jump",spk::Keyboard::Space);
-        vlr::Services::Translator.append("window.title","Vaylora | ZQSD / Space / F camera / F7 debug");
+        const bool french = argc > 1 && std::string_view(argv[1]) == "--lang=fr";
+        vlr::Services::Translator.append(std::filesystem::path(french ? "assets/translations/fr.json" : "assets/translations/en.json"));
         spk::Application application;
 		auto &window = application.createWindow("character movement", {.title = vlr::Services::Translator.translate("window.title"), .area = {.anchor = {100, 100}, .size = Resolution}});
 		WorldWidget showcase(&window.root());

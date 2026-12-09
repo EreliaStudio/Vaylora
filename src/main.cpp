@@ -32,8 +32,7 @@
 #include "voxel/mesher.hpp"
 #include "voxel/palette.hpp"
 #include "container/json/object.hpp"
-#include <array>
-#include <span>
+#include "graphics/image.hpp"
 #include "rendering/engine/camera_component3d.hpp"
 #include "rendering/engine/color_mesh_3d_renderer.hpp"
 #include "rendering/engine/engine.hpp"
@@ -92,20 +91,7 @@ namespace
 
 		void terrain()
 		{
-			std::array<std::uint8_t, 16 * 16 * 4> pixels{};
-			for (unsigned y = 0; y < 16; ++y)
-				for (unsigned x = 0; x < 16; ++x)
-				{
-					const auto i = (y * 16 + x) * 4;
-					const int shade = int((x * 17 + y * 31 + x * y * 7) % 23);
-					const bool edge = x == 0 || y == 0;
-					pixels[i] = edge ? 75 : 105 + shade;
-					pixels[i + 1] = edge ? 91 : 135 + shade;
-					pixels[i + 2] = edge ? 65 : 85 + shade;
-					pixels[i + 3] = 255;
-				}
-			_atlas.setPixels(std::span<const std::uint8_t>(pixels), {16,16}, Texture::Format::RGBA);
-			_atlas.validate();
+			_atlas = Image::open("resources/texture/grass.bmp");
 			Material::Builder material;
 			material.add("albedo", _atlas, Texture::Section::whole);
 			Voxel::Palette::Builder palette;
@@ -122,8 +108,8 @@ namespace
 			const auto definitions = registry.build();
 			Voxel::Volume::Builder volume({20,1,20});
 			volume.bind(definitions);
-			for (int z = 0; z < 20; ++z)
-				for (int x = 0; x < 20; ++x)
+			for (unsigned z = 0; z < 20; ++z)
+				for (unsigned x = 0; x < 20; ++x)
 					volume.set({x,0,z}, 1);
 			auto floor = std::make_unique<Entity3D>("voxel floor");
 			floor->transform().place({-10,-1,-10});

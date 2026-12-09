@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  GALLIUM_DRIVER: llvmpipe
+  MESA_GL_VERSION_OVERRIDE: '4.6'
+  MESA_GLSL_VERSION_OVERRIDE: '460'
+
 jobs:
   windows:
     runs-on: windows-2022
@@ -35,14 +40,21 @@ jobs:
       - name: Build
         id: build
         run: cmake --build build --config Release --parallel 2
+      - name: Install software OpenGL for golden tests
+        shell: pwsh
+        run: ./tools/ci/install-mesa.ps1 -Destination build/Release
       - name: Render and compare menu
-        run: ctest --test-dir build -C Release -R MainMenuGoldenTest --output-on-failure
+        run: ctest --test-dir build -C Release -R MainMenuGoldenTest --verbose --output-on-failure --no-tests=error --timeout 120 --output-junit golden-results.xml
       - name: Upload menu capture
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: MainMenu-Golden
-          path: build/golden-output/*.png
+          path: |
+            build/golden-output/*.png
+            build/golden-results.xml
+            build/Testing/Temporary/LastTest.log
+          if-no-files-found: error
       - name: Package Windows executable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
@@ -51,7 +63,7 @@ jobs:
           Copy-Item build/Release/Vaylora.exe package/Vaylora.exe
           Copy-Item build/Release/assets package/assets -Recurse
           Copy-Item build/Release/resources package/resources -Recurse
-          Get-ChildItem build/Release -Filter *.dll | Copy-Item -Destination package
+          # Mesa is only for CI; the game uses the system graphics driver.
           Compress-Archive -Path package/* -DestinationPath Vaylora-Windows-x64.zip -Force
       - name: Upload downloadable Windows build
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

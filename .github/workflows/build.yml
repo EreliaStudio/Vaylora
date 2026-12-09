@@ -13,11 +13,25 @@ jobs:
       - name: Install dependencies
         shell: pwsh
         run: |
-          vcpkg install glew:x64-windows stb:x64-windows
+          vcpkg install glew:x64-windows-static stb:x64-windows-static
+      - name: Download verified Sparkle SDK
+        shell: pwsh
+        run: |
+          $tag = "sparkle-v0.1.5-g74a31532564978d18ab104cd668da05d8b5c1b3b"
+          $name = "sparkle-0.1.5-g74a31532564978d18ab104cd668da05d8b5c1b3b-windows-x64-clangcl-static-release.zip"
+          $base = "https://github.com/EreliaStudio/Sparkle/releases/download/$tag"
+          Invoke-WebRequest "$base/$name" -OutFile sdk.zip
+          Invoke-WebRequest "$base/$name.sha256" -OutFile sdk.sha256
+          $expected = ((Get-Content sdk.sha256 -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash sdk.zip -Algorithm SHA256).Hash -ne $expected) { throw "SDK checksum mismatch" }
+          Expand-Archive sdk.zip -DestinationPath sdk
+          $config = Get-ChildItem sdk -Recurse -Filter sparkleConfig.cmake | Select-Object -First 1
+          if (!$config) { throw "SDK config missing" }
+          "SPARKLE_DIR=$($config.Directory.FullName)" >> $env:GITHUB_ENV
       - name: Configure
         shell: pwsh
         run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DVCPKG_TARGET_TRIPLET=x64-windows-static -Dsparkle_DIR="$env:SPARKLE_DIR" -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
       - name: Build
         id: build
         run: cmake --build build --config Release --parallel 2

@@ -19,7 +19,7 @@ if(BUILD_TESTING)
         DEPENDS WorldGoldenTest
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         VERBATIM)
-    foreach(scenario WorldOverview VoxelShapes CharacterMovement CharacterCollision CharacterStairs CharacterSlope CharacterJump CharacterRespawn)
+    foreach(scenario VoxelCube VoxelSlope VoxelSlab VoxelStair RoomOverview RoomTravelling ThirdPersonTraversal)
         add_custom_command(TARGET GameplayCaptures POST_BUILD
             COMMAND $<TARGET_FILE:WorldGoldenTest> "${CMAKE_BINARY_DIR}/gameplay-captures" ${scenario}
             VERBATIM)

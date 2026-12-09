@@ -5,7 +5,7 @@ include(FetchContent)
 
 set(SPARKLE_BUILD_GRAPHICS ON CACHE BOOL "" FORCE)
 set(SPARKLE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(SPARKLE_BUILD_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SPARKLE_BUILD_TEST_LIBRARY ON CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
     Sparkle
@@ -19,3 +19,11 @@ FetchContent_MakeAvailable(Sparkle)
 add_executable(Vaylora src/main.cpp)
 target_compile_features(Vaylora PRIVATE cxx_std_23)
 target_link_libraries(Vaylora PRIVATE sparkle::sparkle)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(MainMenuGoldenTest tests/main_menu_golden.cpp)
+    target_include_directories(MainMenuGoldenTest PRIVATE src)
+    target_link_libraries(MainMenuGoldenTest PRIVATE Sparkle::TestLibrary)
+    add_test(NAME MainMenuGoldenTest COMMAND MainMenuGoldenTest "${CMAKE_BINARY_DIR}/golden-output" "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/main_menu.png")
+endif()

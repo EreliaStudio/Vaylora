@@ -3,7 +3,7 @@
 #include <memory>
 #include <string>
 #include "ui/widget/text_label.hpp"
-namespace vaylora {
+namespace vlr {
 class DebugScreen : public spk::Widget {
     static constexpr unsigned Columns = 5, Rows = 20;
     struct Cell { std::unique_ptr<spk::TextLabel> label; std::string text; };

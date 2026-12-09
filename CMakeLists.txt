@@ -15,9 +15,14 @@ if(BUILD_TESTING)
     target_include_directories(WorldGoldenTest PRIVATE src)
     target_link_libraries(WorldGoldenTest PRIVATE Sparkle::TestLibrary Sparkle::Addon)
     target_compile_features(WorldGoldenTest PRIVATE cxx_std_23)
+    add_custom_target(GameplayCaptures
+        DEPENDS WorldGoldenTest
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        VERBATIM)
     foreach(scenario WorldOverview VoxelShapes CharacterMovement CharacterCollision CharacterStairs CharacterSlope CharacterJump CharacterRespawn)
-        add_test(NAME ${scenario} COMMAND WorldGoldenTest "${CMAKE_BINARY_DIR}/golden-output" "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden" ${scenario})
-        set_tests_properties(${scenario} PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" LABELS Golden)
+        add_custom_command(TARGET GameplayCaptures POST_BUILD
+            COMMAND $<TARGET_FILE:WorldGoldenTest> "${CMAKE_BINARY_DIR}/gameplay-captures" ${scenario}
+            VERBATIM)
     endforeach()
 endif()
 

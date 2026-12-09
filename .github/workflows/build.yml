@@ -19,8 +19,18 @@ jobs:
         run: |
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
       - name: Build
+        id: build
         run: cmake --build build --config Release --parallel 2
+      - name: Render and compare menu
+        run: ctest --test-dir build -C Release -R MainMenuGoldenTest --output-on-failure
+      - name: Upload menu capture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MainMenu-Golden
+          path: build/golden-output/*.png
       - name: Package Windows executable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path package | Out-Null

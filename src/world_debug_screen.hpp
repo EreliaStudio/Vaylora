@@ -2,11 +2,13 @@
 #include <chrono>
 #include <format>
 #include "debug_screen.hpp"
+#include "services/event_center.hpp"
 #include "engine/transform3d.hpp"
 #include "engine/physics_component3d.hpp"
 #include "core/context/update_context.hpp"
-namespace vaylora {
+namespace vlr {
 class WorldDebugScreen final : public DebugScreen {
+    spk::ContractProvider<>::Contract _toggle;
     spk::Transform3D& _transform;
     spk::PhysicsComponent3D& _physics;
     spk::Transform3D::OnEditionContract _transformContract;
@@ -43,6 +45,7 @@ protected:
 public:
     WorldDebugScreen(spk::Widget* parent,spk::Transform3D& transform,spk::PhysicsComponent3D& physics)
         : DebugScreen(parent),_transform(transform),_physics(physics) {
+        _toggle=Services::EventCenter::ToggleDebugMode.subscribe([this]{toggleVisibility();});
         _transformContract=transform.subscribeToEdition([this](const spk::Transform3D&){if(isActive()) pose();});
         _grounded=physics.grounded().OnGrounded().subscribe([this](const spk::Collider*){if(isActive()) grounding();});
         _ungrounded=physics.grounded().OnUngrounded().subscribe([this](const spk::Collider*){if(isActive()) grounding();});

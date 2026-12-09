@@ -1,5 +1,5 @@
 #include "core/application.hpp"
-#include "ui/widget/text_label.hpp"
+#include "main_menu.hpp"
 
 int main()
 {
@@ -11,14 +11,8 @@ int main()
     };
     spk::Window &window = application.createWindow("Vaylora", configuration);
 
-    spk::TextLabel helloWorld("Hello World", &window.root());
-    helloWorld.setText("Hello World");
-    helloWorld.setTextSize({32});
-    helloWorld.setAlignment({
-        spk::Alignment::Horizontal::Center,
-        spk::Alignment::Vertical::Center
-    });
-    helloWorld.activate();
+    MainMenu menu(&window.root());
+    menu.setGeometry({.anchor = {0, 0}, .size = {960, 540}});
 
     return application.run();
 }

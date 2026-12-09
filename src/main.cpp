@@ -22,6 +22,7 @@
 #include "player_controller.hpp"
 #include "player_locomotion.hpp"
 #include "services/translator.hpp"
+#include "configuration.hpp"
 #include <filesystem>
 #include "system/argument_parser.hpp"
 #include "shortcut_center.hpp"
@@ -253,15 +254,18 @@ int main(int argc, char** argv)
         bind("MoveRight",spk::Keyboard::D);
         bind("Jump",spk::Keyboard::Space);
         spk::ArgumentParser arguments;
-        arguments.setSynopsis("Vaylora [--lang=fr|en]");
-        arguments.addOption({"lang", 'l', "Interface language (fr or en)", 1, "en"});
+        arguments.setSynopsis("Vaylora [--config=path]");
+        arguments.addOption({"config", 'c', "Configuration file", 1, "resources/config/config.json"});
         arguments.addOption({"help", 'h', "Show help"});
         arguments.parse(argc, argv);
         if (arguments.has("help")) { arguments.printHelp(); return EXIT_SUCCESS; }
-        const auto& option = arguments.get("lang");
-        const auto language = option.values.empty() ? option.defaultValue.value_or("en") : option.values.front();
-        if (language != "fr" && language != "en") throw std::invalid_argument("Unsupported language: " + language);
-        vlr::Services::Translator.append(std::filesystem::path("resources/i18n") / (language + ".json"));
+        const auto& option = arguments.get("config");
+        const std::filesystem::path configPath = option.values.empty()
+            ? option.defaultValue.value_or("resources/config/config.json")
+            : option.values.front();
+        vlr::Configuration::InitializeDefault(configPath);
+        const auto configuration = vlr::Configuration::load(configPath);
+        vlr::Services::Translator.append(configuration.i18n);
         spk::Application application;
 		auto &window = application.createWindow("character movement", {.title = vlr::Services::Translator.translate("window.title"), .area = {.anchor = {100, 100}, .size = Resolution}});
 		WorldWidget showcase(&window.root());

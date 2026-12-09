@@ -20,6 +20,8 @@
 #include "light/directional.hpp"
 #include "mesh_preview.hpp"
 #include "player_controller.hpp"
+#include "player_locomotion.hpp"
+#include "services/translator.hpp"
 #include "shortcut_center.hpp"
 #include "world_debug_screen.hpp"
 #include "voxel/renderer.hpp"
@@ -55,11 +57,11 @@ namespace
 		std::vector<std::unique_ptr<Entity3D>> _objects;
 		Entity3D *_player = nullptr;
 		PhysicsComponent3D *_physics = nullptr;
-		vaylora::PlayerController *_controller = nullptr;
+		vlr::PlayerController *_controller = nullptr;
 		ColorMesh3DRenderer *_playerRenderer = nullptr;
 		EngineWidget _viewport;
-		vaylora::ShortcutCenter _shortcuts{this};
-		std::unique_ptr<vaylora::WorldDebugScreen> _debug;
+		vlr::ShortcutCenter _shortcuts{this};
+		std::unique_ptr<vlr::WorldDebugScreen> _debug;
 		Clock::duration _accumulator{};
 		Clock::duration _simulationTime{};
 		bool _previousF = false;
@@ -73,7 +75,7 @@ namespace
 			collider.bind(mesh);
 			collider.setGroupMask(PhysicsComponent3D::PhysicsMask);
 			auto &renderer = object->addComponent<ColorMesh3DRenderer>();
-			renderer.bind(vaylora::previewMesh(mesh));
+			renderer.bind(vlr::previewMesh(mesh));
 			renderer.setColor(color);
 			_engine.addEntity(object.get());
 			_objects.push_back(std::move(object));
@@ -156,7 +158,7 @@ namespace
 	protected:
 		void _updateState(UpdateContext &context, DeviceContext &device) override
 		{
-			_controller->sampleInput(device.keyboard);
+			_controller->sampleInput(device);
 			const bool toggle = device.keyboard[Keyboard::F] == InputState::Down;
 			if (toggle && !_previousF)
 			{
@@ -215,8 +217,9 @@ namespace
 			ramp.transform().rotate({45,0,0});
 			_player = &add("player", Spawn, Geometry::Primitives::capsule({}, 0.35f, 0.45f), {0.05f, 0.4f, 1});
 			_physics = &_player->addComponent<PhysicsComponent3D>();
-			_controller = &_player->addBehaviour<vaylora::PlayerController>();
+			_controller = &_player->addBehaviour<vlr::PlayerController>();
 			_controller->activate();
+			_player->addBehaviour<vlr::PlayerLocomotion>().activate();
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
 			_physics->setGravityEnabled(true);
 			_physics->setStepHeight(0.35f);
@@ -226,9 +229,9 @@ namespace
 			_viewport.setGeometry(geometry().atOrigin());
 			_viewport.setEngine(&_engine);
 			_viewport.activate();
-			_debug = std::make_unique<vaylora::WorldDebugScreen>(this, _player->transform(), *_physics);
+			_debug = std::make_unique<vlr::WorldDebugScreen>(this, _player->transform(), *_physics);
 			_debug->setGeometry(geometry().atOrigin());
-			_shortcuts.bind(Keyboard::F7, [this] { _debug->toggleVisibility(); });
+			_shortcuts.bind("ToggleDebugScreen", [] { vlr::Services::EventCenter::ToggleDebugMode.trigger(); });
 			activate();
 		}
 	};
@@ -238,8 +241,18 @@ int main()
 {
 	try
 	{
-		spk::Application application;
-		auto &window = application.createWindow("character movement", {.title = "Vaylora | ZQSD / Space / F camera / F7 debug", .area = {.anchor = {100, 100}, .size = Resolution}});
+		const auto bind=[](const char* name,spk::Keyboard::Key key){
+            vlr::Services::ActionMapper.addControl(name,{{spk::ActionInput::Key{key,spk::InputState::Down}}});
+        };
+        bind("ToggleDebugScreen",spk::Keyboard::F7);
+        bind("MoveForward",spk::Keyboard::Z);
+        bind("MoveBack",spk::Keyboard::S);
+        bind("MoveLeft",spk::Keyboard::Q);
+        bind("MoveRight",spk::Keyboard::D);
+        bind("Jump",spk::Keyboard::Space);
+        vlr::Services::Translator.append("window.title","Vaylora | ZQSD / Space / F camera / F7 debug");
+        spk::Application application;
+		auto &window = application.createWindow("character movement", {.title = vlr::Services::Translator.translate("window.title"), .area = {.anchor = {100, 100}, .size = Resolution}});
 		WorldWidget showcase(&window.root());
 		return application.run();
 	} catch (const std::exception &error)

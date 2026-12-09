@@ -189,9 +189,14 @@ namespace vlr
         }
 
         Vector3 playerPosition() const { return _player->transform().position(); }
+        void setCaptureCamera(const Vector3 &eye, const Vector3 &target)
+        {
+            _camera.transform().place(eye);
+            _camera.transform().setRotation(Quaternion::lookAt(eye, target));
+        }
         void refreshScene() { _engine.refreshRenderSnapshot(); }
 
-		explicit WorldWidget(Widget *parent) :
+		explicit WorldWidget(Widget *parent, const std::string &isolatedShape = {}) :
 			Widget("Traversal showcase", parent),
 			_viewport("World", this, EngineWidget::Type::Render | EngineWidget::Type::Draw)
 		{
@@ -212,6 +217,40 @@ namespace vlr
 			light.setIntensity(0.85f);
 			_engine.addEntity(&_light);
 
+            if (!isolatedShape.empty())
+            {
+                _atlas = Image::open("resources/texture/atlas.png");
+                Material::Builder material;
+                material.add("albedo", _atlas, Texture::Section::fromPixels(_atlas.size(), {0, 0}, {16, 16}));
+                Voxel::Palette::Builder palette;
+                palette.setMaterial("grass", material.build());
+                _palette = palette.build();
+                Voxel::Shape::Builder shapes;
+                shapes.addFromJSON(JSON::Value::loadFromFile("assets/" + isolatedShape + ".json"));
+                const auto shape = shapes.build();
+                Voxel::Definition::SlotMapping mapping;
+                for (const auto &slot : shape.slots())
+                    mapping.emplace(slot.name, Voxel::Definition::Slot{"grass", 1.0f});
+                Voxel::Definition::Registry::Builder registry;
+                registry.add(1, Voxel::Definition(shape, std::move(mapping)));
+                const auto definitions = registry.build();
+                Voxel::Volume::Builder volume({1,1,1});
+                volume.bind(definitions);
+                volume.set({0,0,0}, 1);
+                auto voxel = std::make_unique<Entity3D>("isolated voxel");
+                voxel->transform().place({-0.5f,-0.5f,-0.5f});
+                auto &renderer = voxel->addComponent<Voxel::Renderer>();
+                renderer.bind(Voxel::Mesher().bake(volume.build(), definitions));
+                renderer.bind(_palette);
+                _engine.addEntity(voxel.get());
+                _objects.push_back(std::move(voxel));
+                setGeometry(parent ? parent->geometry() : Rect2D{.anchor = {0,0}, .size = Resolution});
+                _viewport.setGeometry(geometry().atOrigin());
+                _viewport.setEngine(&_engine);
+                _viewport.activate();
+                activate();
+                return;
+            }
 			terrain();
 			box("wall", {0,1.5f,-3}, {4,3,1}, {0.62f,0.65f,0.69f});
 			box("stair platform", {-6,0.75f,-6}, {4,1.5f,4}, {0.68f,0.51f,0.32f});

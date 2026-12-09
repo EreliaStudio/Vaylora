@@ -27,3 +27,5 @@ if(BUILD_TESTING)
     target_link_libraries(MainMenuGoldenTest PRIVATE Sparkle::TestLibrary)
     add_test(NAME MainMenuGoldenTest COMMAND MainMenuGoldenTest "${CMAKE_BINARY_DIR}/golden-output" "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/main_menu.png")
 endif()
+
+add_custom_command(TARGET Vaylora POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:Vaylora>/assets")

@@ -38,7 +38,7 @@ namespace vlr
 				const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), &entity);
 				if (route && _world.occupancy().occupant(route->from) == &entity)
 				{
-					entity.movement().start(route->from, route->to, route->destination, route->edgeHeight);
+					entity.movement().start(route->from, route->to, route->destination);
 					return true;
 				}
 			}

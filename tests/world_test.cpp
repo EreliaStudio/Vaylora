@@ -306,7 +306,6 @@ TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals)
 		ASSERT_TRUE(route);
 		EXPECT_FLOAT_EQ(route->destination.x, position.x + direction[0]);
 		EXPECT_FLOAT_EQ(route->destination.z, position.z + direction[1]);
-		EXPECT_FLOAT_EQ(route->edgeHeight, 0.f);
 		const auto reverse = world.route(route->destination, -direction[0], -direction[1]);
 		ASSERT_TRUE(reverse);
 		EXPECT_FLOAT_EQ(reverse->destination.x, position.x);

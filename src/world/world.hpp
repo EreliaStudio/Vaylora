@@ -67,7 +67,6 @@ namespace vlr
 		{
 			spk::Vector3Int from, to;
 			spk::Vector3 destination;
-			float edgeHeight;
 		};
 		explicit World(const spk::Voxel::Definition::Registry &definitions, WorldConfiguration configuration = {}) :
 			_configuration(configuration),
@@ -249,11 +248,7 @@ namespace vlr
 			{
 				return std::nullopt;
 			}
-			const std::size_t direction = dz < 0 ? 0 : dx > 0 ? 1
-												   : dz > 0	  ? 2
-															  : 3;
-			const float edge = std::max(from->coordinate.y + *from->surface.edges[direction], best->coordinate.y + *best->surface.edges[Cardinal4::opposite(direction)]);
-			return Route{from->coordinate, best->coordinate, {best->coordinate.x + .5f, best->centerHeight, best->coordinate.z + .5f}, edge};
+			return Route{from->coordinate, best->coordinate, {best->coordinate.x + .5f, best->centerHeight, best->coordinate.z + .5f}};
 		}
 		[[nodiscard]] std::optional<spk::Vector3> destination(const spk::Vector3 &current, int dx, int dz) const
 		{

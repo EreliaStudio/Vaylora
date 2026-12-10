@@ -12,15 +12,8 @@ namespace vlr
 	public:
 		using Duration = std::chrono::steady_clock::duration;
 
-		struct Endpoint
-		{
-			spk::Vector3Int cell;
-			spk::Vector3 position;
-		};
-
 	private:
-		Endpoint _source{}, _target{};
-		float _edgeHeight = 0.f;
+		spk::Vector3 _source{}, _target{};
 		Duration _moveSpeed{}, _duration{}, _elapsed{};
 		bool _moving = false;
 
@@ -47,11 +40,11 @@ namespace vlr
 		{
 			return _moving;
 		}
-		[[nodiscard]] const Endpoint &source() const noexcept
+		[[nodiscard]] const spk::Vector3 &source() const noexcept
 		{
 			return _source;
 		}
-		[[nodiscard]] const Endpoint &target() const noexcept
+		[[nodiscard]] const spk::Vector3 &target() const noexcept
 		{
 			return _target;
 		}
@@ -62,12 +55,9 @@ namespace vlr
 		[[nodiscard]] spk::Vector3 position() const noexcept
 		{
 			const float t = progress();
-			const auto &start = _source.position;
-			const auto &end = _target.position;
-			const float y = t <= .5f ? std::lerp(start.y, _edgeHeight, t * 2.f) : std::lerp(_edgeHeight, end.y, (t - .5f) * 2.f);
-			return {std::lerp(start.x, end.x, t), y, std::lerp(start.z, end.z, t)};
+			return {std::lerp(_source.x, _target.x, t), std::lerp(_source.y, _target.y, t), std::lerp(_source.z, _target.z, t)};
 		}
-		void start(const Endpoint &source, const Endpoint &target, float edgeHeight)
+		void start(const spk::Vector3 &source, const spk::Vector3 &target)
 		{
 			if (_moving)
 			{
@@ -75,7 +65,6 @@ namespace vlr
 			}
 			_source = source;
 			_target = target;
-			_edgeHeight = edgeHeight;
 			_duration = _moveSpeed;
 			_elapsed = Duration::zero();
 			_moving = true;

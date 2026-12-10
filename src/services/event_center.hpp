@@ -29,6 +29,14 @@ namespace vlr
 			inline static spk::ContractProvider<spk::Entity3D *, spk::Vector3> EntityMovementRejected;
 			inline static spk::ContractProvider<EntityMovement> EntityMovementStarted;
 			inline static spk::ContractProvider<EntityMovement> EntityMovementFinished;
+
+			using ToggleDebugModeContract = decltype(ToggleDebugMode)::Contract;
+			using ToggleCameraModeContract = decltype(ToggleCameraMode)::Contract;
+			using RequestPlayerJumpContract = decltype(RequestPlayerJump)::Contract;
+			using EntityMovementRequestedContract = decltype(EntityMovementRequested)::Contract;
+			using EntityMovementRejectedContract = decltype(EntityMovementRejected)::Contract;
+			using EntityMovementStartedContract = decltype(EntityMovementStarted)::Contract;
+			using EntityMovementFinishedContract = decltype(EntityMovementFinished)::Contract;
 		};
 	}
 }

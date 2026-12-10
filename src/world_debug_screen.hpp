@@ -13,11 +13,11 @@ namespace vlr
 {
 	class WorldDebugScreen final : public DebugScreen
 	{
-		spk::ContractProvider<>::Contract _toggle;
-		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _movementRequest;
-		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _movementRejected;
-		spk::ContractProvider<EntityMovement>::Contract _movementStarted;
-		spk::ContractProvider<EntityMovement>::Contract _movementFinished;
+		Services::EventCenter::ToggleDebugModeContract _toggle;
+		Services::EventCenter::EntityMovementRequestedContract _movementRequest;
+		Services::EventCenter::EntityMovementRejectedContract _movementRejected;
+		Services::EventCenter::EntityMovementStartedContract _movementStarted;
+		Services::EventCenter::EntityMovementFinishedContract _movementFinished;
 		Player &_player;
 		const World &_world;
 		spk::Transform3D::OnEditionContract _transformContract;

@@ -27,7 +27,6 @@ include(CTest)
 if(BUILD_TESTING)
     find_package(GTest CONFIG REQUIRED)
     add_executable(VayloraUnitTests
-        tests/grid_movement_test.cpp
         tests/world_test.cpp
         tests/navigation_graph_test.cpp
     )

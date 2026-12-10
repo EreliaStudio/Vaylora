@@ -10,7 +10,7 @@ namespace vlr
 		MovementComponent &_movement;
 
 	public:
-		Entity(const std::string &name, GridMovement::Duration moveSpeed) :
+		Entity(const std::string &name, MovementComponent::Duration moveSpeed) :
 			spk::Entity3D(name),
 			_movement(addComponent<MovementComponent>(moveSpeed))
 		{

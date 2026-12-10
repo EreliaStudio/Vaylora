@@ -77,7 +77,7 @@ namespace vlr
 		bool _previousA = false, _previousE = false;
 
 		template <typename TEntity>
-		TEntity &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color, GridMovement::Duration moveSpeed)
+		TEntity &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color, MovementComponent::Duration moveSpeed)
 		{
 			auto object = std::make_unique<TEntity>(name, moveSpeed);
 			object->transform().place(position);

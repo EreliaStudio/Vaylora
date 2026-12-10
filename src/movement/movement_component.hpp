@@ -1,8 +1,10 @@
 #pragma once
 #include "engine/component3d.hpp"
 #include "engine/transform3d.hpp"
-#include "movement/grid_movement.hpp"
 #include "services/event_center.hpp"
+#include <algorithm>
+#include <chrono>
+#include <stdexcept>
 
 namespace vlr
 {
@@ -11,50 +13,83 @@ namespace vlr
 	class MovementComponent final : public spk::Component3D
 	{
 		friend class MovementSystem;
-		GridMovement _movement;
+
+	public:
+		using Duration = std::chrono::steady_clock::duration;
+
+	private:
+		spk::Vector3 _source{}, _target{};
+		Duration _moveSpeed{}, _duration{}, _elapsed{};
 		EntityMovement _event{};
 
 		void start(const spk::Vector3Int &source, const spk::Vector3Int &destination, const spk::Vector3 &target)
 		{
-			_movement.start(owner()->transform().position(), target);
+			if (moving())
+			{
+				throw std::logic_error("Entity is already moving");
+			}
+			_source = owner()->transform().position();
+			_target = target;
+			_duration = _moveSpeed;
+			_elapsed = Duration::zero();
 			_event = {owner(), source, destination};
 			Services::EventCenter::EntityMovementStarted.triggerAll(_event);
 		}
 
 		void reset() noexcept
 		{
-			_movement.reset();
+			_duration = Duration::zero();
+			_elapsed = Duration::zero();
 			_event = {};
 		}
 
-		GridMovement::Duration advance(GridMovement::Duration delta)
+		// Return unconsumed time so the system can authorize another step.
+		Duration advance(Duration delta)
 		{
-			const auto remaining = _movement.advance(delta);
-			owner()->transform().place(_movement.position());
-			if (!_movement.isMoving())
+			if (delta <= Duration::zero())
+			{
+				return Duration::zero();
+			}
+			if (!moving())
+			{
+				return delta;
+			}
+			const auto consumed = std::min(delta, _duration - _elapsed);
+			_elapsed += consumed;
+			owner()->transform().place(moving() ? spk::Vector3::lerp(_source, _target, progress()) : _target);
+			if (!moving())
 			{
 				Services::EventCenter::EntityMovementFinished.triggerAll(_event);
 			}
-			return remaining;
+			return delta - consumed;
 		}
 
 	public:
-		explicit MovementComponent(GridMovement::Duration moveSpeed) :
-			spk::Component3D("Movement component"),
-			_movement(moveSpeed)
+		explicit MovementComponent(Duration moveSpeed) :
+			spk::Component3D("Movement component")
 		{
+			setMoveSpeed(moveSpeed);
 		}
 		[[nodiscard]] bool moving() const noexcept
 		{
-			return _movement.isMoving();
+			return _elapsed < _duration;
 		}
-		[[nodiscard]] GridMovement::Duration moveSpeed() const noexcept
+		[[nodiscard]] float progress() const noexcept
 		{
-			return _movement.moveSpeed();
+			return moving() ? static_cast<float>(static_cast<double>(_elapsed.count()) / static_cast<double>(_duration.count())) : 1.f;
 		}
-		void setMoveSpeed(GridMovement::Duration duration)
+		[[nodiscard]] Duration moveSpeed() const noexcept
 		{
-			_movement.setMoveSpeed(duration);
+			return _moveSpeed;
+		}
+		// Duration of one cell transition; changes apply to the next step.
+		void setMoveSpeed(Duration moveSpeed)
+		{
+			if (moveSpeed <= Duration::zero())
+			{
+				throw std::invalid_argument("Move speed must be positive");
+			}
+			_moveSpeed = moveSpeed;
 		}
 	};
 }

@@ -3,6 +3,7 @@
 #include "engine/system.hpp"
 #include "entity.hpp"
 #include "world/world.hpp"
+#include <cmath>
 #include <map>
 #include <stdexcept>
 
@@ -63,7 +64,7 @@ namespace vlr
 					continue;
 				}
 				auto remaining = context.deltaTime;
-				while (remaining > GridMovement::Duration::zero())
+				while (remaining > MovementComponent::Duration::zero())
 				{
 					if (!movement.moving() && !validateAndStart(entry))
 					{

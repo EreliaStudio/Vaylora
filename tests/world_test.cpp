@@ -5,8 +5,10 @@
 #include "player.hpp"
 #include "world/voxel_atlas.hpp"
 #include "world/world.hpp"
+#include <chrono>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <stdexcept>
 
 namespace
 {
@@ -104,6 +106,106 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	const vlr::Player &view = player;
 	EXPECT_EQ(&view.movement(), &player.movement());
 	EXPECT_EQ(&view.controller(), &player.controller());
+}
+
+TEST(MovementComponent, RejectsInvalidSpeed)
+{
+	using namespace std::chrono_literals;
+	EXPECT_THROW(vlr::NPC("Invalid", 0ms), std::invalid_argument);
+	vlr::NPC npc("NPC", 250ms);
+	EXPECT_THROW(npc.movement().setMoveSpeed(-1ms), std::invalid_argument);
+	EXPECT_EQ(npc.movement().moveSpeed(), 250ms);
+	EXPECT_FALSE(npc.movement().moving());
+}
+
+TEST(MovementComponent, IndependentSpeedsAndChangesApplyToNextStep)
+{
+	using namespace std::chrono_literals;
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(0, 0);
+	spk::EngineHeadless engine;
+	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	vlr::Player player("Player", 125ms);
+	vlr::NPC npc("NPC", 500ms);
+	engine.addEntity(&player);
+	engine.addEntity(&npc);
+	ASSERT_TRUE(system.place(player, {.5f, 0, .5f}));
+	ASSERT_TRUE(system.place(npc, {.5f, 0, 2.5f}));
+	auto update = [&](vlr::MovementComponent::Duration delta) {
+		spk::UpdateContext context{delta, delta};
+		engine.updateState(context);
+	};
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&player, {1, 0, 0});
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&npc, {1, 0, 0});
+	update(100ms);
+	EXPECT_FLOAT_EQ(player.movement().progress(), .8f);
+	EXPECT_FLOAT_EQ(npc.movement().progress(), .2f);
+	player.movement().setMoveSpeed(400ms);
+	update(25ms);
+	EXPECT_FALSE(player.movement().moving());
+	EXPECT_FLOAT_EQ(player.transform().position().x, 1.5f);
+	update(100ms);
+	EXPECT_FLOAT_EQ(player.movement().progress(), .25f);
+	EXPECT_FLOAT_EQ(player.transform().position().x, 1.75f);
+}
+
+TEST(MovementComponent, IrregularUpdatesAndStopAtDestination)
+{
+	using namespace std::chrono_literals;
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(0, 0);
+	spk::EngineHeadless engine;
+	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	vlr::NPC npc("NPC", 250ms);
+	engine.addEntity(&npc);
+	ASSERT_TRUE(system.place(npc, {.5f, 0, .5f}));
+	auto update = [&](vlr::MovementComponent::Duration delta) {
+		spk::UpdateContext context{delta, delta};
+		engine.updateState(context);
+	};
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&npc, {1, 0, 0});
+	update(17ms);
+	EXPECT_FLOAT_EQ(npc.movement().progress(), .068f);
+	update(-50ms);
+	EXPECT_FLOAT_EQ(npc.movement().progress(), .068f);
+	update(220ms);
+	EXPECT_FLOAT_EQ(npc.movement().progress(), .948f);
+	update(20ms);
+	EXPECT_FLOAT_EQ(npc.movement().progress(), .028f);
+	EXPECT_NEAR(npc.transform().position().x, 1.528f, .000001f);
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&npc, {});
+	update(493ms);
+	EXPECT_FALSE(npc.movement().moving());
+	EXPECT_EQ(npc.transform().position(), (spk::Vector3{2.5f, 0, .5f}));
+	EXPECT_EQ(world.occupancy().occupant({2, -1, 0}), &npc);
+}
+
+TEST(MovementComponent, InterpolatesAllAxesOnRealTerrain)
+{
+	using namespace std::chrono_literals;
+	vlr::World world(definitions());
+	world.loadAround(0, 0);
+	spk::EngineHeadless engine;
+	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	vlr::NPC npc("NPC", 250ms);
+	engine.addEntity(&npc);
+	const spk::Vector3 source{10.5f, 0, 2.5f};
+	const auto destination = world.destination(source, 0, 1);
+	ASSERT_TRUE(destination);
+	ASSERT_TRUE(system.place(npc, source));
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&npc, {0, 0, 1});
+	spk::UpdateContext first{125ms, 125ms};
+	engine.updateState(first);
+	EXPECT_EQ(npc.transform().position(), spk::Vector3::lerp(source, *destination, .5f));
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&npc, {});
+	spk::UpdateContext second{250ms, 125ms};
+	engine.updateState(second);
+	EXPECT_EQ(npc.transform().position(), *destination);
+	EXPECT_FALSE(npc.movement().moving());
 }
 
 TEST(MovementSystem, ReservesBothCellsAndRejectsCompetingEntities)

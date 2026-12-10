@@ -60,9 +60,9 @@ Player and NPC controllers publish EntityMovementRequested with the entity point
 and desired cardinal direction (zero stops further steps). MovementSystem stores
 that intent, validates terrain and occupancy before each transition, and advances
 the MovementComponent using the original update deltaTime. MovementComponent has
-no world or registry reference. GridMovement stores only the start and target
-world-space positions and linearly interpolates all three axes. The component
-applies the resulting position and publishes EntityMovementStarted
+no world or registry reference. It stores the start and target world-space
+positions, linearly interpolates using Sparkle's Vector3::lerp, applies the
+resulting position and publishes EntityMovementStarted
 and EntityMovementFinished with the entity pointer and source/destination navigation
 cell coordinates. MovementSystem reserves the destination at start and releases
 the source on completion; both cells remain occupied during traversal. Residual

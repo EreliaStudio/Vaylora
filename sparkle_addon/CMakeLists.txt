@@ -1,0 +1,5 @@
+add_library(sparkle_addon STATIC src/action_mapper.cpp)
+add_library(Sparkle::Addon ALIAS sparkle_addon)
+target_include_directories(sparkle_addon PUBLIC include)
+target_compile_features(sparkle_addon PUBLIC cxx_std_23)
+target_link_libraries(sparkle_addon PUBLIC sparkle::sparkle)

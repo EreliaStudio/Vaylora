@@ -1,0 +1,10 @@
+pressKey F7
+wait 16
+releaseKey F7
+wait 16
+teleport 13.5 0 6.5
+gifshot WallRejection.gif 1600
+pressKey D
+wait 1600
+releaseKey D
+assert player.position == 13.5 0 6.5

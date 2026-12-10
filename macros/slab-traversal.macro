@@ -1,0 +1,14 @@
+pressKey F7
+wait 16
+releaseKey F7
+wait 16
+teleport 10.5 0 2.5
+gifshot SlabTraversal.gif 5500
+pressKey S
+wait 2750
+releaseKey S
+assert player.position == 10.5 0 13.5
+pressKey Z
+wait 2750
+releaseKey Z
+assert player.position == 10.5 0 2.5

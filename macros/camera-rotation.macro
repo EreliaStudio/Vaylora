@@ -1,0 +1,34 @@
+pressKey F7
+wait 16
+releaseKey F7
+wait 16
+gifshot CameraRotation.gif 3400
+pressKey E
+wait 600
+releaseKey E
+wait 16
+assert camera.yaw == 90
+pressKey E
+wait 600
+releaseKey E
+wait 16
+assert camera.yaw == 180
+pressKey A
+wait 600
+releaseKey A
+wait 16
+assert camera.yaw == 90
+pressKey A
+wait 600
+releaseKey A
+wait 16
+assert camera.yaw == 0
+teleport 5.5 0 1.5
+pressKey E
+wait 512
+releaseKey E
+wait 16
+pressKey Z
+wait 250
+releaseKey Z
+assert player.position == 4.5 0 1.5

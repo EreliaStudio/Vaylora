@@ -1,5 +1,7 @@
 #pragma once
 #include <chrono>
+#include <cmath>
+#include <string>
 #include "services/translator.hpp"
 #include "debug_screen.hpp"
 #include "services/event_center.hpp"
@@ -9,6 +11,7 @@
 namespace vlr {
 class WorldDebugScreen final : public DebugScreen {
     spk::ContractProvider<>::Contract _toggle;
+    spk::ContractProvider<const spk::Vector3&>::Contract _movementRequest;
     spk::Transform3D& _transform;
     spk::PhysicsComponent3D& _physics;
     spk::Transform3D::OnEditionContract _transformContract;
@@ -46,11 +49,22 @@ public:
     WorldDebugScreen(spk::Widget* parent,spk::Transform3D& transform,spk::PhysicsComponent3D& physics)
         : DebugScreen(parent),_transform(transform),_physics(physics) {
         _toggle=Services::EventCenter::ToggleDebugMode.subscribe([this]{toggleVisibility();});
+        _movementRequest=Services::EventCenter::RequestPlayerMovement.subscribe([this](const spk::Vector3& direction) {
+            if(direction==spk::Vector3{}) {
+                setEntry(3,2,"Deplacement demande : aucun");
+                return;
+            }
+            const auto p=_transform.position();
+            const int x=static_cast<int>(std::floor(p.x+direction.x));
+            const int z=static_cast<int>(std::floor(p.z+direction.z));
+            setEntry(3,2,"Deplacement demande : ("+std::to_string(x)+", "+std::to_string(z)+")");
+        });
         _transformContract=transform.subscribeToEdition([this](const spk::Transform3D&){if(isActive()) pose();});
         _grounded=physics.grounded().OnGrounded().subscribe([this](const spk::Collider*){if(isActive()) grounding();});
         _ungrounded=physics.grounded().OnUngrounded().subscribe([this](const spk::Collider*){if(isActive()) grounding();});
         setEntry(0,0,Services::Translator.translate("debug.player")); setEntry(1,0,Services::Translator.translate("debug.physics")); setEntry(2,0,Services::Translator.translate("debug.engine")); setEntry(3,0,Services::Translator.translate("debug.world")); setEntry(4,0,Services::Translator.translate("debug.render"));
-        setEntry(3,1,Services::Translator.translate("debug.chunks")); setEntry(4,1,Services::Translator.translate("debug.triangles")); setEntry(4,2,Services::Translator.translate("debug.drawcalls"));
+        setEntry(3,1,Services::Translator.translate("debug.chunks"));
+        setEntry(3,2,"Deplacement demande : aucun"); setEntry(4,1,Services::Translator.translate("debug.triangles")); setEntry(4,2,Services::Translator.translate("debug.drawcalls"));
     }
     void toggleVisibility() {
         toggle();

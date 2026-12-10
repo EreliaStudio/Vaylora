@@ -1,0 +1,9 @@
+{
+  "size": [1024, 1024],
+  "macroCellSize": 4,
+  "landmassCount": 1,
+  "oceanBorderChunks": 10,
+  "verticalRange": [-32, 100],
+  "seaLevel": 0,
+  "plateauHeight": 5
+}

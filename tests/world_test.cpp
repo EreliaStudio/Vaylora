@@ -753,19 +753,19 @@ TEST(Player, BodyRotationIsIndependentOfCamera)
 	EXPECT_EQ(camera.transform().position(spk::ReferenceFrame::World), (cameraPosition + spk::Vector3{1.f, 0.f, 2.f}));
 }
 
-TEST(BodyComponent, OwnsVisualMeshAndVisibility)
+TEST(BodyComponent, ControlsVisualMeshOnChildEntity)
 {
 	using namespace std::chrono_literals;
 	spk::EngineHeadless engine;
 	vlr::Player player("Player", 250ms);
 	engine.addEntity(&player);
 	auto &body = player.body();
-	const auto &entity = body.entity();
+	auto &entity = body.entity();
 	const auto *renderer = entity.getComponent<spk::ColorMesh3DRenderer>();
 	ASSERT_NE(renderer, nullptr);
 	EXPECT_EQ(player.getComponent<spk::ColorMesh3DRenderer>(), nullptr);
 	EXPECT_EQ(renderer->owner(), &entity);
-	EXPECT_TRUE(body.visible());
+	EXPECT_TRUE(entity.isActive());
 	EXPECT_TRUE(entity.isEffectivelyActive());
 
 	const auto mesh = spk::Primitive3D::capsuleMesh({0, 1, 0}, .35f, .65f);
@@ -776,14 +776,14 @@ TEST(BodyComponent, OwnsVisualMeshAndVisibility)
 	EXPECT_FLOAT_EQ(renderer->color().g, .2f);
 	EXPECT_FLOAT_EQ(renderer->color().b, .3f);
 
-	body.setVisible(false);
-	EXPECT_FALSE(body.visible());
+	entity.deactivate();
+	EXPECT_FALSE(entity.isActive());
 	EXPECT_FALSE(entity.isEffectivelyActive());
 	EXPECT_TRUE(player.isEffectivelyActive());
 	EXPECT_TRUE(player.movement().isActive());
 	EXPECT_TRUE(player.camera().owner()->isEffectivelyActive());
 
-	body.setVisible(true);
-	EXPECT_TRUE(body.visible());
+	entity.activate();
+	EXPECT_TRUE(entity.isActive());
 	EXPECT_TRUE(entity.isEffectivelyActive());
 }

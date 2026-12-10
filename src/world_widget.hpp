@@ -161,7 +161,14 @@ namespace vlr
 				controller.sampleInput(device, context.deltaTime);
 				if (controller.firstPerson() != wasFirstPerson)
 				{
-					_player->body().setVisible(!controller.firstPerson());
+					if (controller.firstPerson())
+					{
+						_player->body().entity().deactivate();
+					}
+					else
+					{
+						_player->body().entity().activate();
+					}
 				}
 			}
 			const bool wasMoving = _player && _player->movement().moving();

@@ -114,7 +114,8 @@ the same cardinal direction.
 Every Vaylora Entity owns a Body child at local origin, including Player and NPC.
 BodyComponent is attached to that child and controls its current mesh renderer.
 The root retains the component reference for convenient access.
-It exposes mesh binding, color, visibility and access to the child entity,
+It exposes mesh binding, color and access to the child entity,
+whose native Sparkle activation controls visibility.
 so scene composition does not depend on the renderer implementation. This is the
 extension point for Model3D and animation. The grid movement components and
 navigation collider stay on the entity root. For the player, Body and Camera

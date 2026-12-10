@@ -31,20 +31,5 @@ namespace vlr
 		{
 			_renderer.setColor(color);
 		}
-		void setVisible(bool visible)
-		{
-			if (visible)
-			{
-				entity().activate();
-			}
-			else
-			{
-				entity().deactivate();
-			}
-		}
-		[[nodiscard]] bool visible() const noexcept
-		{
-			return entity().isActive();
-		}
 	};
 }

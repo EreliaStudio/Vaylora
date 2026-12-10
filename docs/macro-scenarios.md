@@ -58,13 +58,16 @@ Mouse input and configurable playback speed remain outside this phase.
 
 Player and NPC controllers publish EntityMovementRequested with the entity pointer
 and desired cardinal direction (zero stops further steps). MovementSystem stores
-that intent, validates terrain and occupancy whenever MovingEntity is ready,
-and authorizes the next cell transition. MovingEntity has no world or registry
-reference. It interpolates approved transitions and publishes EntityMovementStarted
+that intent, validates terrain and occupancy before each transition, and advances
+the MovementComponent using the original update deltaTime. MovementComponent has
+no world or registry reference. It interpolates approved transitions and publishes EntityMovementStarted
 and EntityMovementFinished with the entity pointer and source/destination navigation
 cell coordinates. MovementSystem reserves the destination at start and releases
 the source on completion; both cells remain occupied during traversal. Residual
 update time can be consumed by additional validated transitions in the same update.
 Spawn, teleport and removal also pass through MovementSystem. Entity destruction
-releases its reservations. NPCs use the same behaviour and request channel;
-no NPC AI is introduced by this change.
+releases its reservations. Entity derives from spk::Entity3D and automatically
+owns a MovementComponent via addComponent. Player and NPC derive from Entity.
+Player additionally owns a PlayerController behaviour via addBehaviour.
+Both attachments are exposed through reference getters. NPCs use the same
+component and request channel; no NPC AI is introduced by this change.

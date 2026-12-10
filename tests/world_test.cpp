@@ -1,6 +1,8 @@
 #include "container/json/object.hpp"
 #include "engine/engine_headless.hpp"
 #include "movement/movement_system.hpp"
+#include "npc.hpp"
+#include "player.hpp"
 #include "world/voxel_atlas.hpp"
 #include "world/world.hpp"
 #include <fstream>
@@ -85,6 +87,25 @@ TEST(Shape, SlabCachedTopAndBottom)
 	EXPECT_FLOAT_EQ(*flipped.top.center, 1.f);
 }
 
+TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
+{
+	using namespace std::chrono_literals;
+	vlr::Player player("Player", 250ms);
+	vlr::NPC npc("NPC", 500ms);
+	EXPECT_EQ(&player.movement(), player.getComponent<vlr::MovementComponent>());
+	EXPECT_EQ(&npc.movement(), npc.getComponent<vlr::MovementComponent>());
+	EXPECT_EQ(&player.controller(), player.getBehaviour<vlr::PlayerController>());
+	EXPECT_EQ(npc.getBehaviour<vlr::PlayerController>(), nullptr);
+	EXPECT_TRUE(player.movement().isActive());
+	EXPECT_TRUE(npc.movement().isActive());
+	EXPECT_TRUE(player.controller().isActive());
+	EXPECT_EQ(player.movement().moveSpeed(), 250ms);
+	EXPECT_EQ(npc.movement().moveSpeed(), 500ms);
+	const vlr::Player &view = player;
+	EXPECT_EQ(&view.movement(), &player.movement());
+	EXPECT_EQ(&view.controller(), &player.controller());
+}
+
 TEST(MovementSystem, ReservesBothCellsAndRejectsCompetingEntities)
 {
 	using namespace std::chrono_literals;
@@ -94,12 +115,11 @@ TEST(MovementSystem, ReservesBothCellsAndRejectsCompetingEntities)
 	world.loadAround(0, 0);
 	spk::EngineHeadless engine;
 	auto &system = engine.addSystem<vlr::MovementSystem>(world);
-	spk::Entity3D player("Player"), npc("NPC");
+	vlr::Player player("Player", 250ms);
+	vlr::NPC npc("NPC", 500ms);
 	engine.addEntity(&player);
 	engine.addEntity(&npc);
-	auto &playerMovement = player.addBehaviour<vlr::MovingEntity>(250ms);
-	playerMovement.activate();
-	npc.addBehaviour<vlr::MovingEntity>(500ms).activate();
+	auto &playerMovement = player.movement();
 	ASSERT_TRUE(system.place(player, {.5f, 0, .5f}));
 	ASSERT_TRUE(system.place(npc, {2.5f, 0, .5f}));
 	ASSERT_FALSE(system.place(npc, {.5f, 0, .5f}));
@@ -138,9 +158,8 @@ TEST(MovementSystem, PublishesCoordinatesAndPreservesRemainingTime)
 	world.loadAround(0, 0);
 	spk::EngineHeadless engine;
 	auto &system = engine.addSystem<vlr::MovementSystem>(world);
-	spk::Entity3D entity("Moving NPC");
+	vlr::NPC entity("Moving NPC", 250ms);
 	engine.addEntity(&entity);
-	entity.addBehaviour<vlr::MovingEntity>(250ms).activate();
 	ASSERT_TRUE(system.place(entity, {.5f, 0, .5f}));
 	std::vector<vlr::EntityMovement> starts, finishes;
 	auto started = vlr::Services::EventCenter::EntityMovementStarted.subscribe([&](vlr::EntityMovement movement) {

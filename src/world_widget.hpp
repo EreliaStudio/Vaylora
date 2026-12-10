@@ -24,7 +24,8 @@
 #include "input/device_context.hpp"
 #include "light/directional.hpp"
 #include "movement/movement_system.hpp"
-#include "player_controller.hpp"
+#include "npc.hpp"
+#include "player.hpp"
 #include "primitive3d/mesh.hpp"
 #include "rendering/engine/camera_component3d.hpp"
 #include "rendering/engine/color_mesh_3d_renderer.hpp"
@@ -63,10 +64,8 @@ namespace vlr
 		Entity3D _light{"light"};
 		spk::Image _skyTexture;
 		Entity3D _skyEntity{"sky"};
-		std::vector<std::unique_ptr<Entity3D>> _objects;
-		Entity3D *_player = nullptr;
-		vlr::PlayerController *_controller = nullptr;
-		vlr::MovingEntity *_locomotion = nullptr;
+		std::vector<std::unique_ptr<vlr::Entity>> _objects;
+		vlr::Player *_player = nullptr;
 		vlr::MovementSystem *_movementSystem = nullptr;
 		ColorMesh3DRenderer *_playerRenderer = nullptr;
 		EngineWidget _viewport;
@@ -77,9 +76,10 @@ namespace vlr
 		float _cameraYaw = 0.f, _cameraFrom = 0.f, _cameraTo = 0.f, _cameraProgress = 1.f;
 		bool _previousA = false, _previousE = false;
 
-		Entity3D &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color)
+		template <typename TEntity>
+		TEntity &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color, GridMovement::Duration moveSpeed)
 		{
-			auto object = std::make_unique<Entity3D>(name);
+			auto object = std::make_unique<TEntity>(name, moveSpeed);
 			object->transform().place(position);
 			auto &collider = object->addComponent<MeshCollider>();
 			collider.bind(Geometry::Mesh::optimizedFrom(mesh, [](const Mesh3DVertex &vertex) {
@@ -89,9 +89,10 @@ namespace vlr
 			auto &renderer = object->addComponent<ColorMesh3DRenderer>();
 			renderer.bind(mesh);
 			renderer.setColor(color);
+			auto &result = *object;
 			_engine.addEntity(object.get());
 			_objects.push_back(std::move(object));
-			return *_objects.back();
+			return result;
 		}
 
 		void terrain(const std::filesystem::path &worldConfig)
@@ -174,11 +175,11 @@ namespace vlr
 
 		void updateWorld(UpdateContext &context, const DeviceContext &device)
 		{
-			if (_controller)
+			if (_player)
 			{
-				_controller->sampleInput(device, _cameraYaw);
+				_player->controller().sampleInput(device, _cameraYaw);
 			}
-			const bool wasMoving = _locomotion && _locomotion->moving();
+			const bool wasMoving = _player && _player->movement().moving();
 			_engine.updateState(context);
 			if (!_player)
 			{
@@ -189,7 +190,7 @@ namespace vlr
 			{
 				bindChunks();
 			}
-			_playerRenderer->setColor((wasMoving || _locomotion->moving()) ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
+			_playerRenderer->setColor((wasMoving || _player->movement().moving()) ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
 		}
 
 		void requestCameraTurn(int direction)
@@ -323,11 +324,7 @@ namespace vlr
 			terrain(worldConfig);
 			_movementSystem = &_engine.addSystem<vlr::MovementSystem>(*_world);
 			const Vector3 spawn{Spawn.x, 0.f, std::min(Spawn.z, static_cast<float>(_world->configuration().size.y) - .5f)};
-			_player = &add("player", spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
-			_controller = &_player->addBehaviour<vlr::PlayerController>();
-			_controller->activate();
-			_locomotion = &_player->addBehaviour<vlr::MovingEntity>(std::chrono::milliseconds(250));
-			_locomotion->activate();
+			_player = &add<vlr::Player>("player", spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1}, std::chrono::milliseconds(250));
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
 			if (!_movementSystem->place(*_player, spawn))
 			{
@@ -336,8 +333,7 @@ namespace vlr
 			const Vector3 npcPosition{4.5f, 0.f, 6.5f};
 			if (const auto *cell = _world->surfaceAt(npcPosition); cell && _world->occupancy().available(cell->coordinate))
 			{
-				auto &npc = add("NPC", npcPosition, Primitive3D::capsuleMesh({0, 1, 0}, .35f, .65f), {.85f, .55f, .15f});
-				npc.addBehaviour<vlr::MovingEntity>(std::chrono::milliseconds(400)).activate();
+				auto &npc = add<vlr::NPC>("NPC", npcPosition, Primitive3D::capsuleMesh({0, 1, 0}, .35f, .65f), {.85f, .55f, .15f}, std::chrono::milliseconds(400));
 				if (!_movementSystem->place(npc, npcPosition))
 				{
 					throw std::runtime_error("Invalid NPC spawn");
@@ -348,7 +344,7 @@ namespace vlr
 			_viewport.setGeometry(geometry().atOrigin());
 			_viewport.setEngine(&_engine);
 			_viewport.activate();
-			_debug = std::make_unique<vlr::WorldDebugScreen>(this, _player->transform(), *_locomotion, *_world);
+			_debug = std::make_unique<vlr::WorldDebugScreen>(this, *_player, *_world);
 			_debug->setGeometry(geometry().atOrigin());
 			_shortcuts.bind("ToggleDebugScreen", [] {
 				vlr::Services::EventCenter::ToggleDebugMode.trigger();

@@ -1,6 +1,7 @@
 #pragma once
+#include "core/context/update_context.hpp"
 #include "engine/system.hpp"
-#include "movement/moving_entity.hpp"
+#include "entity.hpp"
 #include "world/world.hpp"
 #include <map>
 #include <stdexcept>
@@ -12,6 +13,7 @@ namespace vlr
 	{
 		struct Entry
 		{
+			Entity &entity;
 			spk::Vector3 direction{};
 			spk::LifeCycle::DestructionContract destruction;
 		};
@@ -19,40 +21,57 @@ namespace vlr
 		World &_world;
 		std::map<spk::Entity3D *, Entry> _entities;
 		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _requested;
-		spk::ContractProvider<spk::Entity3D *>::Contract _ready;
 		spk::ContractProvider<EntityMovement>::Contract _started, _finished;
 
-		void validateAndStart(spk::Entity3D *entity)
+		bool validateAndStart(Entry &entry)
 		{
-			const auto it = _entities.find(entity);
-			if (!isActive() || it == _entities.end() || it->second.direction == spk::Vector3{})
+			if (entry.direction == spk::Vector3{})
 			{
-				return;
+				return false;
 			}
-			auto *movement = entity->getBehaviour<MovingEntity>();
-			if (!movement || !movement->isActive() || movement->moving())
-			{
-				return;
-			}
-			const auto direction = it->second.direction;
-			const auto position = entity->transform().position();
+			auto &entity = entry.entity;
+			const auto direction = entry.direction;
+			const auto position = entity.transform().position();
 			const bool cardinal = direction.y == 0.f && ((std::abs(direction.x) == 1.f && direction.z == 0.f) || (std::abs(direction.z) == 1.f && direction.x == 0.f));
 			if (cardinal)
 			{
-				const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), entity);
-				if (route && _world.occupancy().occupant(route->from) == entity)
+				const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), &entity);
+				if (route && _world.occupancy().occupant(route->from) == &entity)
 				{
-					movement->start(route->from, route->to, route->destination, route->edgeHeight);
-					return;
+					entity.movement().start(route->from, route->to, route->destination, route->edgeHeight);
+					return true;
 				}
 			}
-			Services::EventCenter::EntityMovementRejected.trigger(entity, position + direction);
+			Services::EventCenter::EntityMovementRejected.trigger(&entity, position + direction);
+			return false;
 		}
 
 		void releaseEntity(spk::Entity3D *entity)
 		{
 			_world._occupancy.releaseAll(entity);
 			_entities.erase(entity);
+		}
+
+	protected:
+		void _updateState(spk::UpdateContext &context) override
+		{
+			for (auto &[pointer, entry] : _entities)
+			{
+				auto &movement = entry.entity.movement();
+				if (!entry.entity.isEffectivelyActive() || !movement.isActive())
+				{
+					continue;
+				}
+				auto remaining = context.deltaTime;
+				while (remaining > GridMovement::Duration::zero())
+				{
+					if (!movement.moving() && !validateAndStart(entry))
+					{
+						break;
+					}
+					remaining = movement.advance(remaining);
+				}
+			}
 		}
 
 	public:
@@ -65,9 +84,6 @@ namespace vlr
 				{
 					it->second.direction = direction;
 				}
-			});
-			_ready = Services::EventCenter::EntityMovementReady.subscribe([this](spk::Entity3D *entity) {
-				validateAndStart(entity);
 			});
 			_started = Services::EventCenter::EntityMovementStarted.subscribe([this](EntityMovement movement) {
 				if (_entities.contains(movement.entity))
@@ -86,15 +102,14 @@ namespace vlr
 			});
 		}
 
-		bool place(spk::Entity3D &entity, const spk::Vector3 &position)
+		bool place(Entity &entity, const spk::Vector3 &position)
 		{
-			auto *movement = entity.getBehaviour<MovingEntity>();
 			const auto *cell = _world.surfaceAt(position);
-			if (!movement || !cell || !_world._occupancy.relocate(cell->coordinate, &entity))
+			if (!cell || !_world._occupancy.relocate(cell->coordinate, &entity))
 			{
 				return false;
 			}
-			auto [it, inserted] = _entities.try_emplace(&entity);
+			auto [it, inserted] = _entities.try_emplace(&entity, Entry{entity, {}, {}});
 			if (inserted)
 			{
 				it->second.destruction = entity.subscribeToDestruction([this, pointer = &entity] {
@@ -102,17 +117,14 @@ namespace vlr
 				});
 			}
 			it->second.direction = {};
-			movement->reset();
+			entity.movement().reset();
 			entity.transform().place(position);
 			return true;
 		}
 
-		void remove(spk::Entity3D &entity)
+		void remove(Entity &entity)
 		{
-			if (auto *movement = entity.getBehaviour<MovingEntity>())
-			{
-				movement->reset();
-			}
+			entity.movement().reset();
 			releaseEntity(&entity);
 		}
 	};

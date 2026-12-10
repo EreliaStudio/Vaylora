@@ -2,7 +2,7 @@
 #include "core/context/update_context.hpp"
 #include "debug_screen.hpp"
 #include "engine/transform3d.hpp"
-#include "movement/moving_entity.hpp"
+#include "player.hpp"
 #include "services/event_center.hpp"
 #include "services/translator.hpp"
 #include "world/world.hpp"
@@ -16,8 +16,7 @@ namespace vlr
 		spk::ContractProvider<>::Contract _toggle;
 		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _movementRequest, _movementRejected;
 		spk::ContractProvider<EntityMovement>::Contract _movementStarted, _movementFinished;
-		spk::Transform3D &_transform;
-		const MovingEntity &_locomotion;
+		Player &_player;
 		const World &_world;
 		spk::Transform3D::OnEditionContract _transformContract;
 		std::chrono::steady_clock::time_point _last{};
@@ -30,13 +29,13 @@ namespace vlr
 		}
 		void pose()
 		{
-			vector(0, 1, "debug.position", _transform.position());
-			vector(0, 4, "debug.rotation", _transform.eulerRotation());
-			vector(0, 7, "debug.scale", _transform.scale());
+			vector(0, 1, "debug.position", _player.transform().position());
+			vector(0, 4, "debug.rotation", _player.transform().eulerRotation());
+			vector(0, 7, "debug.scale", _player.transform().scale());
 		}
 		void movementState()
 		{
-			setEntry(1, 1, Services::Translator.translate(_locomotion.moving() ? "debug.moving.yes" : "debug.moving.no"));
+			setEntry(1, 1, Services::Translator.translate(_player.movement().moving() ? "debug.moving.yes" : "debug.moving.no"));
 		}
 
 	protected:
@@ -65,17 +64,16 @@ namespace vlr
 		}
 
 	public:
-		WorldDebugScreen(spk::Widget *parent, spk::Transform3D &transform, const MovingEntity &locomotion, const World &world) :
+		WorldDebugScreen(spk::Widget *parent, Player &player, const World &world) :
 			DebugScreen(parent),
-			_transform(transform),
-			_locomotion(locomotion),
+			_player(player),
 			_world(world)
 		{
 			_toggle = Services::EventCenter::ToggleDebugMode.subscribe([this] {
 				toggleVisibility();
 			});
 			_movementRequest = Services::EventCenter::EntityMovementRequested.subscribe([this](spk::Entity3D *entity, spk::Vector3 direction) {
-				if (entity != _locomotion.owner())
+				if (entity != &_player)
 				{
 					return;
 				}
@@ -84,7 +82,7 @@ namespace vlr
 					setEntry(3, 2, "Deplacement demande : aucun");
 					return;
 				}
-				const auto p = _transform.position();
+				const auto p = _player.transform().position();
 				const int x = static_cast<int>(std::floor(p.x + direction.x));
 				const int z = static_cast<int>(std::floor(p.z + direction.z));
 				setEntry(3, 2, "Deplacement demande : (" + std::to_string(x) + ", " + std::to_string(z) + ")");
@@ -93,24 +91,24 @@ namespace vlr
 				setEntry(3, 2, std::string("Deplacement ") + status + " : (" + std::to_string(cell.x) + ", " + std::to_string(cell.y) + ", " + std::to_string(cell.z) + ")");
 			};
 			_movementStarted = Services::EventCenter::EntityMovementStarted.subscribe([this, showMovement](EntityMovement movement) {
-				if (movement.entity == _locomotion.owner())
+				if (movement.entity == &_player)
 				{
 					showMovement("en cours", movement.destination);
 				}
 			});
 			_movementFinished = Services::EventCenter::EntityMovementFinished.subscribe([this, showMovement](EntityMovement movement) {
-				if (movement.entity == _locomotion.owner())
+				if (movement.entity == &_player)
 				{
 					showMovement("fini", movement.destination);
 				}
 			});
 			_movementRejected = Services::EventCenter::EntityMovementRejected.subscribe([this, showMovement](spk::Entity3D *entity, spk::Vector3 position) {
-				if (entity == _locomotion.owner())
+				if (entity == &_player)
 				{
 					showMovement("refuse", {static_cast<int>(std::floor(position.x)), static_cast<int>(std::floor(position.y)), static_cast<int>(std::floor(position.z))});
 				}
 			});
-			_transformContract = transform.subscribeToEdition([this](const spk::Transform3D &) {
+			_transformContract = _player.transform().subscribeToEdition([this](const spk::Transform3D &) {
 				if (isActive())
 				{
 					pose();

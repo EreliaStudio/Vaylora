@@ -24,7 +24,6 @@ namespace vlr
 			EventCenter() = delete;
 			inline static spk::ContractProvider<> ToggleDebugMode, ToggleCameraMode, RequestPlayerJump;
 			inline static spk::ContractProvider<spk::Entity3D *, spk::Vector3> EntityMovementRequested, EntityMovementRejected;
-			inline static spk::ContractProvider<spk::Entity3D *> EntityMovementReady;
 			inline static spk::ContractProvider<EntityMovement> EntityMovementStarted, EntityMovementFinished;
 		};
 	}

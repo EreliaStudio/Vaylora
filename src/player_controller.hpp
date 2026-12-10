@@ -39,7 +39,8 @@ namespace vlr
 					direction.z = 0.f;
 				}
 				const auto angle = std::round(cameraYaw / (std::numbers::pi_v<float> / 2.f)) * (std::numbers::pi_v<float> / 2.f);
-				const float x = direction.x, z = direction.z;
+				const float x = direction.x;
+				const float z = direction.z;
 				direction = {std::round(x * std::cos(angle) + z * std::sin(angle)), 0, std::round(-x * std::sin(angle) + z * std::cos(angle))};
 			}
 			Services::EventCenter::EntityMovementRequested.trigger(owner(), direction);

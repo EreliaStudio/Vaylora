@@ -65,7 +65,8 @@ namespace vlr
 	public:
 		struct Route
 		{
-			spk::Vector3Int from, to;
+			spk::Vector3Int from;
+			spk::Vector3Int to;
 			spk::Vector3 destination;
 		};
 		explicit World(const spk::Voxel::Definition::Registry &definitions, WorldConfiguration configuration = {}) :
@@ -108,7 +109,9 @@ namespace vlr
 		// Only the nearby chunk window is generated. The world size does not dictate memory usage.
 		bool loadAround(int x, int z)
 		{
-			const int cx = divide(x), cz = divide(z), radius = static_cast<int>(_configuration.loadRadius);
+			const int cx = divide(x);
+			const int cz = divide(z);
+			const int radius = static_cast<int>(_configuration.loadRadius);
 			const std::pair center{cx, cz};
 			if (_loadedCenter && *_loadedCenter == center)
 			{
@@ -211,7 +214,9 @@ namespace vlr
 
 		[[nodiscard]] const NavigationCell *surfaceAt(const spk::Vector3 &position) const
 		{
-			const int x = static_cast<int>(std::floor(position.x)), y = static_cast<int>(std::floor(position.y)), z = static_cast<int>(std::floor(position.z));
+			const int x = static_cast<int>(std::floor(position.x));
+			const int y = static_cast<int>(std::floor(position.y));
+			const int z = static_cast<int>(std::floor(position.z));
 			for (int dy = -1; dy <= 1; ++dy)
 			{
 				if (const auto *candidate = node({x, y + dy, z}); candidate && std::abs(candidate->centerHeight - position.y) < .01f)

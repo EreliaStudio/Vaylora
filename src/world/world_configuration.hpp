@@ -15,7 +15,9 @@ namespace vlr
 		std::uint32_t macroCellSize = 4;
 		std::uint32_t landmassCount = 1;
 		std::uint32_t oceanBorderChunks = 10;
-		std::int32_t minY = -32, maxY = 100, seaLevel = 0;
+		std::int32_t minY = -32;
+		std::int32_t maxY = 100;
+		std::int32_t seaLevel = 0;
 		std::uint32_t plateauHeight = 5;
 		bool flatShowcase = true;
 		std::uint32_t loadRadius = 1;

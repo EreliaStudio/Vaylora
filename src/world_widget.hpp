@@ -73,8 +73,12 @@ namespace vlr
 		std::unique_ptr<vlr::WorldDebugScreen> _debug;
 		bool _previousF = false;
 		bool _firstPerson = false;
-		float _cameraYaw = 0.f, _cameraFrom = 0.f, _cameraTo = 0.f, _cameraProgress = 1.f;
-		bool _previousA = false, _previousE = false;
+		float _cameraYaw = 0.f;
+		float _cameraFrom = 0.f;
+		float _cameraTo = 0.f;
+		float _cameraProgress = 1.f;
+		bool _previousA = false;
+		bool _previousE = false;
 
 		template <typename TEntity>
 		TEntity &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color, MovementComponent::Duration moveSpeed)

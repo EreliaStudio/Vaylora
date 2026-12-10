@@ -137,7 +137,9 @@ namespace vlr::debug
 					{
 						throw std::runtime_error("Unsupported command: " + subcommand);
 					}
-					float x, y, z;
+					float x;
+					float y;
+					float z;
 					if (!(parser >> x >> y >> z))
 					{
 						throw std::runtime_error("command teleport requires x y z");
@@ -146,7 +148,9 @@ namespace vlr::debug
 				}
 				else if (command == "teleport")
 				{
-					float x, y, z;
+					float x;
+					float y;
+					float z;
 					if (!(parser >> x >> y >> z))
 					{
 						throw std::runtime_error("teleport requires x y z");
@@ -155,7 +159,12 @@ namespace vlr::debug
 				}
 				else if (command == "camera")
 				{
-					float x, y, z, tx, ty, tz;
+					float x;
+					float y;
+					float z;
+					float tx;
+					float ty;
+					float tz;
 					if (!(parser >> x >> y >> z >> tx >> ty >> tz))
 					{
 						throw std::runtime_error("camera requires eye and target");
@@ -187,14 +196,17 @@ namespace vlr::debug
 				}
 				else if (command == "assert")
 				{
-					std::string property, comparison;
+					std::string property;
+					std::string comparison;
 					if (!(parser >> property >> comparison))
 					{
 						throw std::runtime_error("assert requires property and comparison");
 					}
 					if (property == "player.position")
 					{
-						float x, y, z;
+						float x;
+						float y;
+						float z;
 						if (comparison != "==" || !(parser >> x >> y >> z))
 						{
 							throw std::runtime_error("assert player.position == x y z");

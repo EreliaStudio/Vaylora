@@ -11,7 +11,8 @@ namespace vlr
 {
 	class DebugScreen : public spk::Widget
 	{
-		static constexpr unsigned Columns = 5, Rows = 20;
+		static constexpr unsigned Columns = 5;
+		static constexpr unsigned Rows = 20;
 		std::array<std::unique_ptr<spk::TextLabel>, Columns * Rows> _labels;
 		spk::GridLayoutFixedGrid<Columns, Rows> _layout;
 

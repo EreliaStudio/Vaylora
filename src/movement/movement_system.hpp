@@ -22,7 +22,8 @@ namespace vlr
 		World &_world;
 		std::map<spk::Entity3D *, Entry> _entities;
 		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _requested;
-		spk::ContractProvider<EntityMovement>::Contract _started, _finished;
+		spk::ContractProvider<EntityMovement>::Contract _started;
+		spk::ContractProvider<EntityMovement>::Contract _finished;
 
 		bool validateAndStart(Entry &entry)
 		{

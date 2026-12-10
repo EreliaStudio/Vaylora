@@ -32,7 +32,9 @@ namespace vlr
 
 		struct Binding
 		{
-			std::string_view shape, slot, sprite;
+			std::string_view shape;
+			std::string_view slot;
+			std::string_view sprite;
 		};
 		inline static constexpr std::array<Binding, 16> Bindings{{{"cube", "side", "A"}, {"cube", "top", "A"}, {"cube", "bottom", "A"}, {"slab", "profile", "B1"}, {"slab", "top", "B2"}, {"slab", "bottom", "B2"}, {"slope", "profile", "C1"}, {"slope", "top", "C2"}, {"slope", "side", "C3"}, {"slope", "bottom", "C3"}, {"stair", "profile", "D1"}, {"stair", "profileMirrored", "D2"}, {"stair", "top", "D3"}, {"stair", "riser", "D3"}, {"stair", "side", "A"}, {"stair", "bottom", "A"}}};
 		static constexpr std::string_view spriteFor(std::string_view shape, std::string_view slot)

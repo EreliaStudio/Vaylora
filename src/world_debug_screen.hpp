@@ -14,13 +14,16 @@ namespace vlr
 	class WorldDebugScreen final : public DebugScreen
 	{
 		spk::ContractProvider<>::Contract _toggle;
-		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _movementRequest, _movementRejected;
-		spk::ContractProvider<EntityMovement>::Contract _movementStarted, _movementFinished;
+		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _movementRequest;
+		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _movementRejected;
+		spk::ContractProvider<EntityMovement>::Contract _movementStarted;
+		spk::ContractProvider<EntityMovement>::Contract _movementFinished;
 		Player &_player;
 		const World &_world;
 		spk::Transform3D::OnEditionContract _transformContract;
 		std::chrono::steady_clock::time_point _last{};
-		std::size_t _renders = 0, _updates = 0;
+		std::size_t _renders = 0;
+		std::size_t _updates = 0;
 		void vector(unsigned column, unsigned row, const char *name, const spk::Vector3 &v)
 		{
 			setEntry(column, row, Services::Translator.translate("debug.axis", Services::Translator.translate(name), "X", v.x));

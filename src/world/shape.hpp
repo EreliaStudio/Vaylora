@@ -25,7 +25,8 @@ namespace vlr
 		using Vertical = spk::Voxel::Shape::VerticalOrientation;
 		struct Surfaces
 		{
-			Cardinal4 top, bottom;
+			Cardinal4 top;
+			Cardinal4 bottom;
 		};
 
 	private:

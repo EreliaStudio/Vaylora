@@ -22,9 +22,13 @@ namespace vlr
 		{
 		public:
 			EventCenter() = delete;
-			inline static spk::ContractProvider<> ToggleDebugMode, ToggleCameraMode, RequestPlayerJump;
-			inline static spk::ContractProvider<spk::Entity3D *, spk::Vector3> EntityMovementRequested, EntityMovementRejected;
-			inline static spk::ContractProvider<EntityMovement> EntityMovementStarted, EntityMovementFinished;
+			inline static spk::ContractProvider<> ToggleDebugMode;
+			inline static spk::ContractProvider<> ToggleCameraMode;
+			inline static spk::ContractProvider<> RequestPlayerJump;
+			inline static spk::ContractProvider<spk::Entity3D *, spk::Vector3> EntityMovementRequested;
+			inline static spk::ContractProvider<spk::Entity3D *, spk::Vector3> EntityMovementRejected;
+			inline static spk::ContractProvider<EntityMovement> EntityMovementStarted;
+			inline static spk::ContractProvider<EntityMovement> EntityMovementFinished;
 		};
 	}
 }

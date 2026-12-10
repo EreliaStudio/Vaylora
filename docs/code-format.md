@@ -15,3 +15,18 @@ git ls-files -z -- '*.cpp' '*.hpp' '*.c' '*.h' '*.cc' '*.hh' '*.cxx' '*.hxx' |
 The CI format job fails on violations and publishes a clang-format-patch
 artifact with the suggested changes. The Windows build and tests run
 independently, so both results remain available.
+
+## One variable per declaration
+
+Declare each variable or member separately, including constants, static members,
+and local variables. Do not group declarators with commas, even when they share
+the same type. Structured bindings, function parameters, template arguments and
+initializer lists are not grouped variable declarations.
+
+The format job also runs an independent syntax-tree check over all tracked C/C++
+files. To run it locally:
+
+```sh
+python -m pip install tree-sitter==0.25.2 tree-sitter-cpp==0.23.4
+python tools/ci/check_declarations.py
+```

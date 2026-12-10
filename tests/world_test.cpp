@@ -263,7 +263,8 @@ TEST(MovementSystem, PublishesCoordinatesAndPreservesRemainingTime)
 	vlr::NPC entity("Moving NPC", 250ms);
 	engine.addEntity(&entity);
 	ASSERT_TRUE(system.place(entity, {.5f, 0, .5f}));
-	std::vector<vlr::EntityMovement> starts, finishes;
+	std::vector<vlr::EntityMovement> starts;
+	std::vector<vlr::EntityMovement> finishes;
 	auto started = vlr::Services::EventCenter::EntityMovementStarted.subscribe([&](vlr::EntityMovement movement) {
 		starts.push_back(movement);
 	});
@@ -503,7 +504,10 @@ TEST(VoxelAtlas, PartialFacesUseHalfOfSquareSprite)
 		{
 			for (auto v : {vlr::Shape::Vertical::YPositive, vlr::Shape::Vertical::YNegative})
 			{
-				float minU = 1.f, maxU = 0.f, minV = 1.f, maxV = 0.f;
+				float minU = 1.f;
+				float maxU = 0.f;
+				float minV = 1.f;
+				float maxV = 0.f;
 				unsigned count = 0;
 				for (const auto &triangle : shape.instance({h, v}).triangles())
 				{
@@ -540,7 +544,8 @@ TEST(VoxelAtlas, SpriteSizeScalesWithTextureResolution)
 	using Atlas = vlr::VoxelAtlas;
 	for (const unsigned size : {8u, 16u, 32u, 64u, 128u})
 	{
-		const unsigned width = Atlas::Columns * size, height = Atlas::Rows * size;
+		const unsigned width = Atlas::Columns * size;
+		const unsigned height = Atlas::Rows * size;
 		EXPECT_EQ(Atlas::spriteSize(width, height), size);
 	}
 	EXPECT_THROW(Atlas::spriteSize(0, 0), std::invalid_argument);

@@ -1,7 +1,6 @@
 #pragma once
 #include "math/vector3.hpp"
 #include <map>
-#include <tuple>
 
 namespace spk
 {
@@ -12,23 +11,18 @@ namespace vlr
 {
 	class OccupancyRegistry
 	{
-		using Key = std::tuple<int, int, int>;
-		std::map<Key, const spk::Entity3D *> _occupants;
-		static Key key(const spk::Vector3Int &cell)
-		{
-			return {cell.x, cell.y, cell.z};
-		}
+		std::map<spk::Vector3Int, const spk::Entity3D *> _occupants;
 
 	public:
 		using EntityId = const spk::Entity3D *;
 		[[nodiscard]] bool available(const spk::Vector3Int &cell, EntityId entity = nullptr) const
 		{
-			const auto it = _occupants.find(key(cell));
+			const auto it = _occupants.find(cell);
 			return it == _occupants.end() || it->second == entity;
 		}
 		[[nodiscard]] EntityId occupant(const spk::Vector3Int &cell) const
 		{
-			const auto it = _occupants.find(key(cell));
+			const auto it = _occupants.find(cell);
 			return it == _occupants.end() ? nullptr : it->second;
 		}
 		bool reserve(const spk::Vector3Int &cell, EntityId entity)
@@ -37,12 +31,12 @@ namespace vlr
 			{
 				return false;
 			}
-			_occupants.insert_or_assign(key(cell), entity);
+			_occupants.insert_or_assign(cell, entity);
 			return true;
 		}
 		void release(const spk::Vector3Int &cell, EntityId entity)
 		{
-			const auto it = _occupants.find(key(cell));
+			const auto it = _occupants.find(cell);
 			if (it != _occupants.end() && it->second == entity)
 			{
 				_occupants.erase(it);
@@ -54,10 +48,9 @@ namespace vlr
 			{
 				return false;
 			}
-			const auto destination = key(cell);
 			for (auto it = _occupants.begin(); it != _occupants.end();)
 			{
-				if (it->second == entity && it->first != destination)
+				if (it->second == entity && it->first != cell)
 				{
 					it = _occupants.erase(it);
 				}

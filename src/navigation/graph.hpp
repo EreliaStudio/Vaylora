@@ -3,7 +3,6 @@
 #include <array>
 #include <cstddef>
 #include <map>
-#include <tuple>
 
 namespace vlr::Navigation
 {
@@ -23,12 +22,7 @@ namespace vlr::Navigation
 		};
 
 	private:
-		using Key = std::tuple<int, int, int>;
-		std::map<Key, Cell> _cells;
-		static Key key(const spk::Vector3Int &c)
-		{
-			return {c.x, c.y, c.z};
-		}
+		std::map<spk::Vector3Int, Cell> _cells;
 
 	public:
 		[[nodiscard]] bool empty() const noexcept
@@ -45,11 +39,11 @@ namespace vlr::Navigation
 		}
 		void add(const spk::Vector3Int &coordinate, const Cell &cell)
 		{
-			_cells.insert_or_assign(key(coordinate), cell);
+			_cells.insert_or_assign(coordinate, cell);
 		}
 		[[nodiscard]] const Cell *find(const spk::Vector3Int &coordinate) const
 		{
-			const auto it = _cells.find(key(coordinate));
+			const auto it = _cells.find(coordinate);
 			return it == _cells.end() ? nullptr : &it->second;
 		}
 	};

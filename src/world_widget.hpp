@@ -12,7 +12,7 @@
 
 #include "collision/mesh_collider.hpp"
 #include "collision/chunk_collider.hpp"
-#include "world/vlr_generator.hpp"
+#include "world/world.hpp"
 #include "world/voxel/chunk_mesher.hpp"
 #include "core/application.hpp"
 #include "core/context/update_context.hpp"
@@ -58,13 +58,14 @@ namespace vlr
 		Texture _atlas;
 		Palette _palette;
 		Engine _engine;
-        World::ChunkCollection<vlr::VLRChunk> _chunks;
+        std::unique_ptr<vlr::World> _world;
 		Entity3D _camera{"camera"};
 		Entity3D _light{"light"};
 		std::vector<std::unique_ptr<Entity3D>> _objects;
 		Entity3D *_player = nullptr;
 		PhysicsComponent3D *_physics = nullptr;
 		vlr::PlayerController *_controller = nullptr;
+        vlr::PlayerLocomotion *_locomotion = nullptr;
 		ColorMesh3DRenderer *_playerRenderer = nullptr;
 		EngineWidget _viewport;
 		vlr::ShortcutCenter _shortcuts{this};
@@ -94,7 +95,7 @@ namespace vlr
         void terrain()
         {
             _atlas = Image::open("resources/texture/atlas.png");
-            Voxel::Palette::Builder palette;
+            spk::Voxel::Palette::Builder palette;
             const auto addMaterial = [&](const std::string &name, unsigned x) {
                 Material::Builder material;
                 material.add("albedo", _atlas, Texture::Section::fromPixels(_atlas.size(), {x,0}, {16,16}));
@@ -104,15 +105,15 @@ namespace vlr
             addMaterial("stone",32);
             addMaterial("wood",64);
             _palette = palette.build();
-            Voxel::Definition::Registry::Builder registry;
+            spk::Voxel::Definition::Registry::Builder registry;
             const auto addDefinition = [&](unsigned id, const std::string &name, const std::string &material) {
-                Voxel::Shape::Builder shapes;
+                spk::Voxel::Shape::Builder shapes;
                 shapes.addFromJSON(JSON::Value::loadFromFile("assets/" + name + ".json"));
                 const auto shape = shapes.build();
-                Voxel::Definition::SlotMapping mapping;
+                spk::Voxel::Definition::SlotMapping mapping;
                 for (const auto &slot : shape.slots())
-                    mapping.emplace(slot.name, Voxel::Definition::Slot{material, 1.0f});
-                registry.add(id, Voxel::Definition(shape, std::move(mapping)));
+                    mapping.emplace(slot.name, spk::Voxel::Definition::Slot{material, 1.0f});
+                registry.add(id, spk::Voxel::Definition(shape, std::move(mapping)));
             };
             addDefinition(1,"cube","grass");
             addDefinition(2,"cube","stone");
@@ -120,20 +121,18 @@ namespace vlr
             addDefinition(4,"stair","wood");
             addDefinition(5,"slab","wood");
             const auto definitions = registry.build();
-            vlr::VLRGenerator generator(definitions);
-            _chunks.attach(_engine);
-            for (int z=-1; z<=0; ++z)
-                for (int y=-1; y<=0; ++y)
-                    for (int x=-1; x<=0; ++x)
-                    {
-                        const World::ChunkCoordinate coordinate{x,y,z};
-                        if (auto chunk = generator.generate(coordinate))
-                            _chunks.addChunk(coordinate, std::move(*chunk));
-                    }
-            for (auto &[coordinate, entry] : _chunks)
+            _world=std::make_unique<vlr::World>(definitions,WorldConfiguration::load("resources/config/world.json"));
+            _world->chunks().attach(_engine);
+            _world->loadAround(static_cast<int>(Spawn.x),static_cast<int>(Spawn.z));
+            bindChunks();
+        }
+
+        void bindChunks() {
+            for (auto &[coordinate, entry] : _world->chunks())
             {
-                const auto geometry = Voxel::Mesher().bake(entry.chunk().volume(), definitions);
-                auto &renderer = entry.entity().addComponent<Voxel::Renderer>();
+                if(entry.entity().getComponent<spk::Voxel::Renderer>()) continue;
+                const auto geometry = spk::Voxel::Mesher().bake(entry.chunk().volume(), _world->definitions());
+                auto &renderer = entry.entity().addComponent<spk::Voxel::Renderer>();
                 renderer.bind(geometry);
                 renderer.bind(_palette);
                 auto &collider = entry.entity().addComponent<ChunkCollider>();
@@ -144,7 +143,8 @@ namespace vlr
 
         void camera()
 		{
-			const auto position = _player->transform().position();
+			if(!_player) return;
+            const auto position = _player->transform().position();
 			const auto eye = position + (_firstPerson ? Vector3{0, 0.65f, 0} : Vector3{9.f*std::sin(_cameraYaw), 7.0f, 9.f*std::cos(_cameraYaw)});
 			const auto target = position + (_firstPerson ? Vector3{std::sin(_cameraYaw), 0.65f, -std::cos(_cameraYaw)} : Vector3{0, 0.4f, 0});
 			_camera.transform().place(eye);
@@ -156,6 +156,9 @@ namespace vlr
 			_simulationTime += FixedTick;
 			UpdateContext fixed{_simulationTime, FixedTick, profiler};
 			_engine.updateState(fixed);
+            if(!_player) return;
+            const auto position=_player->transform().position();
+            if(_world && _world->loadAround(static_cast<int>(std::floor(position.x)),static_cast<int>(std::floor(position.z)))) bindChunks();
 			if (_player->transform().position().y < -8)
 			{
 				_player->transform().place(Spawn);
@@ -180,7 +183,7 @@ namespace vlr
                 const float t=_cameraProgress*_cameraProgress*(3.f-2.f*_cameraProgress);
                 _cameraYaw=_cameraFrom+(_cameraTo-_cameraFrom)*t;
             }
-            _controller->sampleInput(device);
+            if(_controller) _controller->sampleInput(device,_cameraYaw);
 			const bool toggle = device.keyboard[Keyboard::F] == InputState::Down;
 			if (toggle && !_previousF)
 			{
@@ -216,8 +219,10 @@ namespace vlr
 
         void placePlayer(const Vector3 &position)
         {
+            _locomotion->reset();
             _player->transform().place(position);
             _physics->setVelocity({});
+            if(_world->loadAround(static_cast<int>(std::floor(position.x)),static_cast<int>(std::floor(position.z)))) bindChunks();
             camera();
         }
 
@@ -235,7 +240,7 @@ namespace vlr
 			_viewport("World", this, EngineWidget::Type::Render | EngineWidget::Type::Draw)
 		{
 			_engine.addSystem<PhysicsSystem3D>();
-			_engine.addSystem<Voxel::RenderingSystem>();
+			_engine.addSystem<spk::Voxel::RenderingSystem>();
 			auto &cameraComponent = _camera.addComponent<CameraComponent3D>();
 			cameraComponent.setPerspective(0.95f, static_cast<float>(Resolution.x) / Resolution.y, 0.1f, 80);
 			_engine.addEntity(&_camera);
@@ -256,25 +261,25 @@ namespace vlr
                 _atlas = Image::open("resources/texture/atlas.png");
                 Material::Builder material;
                 material.add("albedo", _atlas, Texture::Section::fromPixels(_atlas.size(), {0, 0}, {16, 16}));
-                Voxel::Palette::Builder palette;
+                spk::Voxel::Palette::Builder palette;
                 palette.setMaterial("grass", material.build());
                 _palette = palette.build();
-                Voxel::Shape::Builder shapes;
+                spk::Voxel::Shape::Builder shapes;
                 shapes.addFromJSON(JSON::Value::loadFromFile("assets/" + isolatedShape + ".json"));
                 const auto shape = shapes.build();
-                Voxel::Definition::SlotMapping mapping;
+                spk::Voxel::Definition::SlotMapping mapping;
                 for (const auto &slot : shape.slots())
-                    mapping.emplace(slot.name, Voxel::Definition::Slot{"grass", 1.0f});
-                Voxel::Definition::Registry::Builder registry;
-                registry.add(1, Voxel::Definition(shape, std::move(mapping)));
+                    mapping.emplace(slot.name, spk::Voxel::Definition::Slot{"grass", 1.0f});
+                spk::Voxel::Definition::Registry::Builder registry;
+                registry.add(1, spk::Voxel::Definition(shape, std::move(mapping)));
                 const auto definitions = registry.build();
-                Voxel::Volume::Builder volume({1,1,1});
+                spk::Voxel::Volume::Builder volume({1,1,1});
                 volume.bind(definitions);
                 volume.set({0,0,0}, 1);
                 auto voxel = std::make_unique<Entity3D>("isolated voxel");
                 voxel->transform().place({-0.5f,-0.5f,-0.5f});
-                auto &renderer = voxel->addComponent<Voxel::Renderer>();
-                renderer.bind(Voxel::Mesher().bake(volume.build(), definitions));
+                auto &renderer = voxel->addComponent<spk::Voxel::Renderer>();
+                renderer.bind(spk::Voxel::Mesher().bake(volume.build(), definitions));
                 renderer.bind(_palette);
                 _engine.addEntity(voxel.get());
                 _objects.push_back(std::move(voxel));
@@ -286,11 +291,12 @@ namespace vlr
                 return;
             }
 			terrain();
-			_player = &add("player", Spawn, Geometry::Primitives::capsule({}, 0.35f, 0.45f), {0.05f, 0.4f, 1});
+			_player = &add("player", Spawn, Geometry::Primitives::capsule({0,1,0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
 			_physics = &_player->addComponent<PhysicsComponent3D>();
 			_controller = &_player->addBehaviour<vlr::PlayerController>();
 			_controller->activate();
-			_player->addBehaviour<vlr::PlayerLocomotion>().activate();
+			_locomotion=&_player->addBehaviour<vlr::PlayerLocomotion>(*_world);
+            _locomotion->activate();
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
 			_physics->setGravityEnabled(false);
 			_physics->setStepHeight(0.55f);

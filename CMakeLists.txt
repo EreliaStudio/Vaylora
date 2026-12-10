@@ -28,12 +28,13 @@ if(BUILD_TESTING)
     find_package(GTest CONFIG REQUIRED)
     add_executable(VayloraUnitTests
         tests/grid_movement_test.cpp
-        tests/traversal_surface_test.cpp
+        tests/world_test.cpp
         tests/navigation_graph_test.cpp
     )
     target_include_directories(VayloraUnitTests PRIVATE src)
     target_compile_features(VayloraUnitTests PRIVATE cxx_std_23)
     target_link_libraries(VayloraUnitTests PRIVATE GTest::gtest_main Sparkle::Addon)
+    target_compile_definitions(VayloraUnitTests PRIVATE VLR_TEST_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
     include(GoogleTest)
     gtest_discover_tests(VayloraUnitTests)
 endif()

@@ -1,6 +1,7 @@
 debug
-teleport 15.5 0 0.5
+teleport 0.5 0 0.5
 gifshot VoidRejection.gif 1600
-move D
+move Q
 wait 1600
-keyup D
+keyup Q
+assert player.position == 0.5 0 0.5

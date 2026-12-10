@@ -4,3 +4,4 @@ gifshot WallRejection.gif 1600
 move D
 wait 1600
 keyup D
+assert player.position == 13.5 0 6.5

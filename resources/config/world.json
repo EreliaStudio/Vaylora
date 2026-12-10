@@ -5,5 +5,7 @@
   "oceanBorderChunks": 10,
   "verticalRange": [-32, 100],
   "seaLevel": 0,
-  "plateauHeight": 5
+  "plateauHeight": 5,
+  "flatShowcase": true,
+  "loadRadius": 1
 }

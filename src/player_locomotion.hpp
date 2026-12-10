@@ -4,11 +4,12 @@
 #include <cmath>
 #include "engine/behaviour3d.hpp"
 #include "core/context/update_context.hpp"
-#include "navigation/traversal_surface.hpp"
+#include "world/world.hpp"
 #include "services/event_center.hpp"
 
 namespace vlr {
 class PlayerLocomotion final : public spk::Behaviour3D {
+    const World& _world;
     spk::Vector3 _start{}, _target{};
     float _progress=1.f;
     static constexpr float Duration=.25f;
@@ -22,13 +23,14 @@ protected:
         if(_progress>=1.f) Services::EventCenter::PlayerMovementFinished.trigger(_target);
     }
 public:
-    PlayerLocomotion():spk::Behaviour3D("Player locomotion") {
+    void reset() noexcept { _progress=1.f; }
+    explicit PlayerLocomotion(const World& world):spk::Behaviour3D("Player locomotion"),_world(world) {
         _movement=Services::EventCenter::RequestPlayerMovement.subscribe([this](const spk::Vector3& direction) {
             if(!isActive() || _progress<1.f || direction==spk::Vector3{}) return;
             const int dx=direction.x>.5f?1:(direction.x<-.5f?-1:0);
             const int dz=direction.z>.5f?1:(direction.z<-.5f?-1:0);
             _start=owner()->transform().position();
-            const auto destination=TraversalSurface::destination(_start,dx,dz);
+            const auto destination=_world.destination(_start,dx,dz);
             if(!destination) {
                 Services::EventCenter::PlayerMovementRejected.trigger(_start+direction);
                 return;

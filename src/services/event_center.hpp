@@ -7,5 +7,6 @@ public:
     EventCenter()=delete;
     inline static spk::ContractProvider<> ToggleDebugMode, ToggleCameraMode, RequestPlayerJump;
     inline static spk::ContractProvider<const spk::Vector3&> RequestPlayerMovement;
+    inline static spk::ContractProvider<const spk::Vector3&> PlayerMovementStarted, PlayerMovementFinished, PlayerMovementRejected;
 };
 }

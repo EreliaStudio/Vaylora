@@ -4,6 +4,7 @@
 #include "services/event_center.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <stdexcept>
 
 namespace vlr
@@ -21,6 +22,7 @@ namespace vlr
 		spk::Vector3 _source{};
 		spk::Vector3 _target{};
 		Duration _moveSpeed{};
+		const float _height;
 		Duration _duration{};
 		Duration _elapsed{};
 		EntityMovement _event{};
@@ -68,9 +70,14 @@ namespace vlr
 		}
 
 	public:
-		explicit MovementComponent(Duration moveSpeed) :
-			spk::Component3D("Movement component")
+		explicit MovementComponent(Duration moveSpeed, float height = 2.f) :
+			spk::Component3D("Movement component"),
+			_height(height)
 		{
+			if (!std::isfinite(_height) || _height <= 0.f)
+			{
+				throw std::invalid_argument("Entity height must be positive and finite");
+			}
 			setMoveSpeed(moveSpeed);
 		}
 		[[nodiscard]] bool moving() const noexcept
@@ -80,6 +87,10 @@ namespace vlr
 		[[nodiscard]] float progress() const noexcept
 		{
 			return moving() ? static_cast<float>(static_cast<double>(_elapsed.count()) / static_cast<double>(_duration.count())) : 1.f;
+		}
+		[[nodiscard]] float height() const noexcept
+		{
+			return _height;
 		}
 		[[nodiscard]] Duration moveSpeed() const noexcept
 		{

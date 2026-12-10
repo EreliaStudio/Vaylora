@@ -83,7 +83,8 @@ Headroom is conservatively measured from the highest floor sample to the lowest
 sampled underside of the first overhead voxel; cells below one unit are omitted.
 Cardinal connections are computed on demand from adjacent cells rather than
 stored as neighbor lists. Queries check the requested height on both endpoints.
-Entity height is configurable at construction (default two units); the movement
-system uses it for placement and transitions. The flat-world generator currently
+Entity height is configurable at construction (default two units) and is owned
+by MovementComponent alongside move speed. The movement system reads it from
+the component for placement and transitions. The flat-world generator currently
 only generates vertical chunk layers -1 and 0, so ungenerated space above them
 is treated as air. This is a sampled clearance test, not a full body sweep.

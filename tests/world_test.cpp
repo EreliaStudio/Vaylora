@@ -103,6 +103,8 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_TRUE(player.controller().isActive());
 	EXPECT_EQ(player.movement().moveSpeed(), 250ms);
 	EXPECT_EQ(npc.movement().moveSpeed(), 500ms);
+	EXPECT_FLOAT_EQ(player.movement().height(), 2.f);
+	EXPECT_FLOAT_EQ(npc.movement().height(), 2.f);
 	const vlr::Player &view = player;
 	EXPECT_EQ(&view.movement(), &player.movement());
 	EXPECT_EQ(&view.controller(), &player.controller());
@@ -594,6 +596,9 @@ TEST(World, MeasuresHeadroomAndFiltersByEntityHeight)
 	auto &system = engine.addSystem<vlr::MovementSystem>(world);
 	vlr::NPC small("Small", 250ms, 1.f);
 	vlr::NPC tall("Tall", 250ms, 4.f);
+	EXPECT_FLOAT_EQ(small.movement().height(), 1.f);
+	EXPECT_FLOAT_EQ(tall.movement().height(), 4.f);
+	EXPECT_THROW((vlr::NPC{"Invalid height", 250ms, 0.f}), std::invalid_argument);
 	engine.addEntity(&small);
 	engine.addEntity(&tall);
 	EXPECT_FALSE(system.place(tall, {1.5f, 0.f, 2.5f}));

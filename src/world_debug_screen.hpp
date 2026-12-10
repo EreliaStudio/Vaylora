@@ -73,7 +73,7 @@ public:
         _movementRejected=Services::EventCenter::PlayerMovementRejected.subscribe([showMovement](const spk::Vector3& cell){showMovement("refuse",cell);});
         _transformContract=transform.subscribeToEdition([this](const spk::Transform3D&){if(isActive()) pose();});
         setEntry(0,0,Services::Translator.translate("debug.player")); setEntry(1,0,Services::Translator.translate("debug.physics")); setEntry(2,0,Services::Translator.translate("debug.engine")); setEntry(3,0,Services::Translator.translate("debug.world")); setEntry(4,0,Services::Translator.translate("debug.render"));
-        setEntry(3,1,Services::Translator.translate("debug.chunks"));
+        setEntry(3,1,Services::Translator.translate("debug.chunks",_world.chunks().size()));
         setEntry(3,2,"Deplacement demande : aucun"); setEntry(4,1,Services::Translator.translate("debug.triangles")); setEntry(4,2,Services::Translator.translate("debug.drawcalls"));
     }
     void toggleVisibility() {

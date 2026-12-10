@@ -1,8 +1,11 @@
 debug
 teleport 2.5 0 2.5
-gifshot StairTraversal.gif 4800
+gifshot StairTraversal.gif 5632
 move S
-wait 2400
+wait 2816
+keyup S
+assert player.position == 2.5 0 13.5
 move Z
-wait 2400
+wait 2816
 keyup Z
+assert player.position == 2.5 0 2.5

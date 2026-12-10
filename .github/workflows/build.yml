@@ -54,14 +54,16 @@ jobs:
         run: |
           $macros = @(Get-ChildItem -Path macros -Filter '*.macro' -Recurse -File | Sort-Object FullName)
           if ($macros.Count -eq 0) { throw "No macro files found" }
+          $failed = @()
           Push-Location build/Debug
           try {
             foreach ($macro in $macros) {
               Write-Host "Running macro: $($macro.FullName)"
               & ./Vaylora.exe --macro-file $macro.FullName --macro-output (Join-Path $env:GITHUB_WORKSPACE 'build/gameplay-captures')
-              if ($LASTEXITCODE -ne 0) { throw "Macro failed: $($macro.Name)" }
+              if ($LASTEXITCODE -ne 0) { $failed += $macro.Name; Write-Warning "Macro failed: $($macro.Name)" }
             }
           } finally { Pop-Location }
+          if ($failed.Count -gt 0) { throw "Failed macros: $($failed -join ', ')" }
       - name: Upload macro captures
         if: always()
         uses: actions/upload-artifact@v4
@@ -70,11 +72,15 @@ jobs:
           path: build/gameplay-captures/**
           if-no-files-found: error
       - name: Verify Release rejects macro option
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
           $binary = [System.IO.File]::ReadAllBytes("build/Release/Vaylora.exe")
           $text = [System.Text.Encoding]::ASCII.GetString($binary)
           if ($text.Contains("Debug macro scenario file")) { throw "Release contains macro CLI" }
+          $PSNativeCommandUseErrorActionPreference = $false
+          & build/Release/Vaylora.exe --help --macro-file forbidden.macro
+          if ($LASTEXITCODE -eq 0) { throw "Release accepted a Debug-only option" }
       - name: Package Windows executable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh

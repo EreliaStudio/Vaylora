@@ -104,3 +104,32 @@ TEST(World, AscendsSlopeAndReturnsThroughRealGeometry) {
     ASSERT_TRUE(flat);
     EXPECT_FLOAT_EQ(flat->y,0.f);
 }
+
+TEST(World, AscendsStairsAndSlabsFromActualVoxels) {
+    vlr::World world(definitions());
+    world.loadAround(0,0);
+    for(const float x:{2.5f,10.5f}) {
+        spk::Vector3 position{x,0,2.5f};
+        for(int z=3;z<=12;++z) {
+            const auto target=world.destination(position,0,1);
+            ASSERT_TRUE(target) << "x=" << x << " z=" << z;
+            position=*target;
+        }
+        EXPECT_FLOAT_EQ(position.y,x==2.5f?1.f:.5f);
+        const auto flat=world.destination(position,0,1);
+        ASSERT_TRUE(flat);
+        EXPECT_FLOAT_EQ(flat->y,0.f);
+    }
+}
+TEST(World, ConfigurationClipsPartialChunk) {
+    vlr::WorldConfiguration config;
+    config.size={17,5};
+    config.flatShowcase=false;
+    vlr::World world(definitions(),config);
+    world.loadAround(0,0);
+    EXPECT_EQ(world.voxel({16,-1,4}).id(),1u);
+    EXPECT_TRUE(world.voxel({17,-1,4}).isAir());
+    EXPECT_TRUE(world.voxel({16,-1,5}).isAir());
+    EXPECT_FALSE(world.destination({16.5f,0,4.5f},1,0));
+    EXPECT_FALSE(world.destination({16.5f,0,4.5f},0,1));
+}

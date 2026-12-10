@@ -1,6 +1,10 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
 #include "world/generator.hpp"
 #include "world/vlr_chunk.hpp"
 #include "world/world_configuration.hpp"
@@ -9,18 +13,54 @@
 #include "voxel/volume.hpp"
 
 namespace vlr {
-struct VLRGenerationData { void flush() noexcept {} };
-
-// Minimal deterministic generation passes; procedural world passes are separate work.
-class GenerationPass {
+class VLRGenerationData {
+    std::mutex _mutex;
+    std::map<spk::World::ChunkCoordinate,std::unique_ptr<spk::Voxel::Volume::Builder>> _volumes;
 public:
-    virtual ~GenerationPass()=default;
-    virtual void apply(const spk::World::ChunkCoordinate& coordinate,
-                       const WorldConfiguration& config,spk::Voxel::Volume::Builder& volume) const=0;
+    const spk::Voxel::Definition::Registry definitions;
+    const WorldConfiguration configuration;
+
+    VLRGenerationData(const spk::Voxel::Definition::Registry& registry,WorldConfiguration config):
+        definitions(registry),configuration(config){}
+    void prepare(const spk::World::ChunkCoordinate& coordinate) {
+        auto builder=std::make_unique<spk::Voxel::Volume::Builder>(spk::Vector3UInt{16,16,16});
+        builder->bind(definitions);
+        const std::scoped_lock lock(_mutex);
+        if(!_volumes.try_emplace(coordinate,std::move(builder)).second)
+            throw std::logic_error("Concurrent generation of the same Vaylora chunk");
+    }
+    spk::Voxel::Volume::Builder& volume(const spk::World::ChunkCoordinate& coordinate) {
+        const std::scoped_lock lock(_mutex);
+        return *_volumes.at(coordinate);
+    }
+    void clean(const spk::World::ChunkCoordinate& coordinate) noexcept {
+        const std::scoped_lock lock(_mutex);
+        _volumes.erase(coordinate);
+    }
+    void flush() {
+        const std::scoped_lock lock(_mutex);
+        _volumes.clear();
+    }
+};
+
+using GeneratorBase=spk::World::Generator<Chunk,VLRGenerationData>;
+
+// All Vaylora passes are real Sparkle generation stages.
+class GenerationPass : public GeneratorBase::Pass {
+protected:
+    virtual void generate(const spk::World::ChunkCoordinate& coordinate,
+                          const WorldConfiguration& config,spk::Voxel::Volume::Builder& volume) const=0;
+public:
+    spk::Task<void>::Routine apply(const spk::World::ChunkCoordinate& coordinate,Context& context) final {
+        generate(coordinate,context.data().configuration,context.data().volume(coordinate));
+        co_return;
+    }
 };
 class FlatGroundPass final : public GenerationPass {
 public:
-    void apply(const spk::World::ChunkCoordinate& c,const WorldConfiguration& config,
+    Mask mask() const override {return 1;}
+protected:
+    void generate(const spk::World::ChunkCoordinate& c,const WorldConfiguration& config,
                spk::Voxel::Volume::Builder& volume) const override {
         if(c.y!=-1) return;
         for(unsigned z=0;z<16;++z)
@@ -32,7 +72,10 @@ public:
 };
 class ShowcasePass final : public GenerationPass {
 public:
-    void apply(const spk::World::ChunkCoordinate& c,const WorldConfiguration& config,
+    Mask mask() const override {return 2;}
+    Mask dependencyMask() const override {return 1;}
+protected:
+    void generate(const spk::World::ChunkCoordinate& c,const WorldConfiguration& config,
                spk::Voxel::Volume::Builder& volume) const override {
         if(!config.flatShowcase || c.y!=0 || c.x!=0 || c.z!=0) return;
         for(unsigned z=0;z<16 && z<config.size.y;++z)
@@ -56,27 +99,30 @@ public:
             }
     }
 };
-class Generator final : public spk::World::Generator<Chunk,VLRGenerationData> {
-    spk::Voxel::Definition::Registry _definitions;
-    WorldConfiguration _config;
+class Generator final : public GeneratorBase {
 protected:
-    bool _prepareGenerationData(const spk::World::ChunkCoordinate& c,VLRGenerationData&) override {
-        return (c.y==-1 || c.y==0) && c.x>=0 && c.z>=0 &&
-               static_cast<std::int64_t>(c.x)*16<_config.size.x &&
-               static_cast<std::int64_t>(c.z)*16<_config.size.y;
+    bool _prepareGenerationData(const spk::World::ChunkCoordinate& c,VLRGenerationData& data) override {
+        const auto& config=data.configuration;
+        if((c.y!=-1 && c.y!=0) || c.x<0 || c.z<0 ||
+           static_cast<std::int64_t>(c.x)*16>=config.size.x ||
+           static_cast<std::int64_t>(c.z)*16>=config.size.y) return false;
+        data.prepare(c);
+        return true;
     }
-    Chunk _instantiateChunk(const spk::World::ChunkCoordinate& c,VLRGenerationData&) override {
-        spk::Voxel::Volume::Builder volume({16,16,16});
-        volume.bind(_definitions);
-        FlatGroundPass{}.apply(c,_config,volume);
-        ShowcasePass{}.apply(c,_config,volume);
+    Chunk _instantiateChunk(const spk::World::ChunkCoordinate& c,VLRGenerationData& data) override {
         Chunk chunk;
-        chunk.setVolume(volume.build());
+        chunk.setVolume(data.volume(c).build());
         return chunk;
+    }
+    void _cleanGenerationData(const spk::World::ChunkCoordinate& c,VLRGenerationData& data) noexcept override {
+        data.clean(c);
     }
 public:
     explicit Generator(const spk::Voxel::Definition::Registry& definitions,WorldConfiguration config={}):
-        _definitions(definitions),_config(config){}
+        GeneratorBase(definitions,config) {
+        addPass<FlatGroundPass>();
+        addPass<ShowcasePass>();
+    }
 };
 using VLRGenerator=Generator;
 }

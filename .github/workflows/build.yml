@@ -83,7 +83,7 @@ jobs:
       - name: Run all macro scenarios
         shell: pwsh
         run: |
-          $macros = @(Get-ChildItem -Path macros -Filter '*.macro' -Recurse -File | Sort-Object FullName)
+          $macros = @(Get-ChildItem -Path macros -Filter '*.macro' -File | Sort-Object FullName)
           if ($macros.Count -eq 0) { throw "No macro files found" }
           $failed = @()
           $captureDir = Join-Path $env:GITHUB_WORKSPACE 'build/gameplay-captures'

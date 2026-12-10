@@ -1,3 +1,4 @@
+/macro --file=common/enter-new-game.macro
 teleport 4.5 0 5.5
 gifshot NPCRejection.gif 600
 pressKey S

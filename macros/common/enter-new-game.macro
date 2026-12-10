@@ -1,0 +1,2 @@
+# Shared startup sequence. Load the configured world template.
+/enter-new-game

@@ -1,3 +1,4 @@
+/macro --file=common/enter-new-game.macro
 # Irregular update intervals cross cell boundaries without dropping elapsed time.
 teleport 20.5 0 5.5
 gifshot ContinuousMovement.gif 1000

@@ -9,10 +9,15 @@ namespace vlr
 	class GridMovement
 	{
 		spk::Vector3Int _source{}, _target{};
-		std::chrono::duration<float> _duration{0}, _elapsed{0};
+		using Duration = std::chrono::steady_clock::duration;
+		Duration _duration{}, _elapsed{};
 		bool _moving = false;
 
 	public:
+		static constexpr auto TickDuration = std::chrono::milliseconds(16);
+		static constexpr unsigned TicksPerStep = 16;
+		static constexpr auto StepDuration = TickDuration * TicksPerStep;
+
 		[[nodiscard]] bool isMoving() const noexcept
 		{
 			return _moving;
@@ -27,18 +32,18 @@ namespace vlr
 		}
 		[[nodiscard]] float progress() const noexcept
 		{
-			return _moving ? std::clamp(_elapsed.count() / _duration.count(), 0.f, 1.f) : 1.f;
+			return _moving ? std::clamp(std::chrono::duration<float>(_elapsed) / std::chrono::duration<float>(_duration), 0.f, 1.f) : 1.f;
 		}
-		void start(spk::Vector3Int source, spk::Vector3Int target, std::chrono::duration<float> duration)
+		void start(spk::Vector3Int source, spk::Vector3Int target, Duration duration)
 		{
-			if (_moving || duration.count() <= 0.f)
+			if (_moving || duration <= Duration::zero())
 			{
 				throw std::invalid_argument("Invalid grid movement");
 			}
 			_source = source;
 			_target = target;
 			_duration = duration;
-			_elapsed = std::chrono::duration<float>{0};
+			_elapsed = Duration::zero();
 			_moving = true;
 		}
 		void reset() noexcept
@@ -46,17 +51,20 @@ namespace vlr
 			_moving = false;
 			_elapsed = _duration;
 		}
-		void advance(std::chrono::duration<float> delta) noexcept
+		void advance(Duration delta) noexcept
 		{
-			if (!_moving || delta.count() <= 0.f)
+			if (!_moving || delta <= Duration::zero())
 			{
 				return;
 			}
-			_elapsed += delta;
-			if (_elapsed >= _duration)
+			if (delta >= _duration - _elapsed)
 			{
 				_elapsed = _duration;
 				_moving = false;
+			}
+			else
+			{
+				_elapsed += delta;
 			}
 		}
 	};

@@ -34,3 +34,19 @@ TEST(GridMovement, RejectsInvalidAndConcurrentMovement)
 	movement.start({0, 0, 1}, {0, 0, 2}, 100ms);
 	EXPECT_TRUE(movement.isMoving());
 }
+
+TEST(GridMovement, ConsecutiveStepsHaveConstantProgressPerTick)
+{
+	vlr::GridMovement movement;
+	for (int cell = 0; cell < 3; ++cell)
+	{
+		movement.start({cell, 0, 0}, {cell + 1, 0, 0}, vlr::GridMovement::StepDuration);
+		for (unsigned tick = 1; tick <= vlr::GridMovement::TicksPerStep; ++tick)
+		{
+			const float previous = movement.progress();
+			movement.advance(vlr::GridMovement::TickDuration);
+			EXPECT_FLOAT_EQ(movement.progress() - previous, 1.f / vlr::GridMovement::TicksPerStep);
+			EXPECT_EQ(movement.isMoving(), tick < vlr::GridMovement::TicksPerStep);
+		}
+	}
+}

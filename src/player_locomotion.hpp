@@ -17,7 +17,6 @@ namespace vlr
 		GridMovement _movementState;
 		spk::Vector3 _start{}, _target{};
 		float _edgeHeight = 0.f;
-		static constexpr auto Duration = std::chrono::milliseconds(250);
 		spk::ContractProvider<const spk::Vector3 &>::Contract _movement;
 
 	protected:
@@ -27,9 +26,8 @@ namespace vlr
 			{
 				return;
 			}
-			_movementState.advance(std::chrono::duration<float>(context.deltaTime));
-			const float p = _movementState.progress();
-			const float t = p * p * (3.f - 2.f * p);
+			_movementState.advance(context.deltaTime);
+			const float t = _movementState.progress();
 			// Keep the visual feet on the sampled shared boundary of the two voxels.
 			const float y = t <= .5f ? std::lerp(_start.y, _edgeHeight, t * 2.f) : std::lerp(_edgeHeight, _target.y, (t - .5f) * 2.f);
 			owner()->transform().place({std::lerp(_start.x, _target.x, t), y, std::lerp(_start.z, _target.z, t)});
@@ -77,7 +75,7 @@ namespace vlr
 				}
 				_target = route->destination;
 				_edgeHeight = route->edgeHeight;
-				_movementState.start(route->from, route->to, Duration);
+				_movementState.start(route->from, route->to, GridMovement::StepDuration);
 				Services::EventCenter::PlayerMovementStarted.trigger(_target);
 			});
 		}

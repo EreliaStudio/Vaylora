@@ -45,4 +45,9 @@ world boundaries, chunk transitions, NPC occupation and camera-relative movement
 The macro runner and its CLI are Debug-only (VLR_ENABLE_MACROS); Release builds
 and runs GoogleTest independently and rejects macro options.
 Movement uses the same controller and world navigation as interactive play.
+Grid steps use linear interpolation and take exactly 16 simulation ticks
+(256 ms). Held keys are sampled before each tick, allowing consecutive
+steps without a slowdown or idle tick. Releasing a key completes the
+current step but does not start another. The continuous-movement scenario
+checks positions on the ticks before, at and after cell boundaries.
 Mouse input and configurable playback speed remain outside this phase.

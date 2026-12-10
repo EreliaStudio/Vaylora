@@ -49,7 +49,7 @@ namespace vlr
 {
 	using namespace spk;
 	using Clock = std::chrono::steady_clock;
-	constexpr auto FixedTick = std::chrono::milliseconds(16);
+	constexpr auto FixedTick = GridMovement::TickDuration;
 	constexpr auto MaximumFrame = std::chrono::milliseconds(250);
 	constexpr Vector3 Spawn{0.5f, 0, 6.5f};
 	constexpr Vector2UInt Resolution{960, 540};
@@ -174,8 +174,13 @@ namespace vlr
 			_camera.transform().setRotation(Quaternion::lookAt(eye, target));
 		}
 
-		void tick(Profiler &profiler)
+		void tick(Profiler &profiler, const DeviceContext &device)
 		{
+			if (_controller)
+			{
+				_controller->sampleInput(device, _cameraYaw);
+			}
+			const bool wasMoving = _locomotion && _locomotion->moving();
 			_simulationTime += FixedTick;
 			UpdateContext fixed{_simulationTime, FixedTick, profiler};
 			_engine.updateState(fixed);
@@ -188,7 +193,7 @@ namespace vlr
 			{
 				bindChunks();
 			}
-			_playerRenderer->setColor(_locomotion->moving() ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
+			_playerRenderer->setColor((wasMoving || _locomotion->moving()) ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
 		}
 
 		void requestCameraTurn(int direction)
@@ -228,10 +233,6 @@ namespace vlr
 			_previousA = a;
 			_previousE = e;
 			advanceCamera(std::chrono::duration<float>(context.deltaTime).count());
-			if (_controller)
-			{
-				_controller->sampleInput(device, _cameraYaw);
-			}
 			const bool toggle = vlr::Services::ActionMapper.control("ToggleCameraMode").matches(device);
 			if (toggle && !_previousF)
 			{
@@ -249,7 +250,7 @@ namespace vlr
 			_accumulator += (std::min)(context.deltaTime, std::chrono::duration_cast<Clock::duration>(MaximumFrame));
 			while (_accumulator >= FixedTick)
 			{
-				tick(context.profiler);
+				tick(context.profiler, device);
 				_accumulator -= FixedTick;
 			}
 			camera();

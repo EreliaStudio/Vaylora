@@ -22,6 +22,7 @@ namespace vlr
 	public:
 		explicit WorldWidget(spk::Widget *parent, const std::filesystem::path &worldConfig = "resources/config/world.json");
 #ifdef VLR_ENABLE_MACROS
+		void waitForInitialWorld();
 		void placePlayer(const spk::Vector3 &position);
 		[[nodiscard]] float cameraYawDegrees() const;
 		[[nodiscard]] spk::Vector3 playerPosition() const;

@@ -1,6 +1,18 @@
 #pragma once
 #include "system/translator.hpp"
+#include <filesystem>
+
 namespace vlr::Services
 {
-	inline spk::Translator Translator;
+	class TranslatorService final : public spk::Translator
+	{
+	public:
+		void load(const std::filesystem::path &catalog)
+		{
+			clear();
+			append(catalog);
+		}
+	};
+
+	inline TranslatorService Translator;
 }

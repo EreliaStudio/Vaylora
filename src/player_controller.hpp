@@ -1,7 +1,7 @@
 #pragma once
+#include "camera_holder.hpp"
 #include "engine/behaviour3d.hpp"
 #include "engine/transform3d.hpp"
-#include "rendering/engine/camera_component3d.hpp"
 #include "services/action_mapper.hpp"
 #include "services/event_center.hpp"
 #include <algorithm>
@@ -33,12 +33,7 @@ namespace vlr
 		static constexpr auto CameraTurnDuration = std::chrono::milliseconds(500);
 		static constexpr float QuarterTurn = std::numbers::pi_v<float> / 2.f;
 
-		spk::Entity3D _cameraPivot;
-		spk::Entity3D _cameraEntity;
-		spk::CameraComponent3D &_camera;
-#ifdef VLR_ENABLE_MACROS
-		bool _captureOverride = false;
-#endif
+		CameraHolder &_cameraHolder;
 
 		CameraOrientation _orientation = CameraOrientation::North;
 		CameraTurn _turn = CameraTurn::None;
@@ -47,7 +42,6 @@ namespace vlr
 		bool _previousLeft = false;
 		bool _previousRight = false;
 		bool _previousToggle = false;
-		bool _firstPerson = false;
 
 		[[nodiscard]] static CameraOrientation turned(CameraOrientation orientation, CameraTurn turn) noexcept
 		{
@@ -60,12 +54,6 @@ namespace vlr
 				_turn = turn;
 				_turnElapsed = Duration::zero();
 			}
-		}
-		void configureCamera()
-		{
-			const auto eye = _firstPerson ? spk::Vector3{0, .65f, 0} : spk::Vector3{0, 7.f, 9.f};
-			const auto target = _firstPerson ? spk::Vector3{0, .65f, -1.f} : spk::Vector3{0, .4f, 0};
-			_cameraEntity.transform().setPose(eye, spk::Quaternion::lookAt(eye, target));
 		}
 		void advanceCamera(Duration delta)
 		{
@@ -81,28 +69,14 @@ namespace vlr
 				_settledYaw += static_cast<int>(_turn) * QuarterTurn;
 				_turn = CameraTurn::None;
 			}
-			_cameraPivot.transform().setRotation(spk::Quaternion::fromAxisAngle({0, 1, 0}, cameraYaw() * 180.f / std::numbers::pi_v<float>));
+			_cameraHolder.transform().setRotation(spk::Quaternion::fromAxisAngle({0, 1, 0}, cameraYaw() * 180.f / std::numbers::pi_v<float>));
 		}
 
 	public:
-		explicit PlayerController(spk::Entity3D &player) :
+		explicit PlayerController(CameraHolder &cameraHolder) :
 			spk::Behaviour3D("Player controller"),
-			_cameraPivot("Camera pivot", &player),
-			_cameraEntity("Camera", &_cameraPivot),
-			_camera(_cameraEntity.addComponent<spk::CameraComponent3D>())
+			_cameraHolder(cameraHolder)
 		{
-			_cameraPivot.activate();
-			_cameraEntity.activate();
-			_camera.activate();
-			configureCamera();
-		}
-		[[nodiscard]] spk::CameraComponent3D &camera() noexcept
-		{
-			return _camera;
-		}
-		[[nodiscard]] const spk::CameraComponent3D &camera() const noexcept
-		{
-			return _camera;
 		}
 		[[nodiscard]] CameraOrientation cameraOrientation() const noexcept
 		{
@@ -120,27 +94,8 @@ namespace vlr
 		}
 		[[nodiscard]] bool firstPerson() const noexcept
 		{
-			return _firstPerson;
+			return _cameraHolder.firstPerson();
 		}
-#ifdef VLR_ENABLE_MACROS
-		void setCaptureCamera(const spk::Vector3 &eye, const spk::Vector3 &target)
-		{
-			const auto &pivot = _cameraPivot.transform();
-			const auto localEye = pivot.inverseModelMatrix() * spk::Vector4{eye.x, eye.y, eye.z, 1.f};
-			const auto worldRotation = spk::Quaternion::lookAt(eye, target);
-			const auto localRotation = pivot.rotation(spk::ReferenceFrame::World).inversed() * worldRotation;
-			_cameraEntity.transform().setPose({localEye.x, localEye.y, localEye.z}, localRotation);
-			_captureOverride = true;
-		}
-		void restoreCaptureCamera()
-		{
-			if (_captureOverride)
-			{
-				configureCamera();
-				_captureOverride = false;
-			}
-		}
-#endif
 		void sampleInput(const spk::DeviceContext &device, Duration delta)
 		{
 			if (!isActive())
@@ -148,7 +103,7 @@ namespace vlr
 				return;
 			}
 #ifdef VLR_ENABLE_MACROS
-			restoreCaptureCamera();
+			_cameraHolder.restoreCaptureCamera();
 #endif
 			const auto pressed = [&](const char *name) {
 				return Services::ActionMapper.control(name).matches(device);
@@ -170,8 +125,7 @@ namespace vlr
 			const bool toggle = pressed("ToggleCameraMode");
 			if (toggle && !_previousToggle)
 			{
-				_firstPerson = !_firstPerson;
-				configureCamera();
+				_cameraHolder.setFirstPerson(!_cameraHolder.firstPerson());
 			}
 			_previousToggle = toggle;
 

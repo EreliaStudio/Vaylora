@@ -70,7 +70,7 @@ update time can be consumed by additional validated transitions in the same upda
 Spawn, teleport and removal also pass through Movement::System. Entity destruction
 releases its reservations. Entity derives from spk::Entity3D and automatically
 owns a Movement::Info and a Movement::Component via addComponent. The component
-holds a const reference to the info attachment. Entity stores attachment references only, including its BodyComponent.
+holds a const reference to the info attachment. Entity owns its body child and retains references to its movement and body components.
 Player and NPC derive from Entity.
 Player additionally owns a PlayerController behaviour via addBehaviour.
 Both attachments are exposed through reference getters. NPCs use the same
@@ -99,19 +99,21 @@ orientation (North, West, South, East) maps local movement input to world axes
 using sign changes and axis swaps; no trigonometry is needed for movement.
 During a 500 ms quarter-turn the input orientation changes at the halfway point,
 while camera rendering uses the smooth interpolated yaw. Holding a turn key
-only starts one turn until released. PlayerController owns a camera pivot child
-of the player and a camera entity child of that pivot. Sparkle transform inheritance
+only starts one turn until released. Player owns a CameraHolder child (the pivot),
+which owns its camera child and CameraComponent3D. PlayerController holds a reference
+to the holder and controls its orientation. Sparkle transform inheritance
 supplies the world pose automatically. Only the pivot rotates during a turn; the
 camera's local pose changes when switching view modes. WorldWidget creates the
-view using the controller's camera and handles player renderer visibility.
+view using Player::camera() and handles player renderer visibility.
 Debug capture overrides are converted into local camera transforms and restored
 on the next input update or teleport. First-person and third-person views face
 the same cardinal direction.
 
 ## Entity body
 
-Every Vaylora Entity attaches a BodyComponent, including Player and NPC.
-BodyComponent owns the Body child at local origin and its current mesh renderer.
+Every Vaylora Entity owns a Body child at local origin, including Player and NPC.
+BodyComponent is attached to that child and controls its current mesh renderer.
+The root retains the component reference for convenient access.
 It exposes mesh binding, color, visibility and access to the child entity,
 so scene composition does not depend on the renderer implementation. This is the
 extension point for Model3D and animation. The grid movement components and

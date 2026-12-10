@@ -104,9 +104,16 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_TRUE(player.movementInfo().isActive());
 	EXPECT_TRUE(npc.movementInfo().isActive());
 	EXPECT_EQ(&player.controller(), player.getBehaviour<vlr::PlayerController>());
-	EXPECT_EQ(player.controller().camera().owner()->parent()->parent(), &player);
-	EXPECT_EQ(&player.body(), player.getComponent<vlr::BodyComponent>());
-	EXPECT_EQ(&npc.body(), npc.getComponent<vlr::BodyComponent>());
+	EXPECT_EQ(player.camera().owner()->parent()->parent(), &player);
+	EXPECT_EQ(&player.body(), player.body().entity().getComponent<vlr::BodyComponent>());
+	EXPECT_EQ(&npc.body(), npc.body().entity().getComponent<vlr::BodyComponent>());
+	EXPECT_EQ(player.getComponent<vlr::BodyComponent>(), nullptr);
+	EXPECT_EQ(npc.getComponent<vlr::BodyComponent>(), nullptr);
+	EXPECT_EQ(player.body().owner(), &player.body().entity());
+	EXPECT_EQ(npc.body().owner(), &npc.body().entity());
+	EXPECT_EQ(player.cameraHolder().parent(), &player);
+	EXPECT_EQ(player.camera().owner()->parent(), &player.cameraHolder());
+	EXPECT_EQ(&player.camera(), &player.cameraHolder().camera());
 	EXPECT_EQ(player.body().entity().parent(), &player);
 	EXPECT_EQ(npc.body().entity().parent(), &npc);
 	EXPECT_TRUE(player.body().isActive());
@@ -124,6 +131,8 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_EQ(&view.movementInfo(), &player.movementInfo());
 	EXPECT_EQ(&view.controller(), &player.controller());
 	EXPECT_EQ(&view.body(), &player.body());
+	EXPECT_EQ(&view.cameraHolder(), &player.cameraHolder());
+	EXPECT_EQ(&view.camera(), &player.camera());
 }
 
 TEST(MovementComponent, RejectsInvalidSpeed)
@@ -637,7 +646,7 @@ TEST(PlayerController, CardinalCameraInputAndSmoothTurns)
 	vlr::Player player("Player", 250ms);
 	engine.addEntity(&player);
 	auto &controller = player.controller();
-	const auto &camera = *controller.camera().owner();
+	const auto &camera = *player.camera().owner();
 	EXPECT_EQ(camera.context(), &engine);
 	EXPECT_EQ(camera.transform().position(), (spk::Vector3{0, 7.f, 9.f}));
 	player.transform().place({10.f, 2.f, 3.f});
@@ -719,7 +728,7 @@ TEST(Player, BodyRotationIsIndependentOfCamera)
 	engine.addEntity(&player);
 
 	auto &body = player.body().entity();
-	const auto &camera = *player.controller().camera().owner();
+	const auto &camera = *player.camera().owner();
 	ASSERT_EQ(body.parent(), &player);
 	ASSERT_EQ(camera.parent()->parent(), &player);
 	ASSERT_NE(camera.parent(), &body);
@@ -772,7 +781,7 @@ TEST(BodyComponent, OwnsVisualMeshAndVisibility)
 	EXPECT_FALSE(entity.isEffectivelyActive());
 	EXPECT_TRUE(player.isEffectivelyActive());
 	EXPECT_TRUE(player.movement().isActive());
-	EXPECT_TRUE(player.controller().camera().owner()->isEffectivelyActive());
+	EXPECT_TRUE(player.camera().owner()->isEffectivelyActive());
 
 	body.setVisible(true);
 	EXPECT_TRUE(body.visible());

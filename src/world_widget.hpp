@@ -205,7 +205,7 @@ namespace vlr
 			{
 				throw std::runtime_error("Teleport target is not a free navigation surface");
 			}
-			_player->controller().restoreCaptureCamera();
+			_player->cameraHolder().restoreCaptureCamera();
 		}
 
 		float cameraYawDegrees() const
@@ -218,7 +218,7 @@ namespace vlr
 		}
 		void setCaptureCamera(const Vector3 &eye, const Vector3 &target)
 		{
-			_player->controller().setCaptureCamera(eye, target);
+			_player->cameraHolder().setCaptureCamera(eye, target);
 		}
 		void refreshScene()
 		{
@@ -266,7 +266,7 @@ namespace vlr
 					throw std::runtime_error("Invalid NPC spawn");
 				}
 			}
-			auto &cameraComponent = _player->controller().camera();
+			auto &cameraComponent = _player->camera();
 			cameraComponent.setPerspective(0.95f, static_cast<float>(Resolution.x) / Resolution.y, 0.1f, 80);
 			auto &view = _engine.addView("main", &cameraComponent, Resolution);
 			view.setBackgroundColor({0.06f, 0.09f, 0.14f});

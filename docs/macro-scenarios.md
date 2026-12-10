@@ -53,3 +53,18 @@ after a cell transition. Held keys allow continuous movement without an idle
 update. Releasing a key completes the current step but does not start another.
 The continuous-movement scenario checks irregular intervals and cell boundaries.
 Mouse input and configurable playback speed remain outside this phase.
+
+## Movement ownership
+
+Player and NPC controllers publish EntityMovementRequested with the entity pointer
+and desired cardinal direction (zero stops further steps). MovementSystem stores
+that intent, validates terrain and occupancy whenever MovingEntity is ready,
+and authorizes the next cell transition. MovingEntity has no world or registry
+reference. It interpolates approved transitions and publishes EntityMovementStarted
+and EntityMovementFinished with the entity pointer and source/destination navigation
+cell coordinates. MovementSystem reserves the destination at start and releases
+the source on completion; both cells remain occupied during traversal. Residual
+update time can be consumed by additional validated transitions in the same update.
+Spawn, teleport and removal also pass through MovementSystem. Entity destruction
+releases its reservations. NPCs use the same behaviour and request channel;
+no NPC AI is introduced by this change.

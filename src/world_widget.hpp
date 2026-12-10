@@ -24,7 +24,7 @@
 #include "input/device_context.hpp"
 #include "light/directional.hpp"
 #include "player_controller.hpp"
-#include "player_locomotion.hpp"
+#include "movement/movement_system.hpp"
 #include "primitive3d/mesh.hpp"
 #include "rendering/engine/camera_component3d.hpp"
 #include "rendering/engine/color_mesh_3d_renderer.hpp"
@@ -66,7 +66,8 @@ namespace vlr
 		std::vector<std::unique_ptr<Entity3D>> _objects;
 		Entity3D *_player = nullptr;
 		vlr::PlayerController *_controller = nullptr;
-		vlr::PlayerLocomotion *_locomotion = nullptr;
+		vlr::MovingEntity *_locomotion = nullptr;
+		vlr::MovementSystem *_movementSystem = nullptr;
 		ColorMesh3DRenderer *_playerRenderer = nullptr;
 		EngineWidget _viewport;
 		vlr::ShortcutCenter _shortcuts{this};
@@ -259,13 +260,11 @@ namespace vlr
 #ifdef VLR_ENABLE_MACROS
 		void placePlayer(const Vector3 &position)
 		{
-			_locomotion->reset();
-			_player->transform().place(position);
 			if (_world->loadAround(static_cast<int>(std::floor(position.x)), static_cast<int>(std::floor(position.z))))
 			{
 				bindChunks();
 			}
-			if (!_locomotion->occupy(position))
+			if (!_movementSystem->place(*_player, position))
 			{
 				throw std::runtime_error("Teleport target is not a free navigation surface");
 			}
@@ -322,21 +321,27 @@ namespace vlr
 			}
 			_engine.addEntity(&_skyEntity);
 			terrain(worldConfig);
+			_movementSystem = &_engine.addSystem<vlr::MovementSystem>(*_world);
 			const Vector3 spawn{Spawn.x, 0.f, std::min(Spawn.z, static_cast<float>(_world->configuration().size.y) - .5f)};
 			_player = &add("player", spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
 			_controller = &_player->addBehaviour<vlr::PlayerController>();
 			_controller->activate();
-			_locomotion = &_player->addBehaviour<vlr::PlayerLocomotion>(*_world, std::chrono::milliseconds(250));
+			_locomotion = &_player->addBehaviour<vlr::MovingEntity>(std::chrono::milliseconds(250));
 			_locomotion->activate();
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
-			if (!_locomotion->occupy(spawn))
+			if (!_movementSystem->place(*_player, spawn))
 			{
 				throw std::runtime_error("Invalid player spawn");
 			}
 			const Vector3 npcPosition{4.5f, 0.f, 6.5f};
-			if (const auto *cell = _world->surfaceAt(npcPosition); cell && _world->occupancy().reserve(cell->coordinate, 2))
+			if (const auto *cell = _world->surfaceAt(npcPosition); cell && _world->occupancy().available(cell->coordinate))
 			{
-				add("NPC", npcPosition, Primitive3D::capsuleMesh({0, 1, 0}, .35f, .65f), {.85f, .55f, .15f});
+				auto &npc = add("NPC", npcPosition, Primitive3D::capsuleMesh({0, 1, 0}, .35f, .65f), {.85f, .55f, .15f});
+				npc.addBehaviour<vlr::MovingEntity>(std::chrono::milliseconds(400)).activate();
+				if (!_movementSystem->place(npc, npcPosition))
+				{
+					throw std::runtime_error("Invalid NPC spawn");
+				}
 			}
 			camera();
 			setGeometry(parent ? parent->geometry() : Rect2D{.anchor = {0, 0}, .size = Resolution});

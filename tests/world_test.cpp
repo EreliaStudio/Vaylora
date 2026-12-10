@@ -1,4 +1,6 @@
 #include "container/json/object.hpp"
+#include "engine/engine_headless.hpp"
+#include "movement/movement_system.hpp"
 #include "world/voxel_atlas.hpp"
 #include "world/world.hpp"
 #include <fstream>
@@ -83,17 +85,81 @@ TEST(Shape, SlabCachedTopAndBottom)
 	EXPECT_FLOAT_EQ(*flipped.top.center, 1.f);
 }
 
-TEST(World, OccupancyRejectsReservedDestination)
+TEST(MovementSystem, ReservesBothCellsAndRejectsCompetingEntities)
 {
+	using namespace std::chrono_literals;
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
 	world.loadAround(0, 0);
-	ASSERT_TRUE(world.occupancy().reserve({1, -1, 0}, 2));
-	EXPECT_FALSE(world.route({.5f, 0, .5f}, 1, 0, 1));
-	EXPECT_FALSE(world.occupancy().reserve({1, -1, 0}, 1));
-	world.occupancy().release({1, -1, 0}, 2);
-	EXPECT_TRUE(world.route({.5f, 0, .5f}, 1, 0, 1));
+	spk::EngineHeadless engine;
+	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	spk::Entity3D player("Player"), npc("NPC");
+	engine.addEntity(&player);
+	engine.addEntity(&npc);
+	auto &playerMovement = player.addBehaviour<vlr::MovingEntity>(250ms);
+	playerMovement.activate();
+	npc.addBehaviour<vlr::MovingEntity>(500ms).activate();
+	ASSERT_TRUE(system.place(player, {.5f, 0, .5f}));
+	ASSERT_TRUE(system.place(npc, {2.5f, 0, .5f}));
+	ASSERT_FALSE(system.place(npc, {.5f, 0, .5f}));
+	auto update = [&](std::chrono::steady_clock::duration delta) {
+		spk::UpdateContext context{delta, delta};
+		engine.updateState(context);
+	};
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&player, {1, 0, 0});
+	update(100ms);
+	EXPECT_EQ(world.occupancy().occupant({0, -1, 0}), &player);
+	EXPECT_EQ(world.occupancy().occupant({1, -1, 0}), &player);
+	EXPECT_NEAR(player.transform().position().x, .9f, .0001f);
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&player, {});
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&npc, {-1, 0, 0});
+	update(150ms);
+	EXPECT_FALSE(playerMovement.moving());
+	EXPECT_EQ(world.occupancy().occupant({0, -1, 0}), nullptr);
+	EXPECT_EQ(world.occupancy().occupant({1, -1, 0}), &player);
+	EXPECT_FLOAT_EQ(npc.transform().position().x, 2.5f);
+	system.remove(player);
+	update(250ms);
+	EXPECT_EQ(world.occupancy().occupant({1, -1, 0}), &npc);
+	EXPECT_EQ(world.occupancy().occupant({2, -1, 0}), &npc);
+	EXPECT_FLOAT_EQ(npc.transform().position().x, 2.f);
+	update(250ms);
+	EXPECT_EQ(world.occupancy().occupant({2, -1, 0}), nullptr);
+	EXPECT_FLOAT_EQ(npc.transform().position().x, 1.5f);
+}
+
+TEST(MovementSystem, PublishesCoordinatesAndPreservesRemainingTime)
+{
+	using namespace std::chrono_literals;
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(0, 0);
+	spk::EngineHeadless engine;
+	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	spk::Entity3D entity("Moving NPC");
+	engine.addEntity(&entity);
+	entity.addBehaviour<vlr::MovingEntity>(250ms).activate();
+	ASSERT_TRUE(system.place(entity, {.5f, 0, .5f}));
+	std::vector<vlr::EntityMovement> starts, finishes;
+	auto started = vlr::Services::EventCenter::EntityMovementStarted.subscribe([&](vlr::EntityMovement movement) {
+		starts.push_back(movement);
+	});
+	auto finished = vlr::Services::EventCenter::EntityMovementFinished.subscribe([&](vlr::EntityMovement movement) {
+		finishes.push_back(movement);
+	});
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&entity, {1, 0, 0});
+	spk::UpdateContext context{600ms, 600ms};
+	engine.updateState(context);
+	ASSERT_EQ(starts.size(), 3u);
+	ASSERT_EQ(finishes.size(), 2u);
+	EXPECT_EQ(starts.front().entity, &entity);
+	EXPECT_EQ(starts.front().source, (spk::Vector3Int{0, -1, 0}));
+	EXPECT_EQ(starts.front().destination, (spk::Vector3Int{1, -1, 0}));
+	EXPECT_FLOAT_EQ(entity.transform().position().x, 2.9f);
+	EXPECT_EQ(world.occupancy().occupant({2, -1, 0}), &entity);
+	EXPECT_EQ(world.occupancy().occupant({3, -1, 0}), &entity);
 }
 TEST(World, StreamsAroundChunkBoundaries)
 {

@@ -42,7 +42,7 @@ namespace vlr
 				const float x = direction.x, z = direction.z;
 				direction = {std::round(x * std::cos(angle) + z * std::sin(angle)), 0, std::round(-x * std::sin(angle) + z * std::cos(angle))};
 			}
-			Services::EventCenter::RequestPlayerMovement.trigger(direction);
+			Services::EventCenter::EntityMovementRequested.trigger(owner(), direction);
 		}
 	};
 }

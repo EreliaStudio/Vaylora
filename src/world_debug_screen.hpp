@@ -2,7 +2,7 @@
 #include "core/context/update_context.hpp"
 #include "debug_screen.hpp"
 #include "engine/transform3d.hpp"
-#include "player_locomotion.hpp"
+#include "movement/moving_entity.hpp"
 #include "services/event_center.hpp"
 #include "services/translator.hpp"
 #include "world/world.hpp"
@@ -14,10 +14,10 @@ namespace vlr
 	class WorldDebugScreen final : public DebugScreen
 	{
 		spk::ContractProvider<>::Contract _toggle;
-		spk::ContractProvider<const spk::Vector3 &>::Contract _movementRequest;
-		spk::ContractProvider<const spk::Vector3 &>::Contract _movementStarted, _movementFinished, _movementRejected;
+		spk::ContractProvider<spk::Entity3D *, spk::Vector3>::Contract _movementRequest, _movementRejected;
+		spk::ContractProvider<EntityMovement>::Contract _movementStarted, _movementFinished;
 		spk::Transform3D &_transform;
-		const PlayerLocomotion &_locomotion;
+		const MovingEntity &_locomotion;
 		const World &_world;
 		spk::Transform3D::OnEditionContract _transformContract;
 		std::chrono::steady_clock::time_point _last{};
@@ -65,7 +65,7 @@ namespace vlr
 		}
 
 	public:
-		WorldDebugScreen(spk::Widget *parent, spk::Transform3D &transform, const PlayerLocomotion &locomotion, const World &world) :
+		WorldDebugScreen(spk::Widget *parent, spk::Transform3D &transform, const MovingEntity &locomotion, const World &world) :
 			DebugScreen(parent),
 			_transform(transform),
 			_locomotion(locomotion),
@@ -74,7 +74,11 @@ namespace vlr
 			_toggle = Services::EventCenter::ToggleDebugMode.subscribe([this] {
 				toggleVisibility();
 			});
-			_movementRequest = Services::EventCenter::RequestPlayerMovement.subscribe([this](const spk::Vector3 &direction) {
+			_movementRequest = Services::EventCenter::EntityMovementRequested.subscribe([this](spk::Entity3D *entity, spk::Vector3 direction) {
+				if (entity != _locomotion.owner())
+				{
+					return;
+				}
 				if (direction == spk::Vector3{})
 				{
 					setEntry(3, 2, "Deplacement demande : aucun");
@@ -85,17 +89,26 @@ namespace vlr
 				const int z = static_cast<int>(std::floor(p.z + direction.z));
 				setEntry(3, 2, "Deplacement demande : (" + std::to_string(x) + ", " + std::to_string(z) + ")");
 			});
-			const auto showMovement = [this](const char *status, const spk::Vector3 &cell) {
-				setEntry(3, 2, std::string("Deplacement ") + status + " : (" + std::to_string(static_cast<int>(cell.x)) + ", " + std::to_string(static_cast<int>(cell.y)) + ", " + std::to_string(static_cast<int>(cell.z)) + ")");
+			const auto showMovement = [this](const char *status, const spk::Vector3Int &cell) {
+				setEntry(3, 2, std::string("Deplacement ") + status + " : (" + std::to_string(cell.x) + ", " + std::to_string(cell.y) + ", " + std::to_string(cell.z) + ")");
 			};
-			_movementStarted = Services::EventCenter::PlayerMovementStarted.subscribe([showMovement](const spk::Vector3 &cell) {
-				showMovement("en cours", cell);
+			_movementStarted = Services::EventCenter::EntityMovementStarted.subscribe([this, showMovement](EntityMovement movement) {
+				if (movement.entity == _locomotion.owner())
+				{
+					showMovement("en cours", movement.destination);
+				}
 			});
-			_movementFinished = Services::EventCenter::PlayerMovementFinished.subscribe([showMovement](const spk::Vector3 &cell) {
-				showMovement("fini", cell);
+			_movementFinished = Services::EventCenter::EntityMovementFinished.subscribe([this, showMovement](EntityMovement movement) {
+				if (movement.entity == _locomotion.owner())
+				{
+					showMovement("fini", movement.destination);
+				}
 			});
-			_movementRejected = Services::EventCenter::PlayerMovementRejected.subscribe([showMovement](const spk::Vector3 &cell) {
-				showMovement("refuse", cell);
+			_movementRejected = Services::EventCenter::EntityMovementRejected.subscribe([this, showMovement](spk::Entity3D *entity, spk::Vector3 position) {
+				if (entity == _locomotion.owner())
+				{
+					showMovement("refuse", {static_cast<int>(std::floor(position.x)), static_cast<int>(std::floor(position.y)), static_cast<int>(std::floor(position.z))});
+				}
 			});
 			_transformContract = transform.subscribeToEdition([this](const spk::Transform3D &) {
 				if (isActive())

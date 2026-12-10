@@ -11,8 +11,11 @@
 
 namespace vlr
 {
+	class MovementSystem;
+
 	class World
 	{
+		friend class MovementSystem;
 		WorldConfiguration _configuration;
 		spk::Voxel::Definition::Registry _definitions;
 		Generator _generator;
@@ -72,11 +75,7 @@ namespace vlr
 			_generator(definitions, configuration)
 		{
 		}
-		auto &occupancy() noexcept
-		{
-			return _occupancy;
-		}
-		const auto &occupancy() const noexcept
+		const OccupancyRegistry &occupancy() const noexcept
 		{
 			return _occupancy;
 		}
@@ -223,7 +222,7 @@ namespace vlr
 			}
 			return nullptr;
 		}
-		[[nodiscard]] std::optional<Route> route(const spk::Vector3 &current, int dx, int dz, OccupancyRegistry::EntityId entity = 0) const
+		[[nodiscard]] std::optional<Route> route(const spk::Vector3 &current, int dx, int dz, OccupancyRegistry::EntityId entity = nullptr) const
 		{
 			if (std::abs(dx) + std::abs(dz) != 1)
 			{

@@ -218,11 +218,12 @@ TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
         }
     }
     const auto defs=definitions();
+    constexpr std::array<std::string_view,5> shapeNames{"cube","cube","slope","stair","slab"};
     for(unsigned id=1;id<=5;++id) {
         const auto& shape=defs.at(id).shape();
         for(const auto& slot:shape.slots()) {
             EXPECT_TRUE(std::any_of(Atlas::Sprites.begin(),Atlas::Sprites.end(),
-                [&](const auto& sprite){return sprite.slot==slot.name;}));
+                [&](const auto& sprite){return sprite.name==Atlas::spriteFor(shapeNames[id-1],slot.name);}));
         }
         for(const auto& triangle:shape.instance().triangles())
             for(const auto& vertex:triangle.vertices) {
@@ -233,7 +234,7 @@ TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
             }
     }
     const auto& stair=defs.at(4).shape();
-    for(const auto* slot:{"A","D1","D2","D3","D4"})
+    for(const auto* slot:{"bottom","side","top","profile","profileMirrored","riser"})
         EXPECT_TRUE(std::any_of(stair.slots().begin(),stair.slots().end(),
             [&](const auto& s){return s.name==slot;}));
     const auto path=std::filesystem::path(VLR_TEST_ASSETS).parent_path()/"resources/texture/atlas.png";
@@ -247,4 +248,19 @@ TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
     };
     EXPECT_EQ(read(16),Atlas::Width);
     EXPECT_EQ(read(20),Atlas::Height);
+}
+
+TEST(VoxelAtlas, SemanticSlotsResolveToPackedSprites) {
+    using Atlas=vlr::VoxelAtlas;
+    EXPECT_EQ(Atlas::spriteFor("cube","top"),"A");
+    EXPECT_EQ(Atlas::spriteFor("slab","profile"),"B1");
+    EXPECT_EQ(Atlas::spriteFor("slab","top"),"B2");
+    EXPECT_EQ(Atlas::spriteFor("slope","profile"),"C1");
+    EXPECT_EQ(Atlas::spriteFor("slope","top"),"C2");
+    EXPECT_EQ(Atlas::spriteFor("slope","bottom"),"C3");
+    EXPECT_EQ(Atlas::spriteFor("stair","profile"),"D1");
+    EXPECT_EQ(Atlas::spriteFor("stair","profileMirrored"),"D2");
+    EXPECT_EQ(Atlas::spriteFor("stair","top"),"D3");
+    EXPECT_EQ(Atlas::spriteFor("stair","riser"),"D4");
+    EXPECT_THROW(Atlas::spriteFor("slab","unknown"),std::invalid_argument);
 }

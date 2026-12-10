@@ -1,15 +1,16 @@
 {
   "id": "stair",
   "slots": {
-    "A": 1,
-    "D1": 1,
-    "D2": 1,
-    "D3": 1,
-    "D4": 1
+    "bottom": 1,
+    "top": 1,
+    "riser": 1,
+    "profile": 1,
+    "profileMirrored": 1,
+    "side": 1
   },
   "polygons": [
     {
-      "slot": "A",
+      "slot": "bottom",
       "vertices": [
         {
           "position": [1, 0, 1],
@@ -30,7 +31,7 @@
       ]
     },
     {
-      "slot": "D3",
+      "slot": "top",
       "vertices": [
         {
           "position": [0, 0.5, 1],
@@ -51,7 +52,7 @@
       ]
     },
     {
-      "slot": "D3",
+      "slot": "top",
       "vertices": [
         {
           "position": [0.5, 1, 1],
@@ -72,7 +73,7 @@
       ]
     },
     {
-      "slot": "D4",
+      "slot": "riser",
       "vertices": [
         {
           "position": [0.5, 0.5, 1],
@@ -93,7 +94,7 @@
       ]
     },
     {
-      "slot": "D1",
+      "slot": "profile",
       "vertices": [
         {
           "position": [0, 0, 1],
@@ -114,7 +115,7 @@
       ]
     },
     {
-      "slot": "D1",
+      "slot": "profile",
       "vertices": [
         {
           "position": [0.5, 0, 1],
@@ -135,7 +136,7 @@
       ]
     },
     {
-      "slot": "D2",
+      "slot": "profileMirrored",
       "vertices": [
         {
           "position": [0, 0, 0],
@@ -156,7 +157,7 @@
       ]
     },
     {
-      "slot": "D2",
+      "slot": "profileMirrored",
       "vertices": [
         {
           "position": [0.5, 0, 0],
@@ -177,7 +178,7 @@
       ]
     },
     {
-      "slot": "D4",
+      "slot": "riser",
       "vertices": [
         {
           "position": [0, 0, 0],
@@ -198,7 +199,7 @@
       ]
     },
     {
-      "slot": "A",
+      "slot": "side",
       "vertices": [
         {
           "position": [1, 0, 1],

@@ -5,7 +5,7 @@ Each material has a 144 × 16 pixel row: grass, stone, wood. The atlas is
 tiles are preserved under tools/texture/source.png; build_atlas.py regenerates
 the atlas using Pillow.
 
-| Slot | Size | Shape surface |
+| Sprite | Size | Shape surface |
 | --- | --- | --- |
 | A | 16 × 16 | Cube faces; full square stair faces |
 | B1 | 16 × 8 | Slab vertical side |
@@ -20,9 +20,12 @@ the atlas using Pillow.
 
 B1 occupies the lower half of its column. D3 and D4 share one column, with
 D3 above D4. Triangles and stepped profiles have transparent unused pixels.
-The section names are the actual geometric slots declared in the shape JSON.
-Vertices have local UV coordinates in [0,1] relative to the selected sprite;
-the definition maps each slot to material.slot. Sparkle converts pixel
+Shape JSON uses semantic slots (`side`, `top`, `bottom`, `profile`). Stairs
+add `profileMirrored` and `riser` to distinguish faces with different sprites.
+The atlas sprite IDs A–D4 are independent of geometric slot names. The
+`VoxelAtlas::Bindings` table resolves each shape and slot to a sprite.
+Vertices retain their local UV coordinates in [0,1] relative to the selected sprite;
+the definition maps each slot to material.sprite. Sparkle converts pixel
 rectangles to normalized texture sections inset to texel centers.
 The inclined face is square in the atlas as in the design sketch, not a
 sqrt(2)-wide physical unfolding. The shape meshes and navigation geometry

@@ -1,11 +1,12 @@
 #pragma once
 #include <array>
 #include <string_view>
+#include <stdexcept>
 
 namespace vlr {
 struct VoxelAtlas {
     struct Sprite {
-        std::string_view slot;
+        std::string_view name;
         unsigned x,y,width,height;
     };
     static constexpr unsigned Width=144, RowHeight=16, Height=48;
@@ -22,6 +23,19 @@ struct VoxelAtlas {
         {"D3",128,0,16, 8},
         {"D4",128,8,16, 8}
     }};
+    struct Binding { std::string_view shape,slot,sprite; };
+    inline static constexpr std::array<Binding,16> Bindings{{
+        {"cube","side","A"}, {"cube","top","A"}, {"cube","bottom","A"},
+        {"slab","profile","B1"}, {"slab","top","B2"}, {"slab","bottom","B2"},
+        {"slope","profile","C1"}, {"slope","top","C2"}, {"slope","side","C3"}, {"slope","bottom","C3"},
+        {"stair","profile","D1"}, {"stair","profileMirrored","D2"}, {"stair","top","D3"},
+        {"stair","riser","D4"}, {"stair","side","A"}, {"stair","bottom","A"}
+    }};
+    static constexpr std::string_view spriteFor(std::string_view shape,std::string_view slot) {
+        for(const auto& binding:Bindings)
+            if(binding.shape==shape && binding.slot==slot) return binding.sprite;
+        throw std::invalid_argument("No atlas sprite for shape slot");
+    }
     inline static constexpr std::array<std::string_view,3> Materials{"grass","stone","wood"};
 };
 }

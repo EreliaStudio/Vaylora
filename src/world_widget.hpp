@@ -103,7 +103,7 @@ namespace vlr
                 throw std::runtime_error("Unexpected voxel texture atlas dimensions");
             for(unsigned row=0;row<VoxelAtlas::Materials.size();++row)
                 for(const auto& sprite:VoxelAtlas::Sprites) {
-                    const auto name=std::string(VoxelAtlas::Materials[row])+"."+std::string(sprite.slot);
+                    const auto name=std::string(VoxelAtlas::Materials[row])+"."+std::string(sprite.name);
                     Material::Builder material;
                     material.add("albedo",_atlas,Texture::Section::fromPixels(
                         _atlas.size(),{sprite.x,row*VoxelAtlas::RowHeight+sprite.y},{sprite.width,sprite.height}));
@@ -117,7 +117,7 @@ namespace vlr
                 const auto shape = shapes.build();
                 spk::Voxel::Definition::SlotMapping mapping;
                 for (const auto &slot : shape.slots())
-                    mapping.emplace(slot.name, spk::Voxel::Definition::Slot{material+"."+slot.name, 1.0f});
+                    mapping.emplace(slot.name, spk::Voxel::Definition::Slot{material+"."+std::string(VoxelAtlas::spriteFor(name,slot.name)), 1.0f});
                 registry.add(id, spk::Voxel::Definition(shape, std::move(mapping)));
             };
             addDefinition(1,"cube","grass");

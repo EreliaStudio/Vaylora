@@ -48,25 +48,25 @@ namespace vlr
 			}
 			return it->second;
 		}
-		static bool connected(const spk::Vector3Int &from, const Navigation::Cell &a, const spk::Vector3Int &to, const Navigation::Cell &b, std::size_t direction)
+		static bool connected(const spk::Vector3Int &from, const Navigation::Graph::Cell &a, const spk::Vector3Int &to, const Navigation::Graph::Cell &b, std::size_t direction)
 		{
 			const float fromEdge = a.heights[direction];
 			const float toEdge = b.heights[Cardinal4::opposite(direction)];
-			if (fromEdge == Navigation::Cell::MissingSurface || toEdge == Navigation::Cell::MissingSurface)
+			if (fromEdge == Navigation::Graph::Cell::MissingSurface || toEdge == Navigation::Graph::Cell::MissingSurface)
 			{
 				return false;
 			}
 			constexpr float MaximumStep = .5001f;
 			return std::abs((from.y + fromEdge) - (to.y + toEdge)) <= MaximumStep &&
-				   std::abs((from.y + a.heights[Navigation::Cell::Center]) - (to.y + b.heights[Navigation::Cell::Center])) <= 1.0001f;
+				   std::abs((from.y + a.heights[Navigation::Graph::Cell::Center]) - (to.y + b.heights[Navigation::Graph::Cell::Center])) <= 1.0001f;
 		}
 
 		// Conservatively measure from the highest sampled floor to the lowest
 		// sampled underside of the first overhead solid voxel.
-		float headroom(const spk::Vector3Int &coordinate, const Navigation::Cell &cell)
+		float headroom(const spk::Vector3Int &coordinate, const Navigation::Graph::Cell &cell)
 		{
 			const float floor = coordinate.y + *std::max_element(cell.heights.begin(), cell.heights.end());
-			for (int dy = 1; dy <= static_cast<int>(Navigation::Cell::MaximumHeadroom); ++dy)
+			for (int dy = 1; dy <= static_cast<int>(Navigation::Graph::Cell::MaximumHeadroom); ++dy)
 			{
 				const auto overhead = voxel({coordinate.x, coordinate.y + dy, coordinate.z});
 				if (overhead.isAir())
@@ -88,9 +88,9 @@ namespace vlr
 				{
 					underside = 0.f;
 				}
-				return std::min(Navigation::Cell::MaximumHeadroom, coordinate.y + dy + underside - floor);
+				return std::min(Navigation::Graph::Cell::MaximumHeadroom, coordinate.y + dy + underside - floor);
 			}
-			return Navigation::Cell::MaximumHeadroom;
+			return Navigation::Graph::Cell::MaximumHeadroom;
 		}
 
 	public:
@@ -106,7 +106,7 @@ namespace vlr
 			_generator(definitions, configuration)
 		{
 		}
-		[[nodiscard]] const Navigation::Cell *navigationCell(const spk::Vector3Int &c) const
+		[[nodiscard]] const Navigation::Graph::Cell *navigationCell(const spk::Vector3Int &c) const
 		{
 			const Chunk *chunk = nullptr;
 			return _chunks.tryGet(chunkOf(c), chunk) ? chunk->navigation().find(c) : nullptr;
@@ -218,14 +218,14 @@ namespace vlr
 							{
 								continue;
 							}
-							Navigation::Cell navigation;
+							Navigation::Graph::Cell navigation;
 							for (std::size_t i = 0; i < Cardinal4::Directions.size(); ++i)
 							{
-								navigation.heights[i] = surface.edges[i].value_or(Navigation::Cell::MissingSurface);
+								navigation.heights[i] = surface.edges[i].value_or(Navigation::Graph::Cell::MissingSurface);
 							}
-							navigation.heights[Navigation::Cell::Center] = *surface.center;
+							navigation.heights[Navigation::Graph::Cell::Center] = *surface.center;
 							navigation.headroom = headroom(c, navigation);
-							if (navigation.headroom >= Navigation::Cell::MinimumHeadroom)
+							if (navigation.headroom >= Navigation::Graph::Cell::MinimumHeadroom)
 							{
 								graph.add(c, navigation);
 							}
@@ -235,9 +235,9 @@ namespace vlr
 			}
 		}
 
-		[[nodiscard]] std::optional<spk::Vector3Int> surfaceAt(const spk::Vector3 &position, float requiredHeight = Navigation::Cell::MinimumHeadroom) const
+		[[nodiscard]] std::optional<spk::Vector3Int> surfaceAt(const spk::Vector3 &position, float requiredHeight = Navigation::Graph::Cell::MinimumHeadroom) const
 		{
-			if (!(requiredHeight > 0.f && requiredHeight <= Navigation::Cell::MaximumHeadroom))
+			if (!(requiredHeight > 0.f && requiredHeight <= Navigation::Graph::Cell::MaximumHeadroom))
 			{
 				return std::nullopt;
 			}
@@ -247,14 +247,14 @@ namespace vlr
 			for (int dy = -1; dy <= 1; ++dy)
 			{
 				const spk::Vector3Int coordinate{x, y + dy, z};
-				if (const auto *candidate = navigationCell(coordinate); candidate && candidate->headroom >= requiredHeight && std::abs(coordinate.y + candidate->heights[Navigation::Cell::Center] - position.y) < .01f)
+				if (const auto *candidate = navigationCell(coordinate); candidate && candidate->headroom >= requiredHeight && std::abs(coordinate.y + candidate->heights[Navigation::Graph::Cell::Center] - position.y) < .01f)
 				{
 					return coordinate;
 				}
 			}
 			return std::nullopt;
 		}
-		[[nodiscard]] std::optional<Route> route(const spk::Vector3 &current, int dx, int dz, float requiredHeight = Navigation::Cell::MinimumHeadroom, OccupancyRegistry::EntityId entity = nullptr) const
+		[[nodiscard]] std::optional<Route> route(const spk::Vector3 &current, int dx, int dz, float requiredHeight = Navigation::Graph::Cell::MinimumHeadroom, OccupancyRegistry::EntityId entity = nullptr) const
 		{
 			if (std::abs(dx) + std::abs(dz) != 1)
 			{
@@ -280,7 +280,7 @@ namespace vlr
 				{
 					continue;
 				}
-				const float height = target.y + candidate->heights[Navigation::Cell::Center];
+				const float height = target.y + candidate->heights[Navigation::Graph::Cell::Center];
 				if (!best || std::abs(height - current.y) < std::abs(best->destination.y - current.y))
 				{
 					best = Route{*from, target, {target.x + .5f, height, target.z + .5f}};
@@ -288,7 +288,7 @@ namespace vlr
 			}
 			return best;
 		}
-		[[nodiscard]] std::optional<spk::Vector3> destination(const spk::Vector3 &current, int dx, int dz, float requiredHeight = Navigation::Cell::MinimumHeadroom) const
+		[[nodiscard]] std::optional<spk::Vector3> destination(const spk::Vector3 &current, int dx, int dz, float requiredHeight = Navigation::Graph::Cell::MinimumHeadroom) const
 		{
 			if (auto movement = route(current, dx, dz, requiredHeight))
 			{

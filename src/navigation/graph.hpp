@@ -1,6 +1,7 @@
 #pragma once
 #include "math/vector3.hpp"
-#include "navigation/cell.hpp"
+#include <array>
+#include <cstddef>
 #include <map>
 #include <tuple>
 
@@ -8,6 +9,20 @@ namespace vlr::Navigation
 {
 	class Graph
 	{
+	public:
+		struct Cell
+		{
+			static constexpr std::size_t Center = 4;
+			static constexpr float MissingSurface = -1.f;
+			static constexpr float MinimumHeadroom = 1.f;
+			static constexpr float MaximumHeadroom = 10.f;
+
+			// Local heights: north, east, south, west, center.
+			std::array<float, 5> heights{MissingSurface, MissingSurface, MissingSurface, MissingSurface, MissingSurface};
+			float headroom = 0.f;
+		};
+
+	private:
 		using Key = std::tuple<int, int, int>;
 		std::map<Key, Cell> _cells;
 		static Key key(const spk::Vector3Int &c)

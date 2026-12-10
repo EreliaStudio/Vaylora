@@ -6,10 +6,15 @@
 #include <span>
 #include <vector>
 #include "rendering/engine/skybox.hpp"
-namespace vaylora {
+namespace vlr {
 	class DaylightSky final : public spk::Texture
 	{
-	public:
+		static float smooth(float value) noexcept
+        {
+            value=std::clamp(value,0.f,1.f);
+            return value*value*(3.f-2.f*value);
+        }
+    public:
 		static constexpr std::uint32_t FaceSize = 256;
 
 		DaylightSky()

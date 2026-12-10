@@ -133,3 +133,17 @@ TEST(World, ConfigurationClipsPartialChunk) {
     EXPECT_FALSE(world.destination({16.5f,0,4.5f},1,0));
     EXPECT_FALSE(world.destination({16.5f,0,4.5f},0,1));
 }
+
+TEST(WorldConfiguration, LoadsTheConfiguredDimensionsAndVerticalRange) {
+    const auto path=std::filesystem::path(VLR_TEST_ASSETS).parent_path()/"resources/config/world.json";
+    const auto config=vlr::WorldConfiguration::load(path);
+    EXPECT_EQ(config.size.x,1024u);
+    EXPECT_EQ(config.size.y,1024u);
+    EXPECT_EQ(config.minY,-32);
+    EXPECT_EQ(config.maxY,100);
+    EXPECT_EQ(config.oceanBorderChunks,10u);
+    EXPECT_EQ(config.macroCellSize,4u);
+    EXPECT_EQ(config.landmassCount,1u);
+    EXPECT_EQ(config.seaLevel,0);
+    EXPECT_EQ(config.plateauHeight,5u);
+}

@@ -17,6 +17,7 @@ int main(int argc, char** argv)
         bind("MoveRight",spk::Keyboard::D);
         bind("RotateCameraLeft",spk::Keyboard::A);
         bind("RotateCameraRight",spk::Keyboard::E);
+        bind("ToggleCameraMode",spk::Keyboard::F);
         spk::ArgumentParser arguments;
         arguments.setSynopsis("Vaylora [--config=path]");
         arguments.addOption({"config", 'c', "Configuration file", 1, "resources/config/config.json"});

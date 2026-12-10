@@ -22,6 +22,7 @@
 #include "input/device_context.hpp"
 #include "light/directional.hpp"
 #include "mesh_preview.hpp"
+#include "daylight_sky.hpp"
 #include "player_controller.hpp"
 #include "player_locomotion.hpp"
 #include "services/translator.hpp"
@@ -60,6 +61,8 @@ namespace vlr
         std::unique_ptr<vlr::World> _world;
 		Entity3D _camera{"camera"};
 		Entity3D _light{"light"};
+        std::unique_ptr<DaylightSky> _skyTexture;
+        Entity3D _skyEntity{"sky"};
 		std::vector<std::unique_ptr<Entity3D>> _objects;
 		Entity3D *_player = nullptr;
 		vlr::PlayerController *_controller = nullptr;
@@ -175,14 +178,14 @@ namespace vlr
 	protected:
 		void _updateState(UpdateContext &context, DeviceContext &device) override
 		{
-            const bool a=device.keyboard[Keyboard::A]==InputState::Down;
-            const bool e=device.keyboard[Keyboard::E]==InputState::Down;
+            const bool a=vlr::Services::ActionMapper.control("RotateCameraLeft").matches(device);
+            const bool e=vlr::Services::ActionMapper.control("RotateCameraRight").matches(device);
             if(a&&!_previousA) requestCameraTurn(-1);
             else if(e&&!_previousE) requestCameraTurn(1);
             _previousA=a; _previousE=e;
             advanceCamera(std::chrono::duration<float>(context.deltaTime).count());
             if(_controller) _controller->sampleInput(device,_cameraYaw);
-			const bool toggle = device.keyboard[Keyboard::F] == InputState::Down;
+			const bool toggle = vlr::Services::ActionMapper.control("ToggleCameraMode").matches(device);
 			if (toggle && !_previousF)
 			{
 				_firstPerson = !_firstPerson;
@@ -289,6 +292,10 @@ namespace vlr
                 activate();
                 return;
             }
+            _skyTexture=std::make_unique<DaylightSky>();
+            auto& sky=_skyEntity.addComponent<spk::Skybox>();
+            _skyTexture->bind(sky);
+            _engine.addEntity(&_skyEntity);
 			terrain(worldConfig);
             const Vector3 spawn{Spawn.x,0.f,std::min(Spawn.z,static_cast<float>(_world->configuration().size.y)-.5f)};
 			_player = &add("player", spawn, Geometry::Primitives::capsule({0,1,0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});

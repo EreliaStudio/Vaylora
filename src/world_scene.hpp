@@ -18,8 +18,8 @@ namespace vlr
 	{
 		spk::SpriteSheet _atlas;
 		spk::Palette _palette;
-		spk::Engine _engine;
 		std::unique_ptr<World> _world;
+		spk::Engine _engine;
 		spk::Entity3D _light{"light"};
 		spk::Image _skyTexture;
 		spk::Entity3D _skyEntity{"sky"};

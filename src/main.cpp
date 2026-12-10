@@ -39,12 +39,12 @@ int main(int argc, char** argv)
             const auto& file=arguments.get("macro-file").values;
             const auto& out=arguments.get("macro-output").values;
             if(file.empty()) throw std::runtime_error("--macro-file requires a path");
-            return vlr::debug::runMacro(file.front(),out.empty()?"gameplay-captures":out.front());
+            return vlr::debug::runMacro(file.front(),out.empty()?"gameplay-captures":out.front(),configuration.world);
         }
 #endif
         spk::Application application;
 		auto &window = application.createWindow("character movement", {.title = vlr::Services::Translator.translate("window.title"), .area = {.anchor = {100, 100}, .size = vlr::Resolution}});
-		vlr::WorldWidget showcase(&window.root());
+		vlr::WorldWidget showcase(&window.root(),{},configuration.world);
 		return application.run();
 	} catch (const std::exception &error)
 	{

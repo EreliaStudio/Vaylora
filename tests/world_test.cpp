@@ -67,3 +67,40 @@ TEST(Shape, SlabCachedTopAndBottom) {
     ASSERT_TRUE(flipped.top.center);
     EXPECT_FLOAT_EQ(*flipped.top.center,1.f);
 }
+
+TEST(World, OccupancyRejectsReservedDestination) {
+    vlr::WorldConfiguration config;
+    config.flatShowcase=false;
+    vlr::World world(definitions(),config);
+    world.loadAround(0,0);
+    ASSERT_TRUE(world.occupancy().reserve({1,-1,0},2));
+    EXPECT_FALSE(world.route({.5f,0,.5f},1,0,1));
+    EXPECT_FALSE(world.occupancy().reserve({1,-1,0},1));
+    world.occupancy().release({1,-1,0},2);
+    EXPECT_TRUE(world.route({.5f,0,.5f},1,0,1));
+}
+TEST(World, StreamsAroundChunkBoundaries) {
+    vlr::WorldConfiguration config;
+    config.flatShowcase=false;
+    vlr::World world(definitions(),config);
+    ASSERT_TRUE(world.loadAround(0,0));
+    EXPECT_FALSE(world.loadAround(1,1));
+    ASSERT_TRUE(world.loadAround(64,0));
+    EXPECT_FALSE(world.chunks().contains({0,-1,0}));
+    EXPECT_TRUE(world.chunks().contains({4,-1,0}));
+    EXPECT_TRUE(world.destination({64.5f,0,.5f},1,0));
+}
+TEST(World, AscendsSlopeAndReturnsThroughRealGeometry) {
+    vlr::World world(definitions());
+    world.loadAround(0,0);
+    spk::Vector3 position{6.5f,0,2.5f};
+    for(int z=3;z<=12;++z) {
+        auto target=world.destination(position,0,1);
+        ASSERT_TRUE(target) << "z=" << z;
+        position=*target;
+    }
+    EXPECT_FLOAT_EQ(position.y,.5f);
+    auto flat=world.destination(position,0,1);
+    ASSERT_TRUE(flat);
+    EXPECT_FLOAT_EQ(flat->y,0.f);
+}

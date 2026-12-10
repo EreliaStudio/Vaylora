@@ -17,7 +17,6 @@
 #include "core/application.hpp"
 #include "core/context/update_context.hpp"
 #include "engine/physics_component3d.hpp"
-#include "engine/physics_system3d.hpp"
 #include "engine/transform3d.hpp"
 #include "geometry/primitive_mesh.hpp"
 #include "input/device_context.hpp"
@@ -51,7 +50,7 @@ namespace vlr
 	constexpr Vector3 Spawn{0.5f, 0, 6.5f};
 	constexpr Vector2UInt Resolution{960, 540};
 
-	// Application-side control only. Sparkle supplies generic physics.
+	// Vaylora owns grid traversal; Sparkle supplies meshes, collisions and rendering.
 	class WorldWidget final : public Widget
 	{
 	private:
@@ -63,7 +62,6 @@ namespace vlr
 		Entity3D _light{"light"};
 		std::vector<std::unique_ptr<Entity3D>> _objects;
 		Entity3D *_player = nullptr;
-		PhysicsComponent3D *_physics = nullptr;
 		vlr::PlayerController *_controller = nullptr;
         vlr::PlayerLocomotion *_locomotion = nullptr;
 		ColorMesh3DRenderer *_playerRenderer = nullptr;
@@ -92,7 +90,7 @@ namespace vlr
 			return *_objects.back();
 		}
 
-        void terrain()
+        void terrain(const std::filesystem::path& worldConfig)
         {
             _atlas = Image::open("resources/texture/atlas.png");
             spk::Voxel::Palette::Builder palette;
@@ -121,9 +119,9 @@ namespace vlr
             addDefinition(4,"stair","wood");
             addDefinition(5,"slab","wood");
             const auto definitions = registry.build();
-            _world=std::make_unique<vlr::World>(definitions,WorldConfiguration::load("resources/config/world.json"));
+            _world=std::make_unique<vlr::World>(definitions,WorldConfiguration::load(worldConfig));
             _world->chunks().attach(_engine);
-            _world->loadAround(static_cast<int>(Spawn.x),static_cast<int>(Spawn.z));
+            _world->loadAround(0,0);
             bindChunks();
         }
 
@@ -159,30 +157,30 @@ namespace vlr
             if(!_player) return;
             const auto position=_player->transform().position();
             if(_world && _world->loadAround(static_cast<int>(std::floor(position.x)),static_cast<int>(std::floor(position.z)))) bindChunks();
-			if (_player->transform().position().y < -8)
-			{
-				_player->transform().place(Spawn);
-				_physics->setVelocity({});
-			}
-			_playerRenderer->setColor(_physics->isGrounded() ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
+            _playerRenderer->setColor(_locomotion->moving() ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
 		}
 
+        void requestCameraTurn(int direction) {
+            if(_cameraProgress<1.f) return;
+            _cameraFrom=_cameraYaw;
+            _cameraTo=_cameraYaw+direction*std::numbers::pi_v<float>/2.f;
+            _cameraProgress=0.f;
+        }
+        void advanceCamera(float seconds) {
+            if(_cameraProgress>=1.f) return;
+            _cameraProgress=std::min(1.f,_cameraProgress+seconds/.5f);
+            const float t=_cameraProgress*_cameraProgress*(3.f-2.f*_cameraProgress);
+            _cameraYaw=std::lerp(_cameraFrom,_cameraTo,t);
+        }
 	protected:
 		void _updateState(UpdateContext &context, DeviceContext &device) override
 		{
             const bool a=device.keyboard[Keyboard::A]==InputState::Down;
             const bool e=device.keyboard[Keyboard::E]==InputState::Down;
-            if(_cameraProgress>=1.f && ((a&&!_previousA)||(e&&!_previousE))) {
-                _cameraFrom=_cameraYaw;
-                _cameraTo=_cameraYaw+(a?-std::numbers::pi_v<float>/2.f:std::numbers::pi_v<float>/2.f);
-                _cameraProgress=0.f;
-            }
+            if(a&&!_previousA) requestCameraTurn(-1);
+            else if(e&&!_previousE) requestCameraTurn(1);
             _previousA=a; _previousE=e;
-            if(_cameraProgress<1.f) {
-                _cameraProgress=std::min(1.f,_cameraProgress+std::chrono::duration<float>(context.deltaTime).count()/.5f);
-                const float t=_cameraProgress*_cameraProgress*(3.f-2.f*_cameraProgress);
-                _cameraYaw=_cameraFrom+(_cameraTo-_cameraFrom)*t;
-            }
+            advanceCamera(std::chrono::duration<float>(context.deltaTime).count());
             if(_controller) _controller->sampleInput(device,_cameraYaw);
 			const bool toggle = device.keyboard[Keyboard::F] == InputState::Down;
 			if (toggle && !_previousF)
@@ -209,10 +207,10 @@ namespace vlr
 
 	public:
 #ifdef VLR_ENABLE_MACROS
-        void advanceForTest(Profiler &profiler, const Vector3 &direction, bool jump = false)
+        void advanceForTest(Profiler &profiler, const Vector3 &direction)
         {
-            vlr::Services::EventCenter::RequestPlayerMovement.trigger(direction);
-            if (jump) vlr::Services::EventCenter::RequestPlayerJump.trigger();
+            advanceCamera(std::chrono::duration<float>(FixedTick).count());
+            if(_controller) _controller->requestMovement(direction,_cameraYaw);
             tick(profiler);
             camera();
         }
@@ -221,11 +219,13 @@ namespace vlr
         {
             _locomotion->reset();
             _player->transform().place(position);
-            _physics->setVelocity({});
             if(_world->loadAround(static_cast<int>(std::floor(position.x)),static_cast<int>(std::floor(position.z)))) bindChunks();
+            if(!_locomotion->occupy(position)) throw std::runtime_error("Teleport target is not a free navigation surface");
             camera();
         }
 
+        void turnCameraForTest(int direction) {requestCameraTurn(direction);}
+        float cameraYawDegrees() const {return _cameraYaw*180.f/std::numbers::pi_v<float>;}
         Vector3 playerPosition() const { return _player->transform().position(); }
         void setCaptureCamera(const Vector3 &eye, const Vector3 &target)
         {
@@ -235,11 +235,10 @@ namespace vlr
         void refreshScene() { _engine.refreshRenderSnapshot(); }
 #endif
 
-		explicit WorldWidget(Widget *parent, const std::string &isolatedShape = {}) :
+		explicit WorldWidget(Widget *parent, const std::string &isolatedShape = {}, const std::filesystem::path& worldConfig="resources/config/world.json") :
 			Widget("Traversal showcase", parent),
 			_viewport("World", this, EngineWidget::Type::Render | EngineWidget::Type::Draw)
 		{
-			_engine.addSystem<PhysicsSystem3D>();
 			_engine.addSystem<spk::Voxel::RenderingSystem>();
 			auto &cameraComponent = _camera.addComponent<CameraComponent3D>();
 			cameraComponent.setPerspective(0.95f, static_cast<float>(Resolution.x) / Resolution.y, 0.1f, 80);
@@ -290,23 +289,24 @@ namespace vlr
                 activate();
                 return;
             }
-			terrain();
-			_player = &add("player", Spawn, Geometry::Primitives::capsule({0,1,0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
-			_physics = &_player->addComponent<PhysicsComponent3D>();
+			terrain(worldConfig);
+            const Vector3 spawn{Spawn.x,0.f,std::min(Spawn.z,static_cast<float>(_world->configuration().size.y)-.5f)};
+			_player = &add("player", spawn, Geometry::Primitives::capsule({0,1,0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
 			_controller = &_player->addBehaviour<vlr::PlayerController>();
 			_controller->activate();
 			_locomotion=&_player->addBehaviour<vlr::PlayerLocomotion>(*_world);
             _locomotion->activate();
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
-			_physics->setGravityEnabled(false);
-			_physics->setStepHeight(0.55f);
-			_physics->setMaxSlopeAngle(50);
+            if(!_locomotion->occupy(spawn)) throw std::runtime_error("Invalid player spawn");
+            const Vector3 npcPosition{4.5f,0.f,6.5f};
+            if(const auto* cell=_world->surfaceAt(npcPosition);cell && _world->occupancy().reserve(cell->coordinate,2))
+                add("NPC",npcPosition,Geometry::Primitives::capsule({0,1,0},.35f,.65f),{.85f,.55f,.15f});
 			camera();
 			setGeometry(parent ? parent->geometry() : Rect2D{.anchor = {0, 0}, .size = Resolution});
 			_viewport.setGeometry(geometry().atOrigin());
 			_viewport.setEngine(&_engine);
 			_viewport.activate();
-			_debug = std::make_unique<vlr::WorldDebugScreen>(this, _player->transform(), *_physics);
+			_debug = std::make_unique<vlr::WorldDebugScreen>(this, _player->transform(), *_locomotion, *_world);
 			_debug->setGeometry(geometry().atOrigin());
 			_shortcuts.bind("ToggleDebugScreen", [] { vlr::Services::EventCenter::ToggleDebugMode.trigger(); });
 			activate();

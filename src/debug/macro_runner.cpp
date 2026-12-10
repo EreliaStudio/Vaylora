@@ -15,19 +15,10 @@
 
 // Macro time is simulated time. Every step advances the engine by one fixed tick.
 namespace vlr::debug {
-int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path& output)
+int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path& output,const std::filesystem::path& worldConfig)
 {
     try {
         std::filesystem::create_directories(output);
-        const auto bind=[](const char* name,spk::Keyboard::Key key) {
-            vlr::Services::ActionMapper.addControl(name,{{spk::ActionInput::Key{key,spk::InputState::Down}}});
-        };
-        bind("ToggleDebugScreen",spk::Keyboard::F7);
-        bind("MoveForward",spk::Keyboard::Z);
-        bind("MoveBack",spk::Keyboard::S);
-        bind("MoveLeft",spk::Keyboard::Q);
-        bind("MoveRight",spk::Keyboard::D);
-        vlr::Services::Translator.append("resources/i18n/en.json");
         auto& gl=sparkle_test::OpenGLTestContext::instance();
         gl.reset(vlr::Resolution);
 
@@ -42,7 +33,7 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
             parser>>command;
             if(command=="shape") {parser>>shape;break;}
         }
-        vlr::WorldWidget world(nullptr,shape);
+        vlr::WorldWidget world(nullptr,shape,worldConfig);
         auto& profiler=spk::Profiler::defaultProfiler();
         const auto render=[&] {
             gl.reset(vlr::Resolution);
@@ -108,6 +99,9 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
                 float x,y,z;
                 if(!(parser>>x>>y>>z)) throw std::runtime_error("teleport requires x y z");
                 world.placePlayer({x,y,z});
+            } else if(command=="camera-turn") {
+                std::string direction; if(!(parser>>direction) || (direction!="A" && direction!="E")) throw std::runtime_error("camera-turn requires A or E");
+                world.turnCameraForTest(direction=="A"?-1:1);
             } else if(command=="orbit") {
                 std::string value; parser>>value;
                 orbit=(value=="on");
@@ -136,6 +130,10 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
                     const auto actual=world.playerPosition();
                     if(std::abs(actual.x-x)>0.001f || std::abs(actual.y-y)>0.001f || std::abs(actual.z-z)>0.001f)
                         throw std::runtime_error("assert player.position failed at line "+std::to_string(i+1));
+                } else if(property=="camera.yaw") {
+                    float yaw;
+                    if(comparison!="==" || !(parser>>yaw)) throw std::runtime_error("assert camera.yaw == degrees");
+                    if(std::abs(world.cameraYawDegrees()-yaw)>.01f) throw std::runtime_error("assert camera.yaw failed at line "+std::to_string(i+1));
                 } else throw std::runtime_error("Unknown inspectable property: "+property);
             } else if(command=="debug") {
                 vlr::Services::EventCenter::ToggleDebugMode.trigger();

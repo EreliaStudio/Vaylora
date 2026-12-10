@@ -6,7 +6,8 @@
 #include "debug_screen.hpp"
 #include "services/event_center.hpp"
 #include "engine/transform3d.hpp"
-#include "engine/physics_component3d.hpp"
+#include "player_locomotion.hpp"
+#include "world/world.hpp"
 #include "core/context/update_context.hpp"
 namespace vlr {
 class WorldDebugScreen final : public DebugScreen {
@@ -14,9 +15,9 @@ class WorldDebugScreen final : public DebugScreen {
     spk::ContractProvider<const spk::Vector3&>::Contract _movementRequest;
     spk::ContractProvider<const spk::Vector3&>::Contract _movementStarted, _movementFinished, _movementRejected;
     spk::Transform3D& _transform;
-    spk::PhysicsComponent3D& _physics;
+    const PlayerLocomotion& _locomotion;
+    const World& _world;
     spk::Transform3D::OnEditionContract _transformContract;
-    spk::ContractProvider<const spk::Collider*>::Contract _grounded, _ungrounded;
     std::chrono::steady_clock::time_point _last{};
     std::size_t _renders=0, _updates=0;
     void vector(unsigned column,unsigned row,const char* name,const spk::Vector3& v) {
@@ -29,10 +30,11 @@ class WorldDebugScreen final : public DebugScreen {
         vector(0,4,"debug.rotation",_transform.eulerRotation());
         vector(0,7,"debug.scale",_transform.scale());
     }
-    void grounding() { setEntry(1,1,Services::Translator.translate(_physics.isGrounded()?"debug.grounded.yes":"debug.grounded.no")); }
+    void movementState() { setEntry(1,1,Services::Translator.translate(_locomotion.moving()?"debug.moving.yes":"debug.moving.no")); }
 protected:
     void _updateState(spk::UpdateContext& context,spk::DeviceContext&) override {
-        vector(1,2,"debug.velocity",_physics.velocity());
+        movementState();
+        setEntry(3,1,Services::Translator.translate("debug.chunks",_world.chunks().size()));
         const auto now=std::chrono::steady_clock::now();
         if (now-_last<std::chrono::seconds(1)) return;
         const auto render=context.profiler.timeMeasurement(spk::Profiler::RenderFrameMeasurement).summary();
@@ -47,8 +49,8 @@ protected:
         setEntry(2,4,Services::Translator.translate("debug.update.avg",std::chrono::duration<double,std::milli>(update.average).count()));
     }
 public:
-    WorldDebugScreen(spk::Widget* parent,spk::Transform3D& transform,spk::PhysicsComponent3D& physics)
-        : DebugScreen(parent),_transform(transform),_physics(physics) {
+    WorldDebugScreen(spk::Widget* parent,spk::Transform3D& transform,const PlayerLocomotion& locomotion,const World& world)
+        : DebugScreen(parent),_transform(transform),_locomotion(locomotion),_world(world) {
         _toggle=Services::EventCenter::ToggleDebugMode.subscribe([this]{toggleVisibility();});
         _movementRequest=Services::EventCenter::RequestPlayerMovement.subscribe([this](const spk::Vector3& direction) {
             if(direction==spk::Vector3{}) {
@@ -70,8 +72,6 @@ public:
         _movementFinished=Services::EventCenter::PlayerMovementFinished.subscribe([showMovement](const spk::Vector3& cell){showMovement("fini",cell);});
         _movementRejected=Services::EventCenter::PlayerMovementRejected.subscribe([showMovement](const spk::Vector3& cell){showMovement("refuse",cell);});
         _transformContract=transform.subscribeToEdition([this](const spk::Transform3D&){if(isActive()) pose();});
-        _grounded=physics.grounded().OnGrounded().subscribe([this](const spk::Collider*){if(isActive()) grounding();});
-        _ungrounded=physics.grounded().OnUngrounded().subscribe([this](const spk::Collider*){if(isActive()) grounding();});
         setEntry(0,0,Services::Translator.translate("debug.player")); setEntry(1,0,Services::Translator.translate("debug.physics")); setEntry(2,0,Services::Translator.translate("debug.engine")); setEntry(3,0,Services::Translator.translate("debug.world")); setEntry(4,0,Services::Translator.translate("debug.render"));
         setEntry(3,1,Services::Translator.translate("debug.chunks"));
         setEntry(3,2,"Deplacement demande : aucun"); setEntry(4,1,Services::Translator.translate("debug.triangles")); setEntry(4,2,Services::Translator.translate("debug.drawcalls"));
@@ -79,7 +79,7 @@ public:
     void toggleVisibility() {
         toggle();
         if(isActive()) {
-            pose(); grounding(); _last={};
+            pose(); movementState(); _last={};
             setEntry(2,1,Services::Translator.translate("debug.fps.pending")); setEntry(2,2,Services::Translator.translate("debug.ups.pending"));
         }
     }

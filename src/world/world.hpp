@@ -7,6 +7,7 @@
 #include "world/chunk_collection.hpp"
 #include "world/vlr_generator.hpp"
 #include "world/voxel.hpp"
+#include "world/occupancy_registry.hpp"
 
 namespace vlr {
 class World {
@@ -15,6 +16,8 @@ class World {
     Generator _generator;
     spk::World::ChunkCollection<Chunk> _chunks;
     std::map<unsigned,Shape> _shapes;
+    OccupancyRegistry _occupancy;
+    std::optional<std::pair<int,int>> _loadedCenter;
     static int divide(int value) noexcept {return value>=0?value/16:(value+1)/16-1;}
     static unsigned local(int value) noexcept {return static_cast<unsigned>(value-divide(value)*16);}
     static spk::World::ChunkCoordinate chunkOf(const spk::Vector3Int& c) {
@@ -38,8 +41,15 @@ class World {
                std::abs(a.centerHeight-b.centerHeight)<=1.0001f;
     }
 public:
+    struct Route {
+        spk::Vector3Int from,to;
+        spk::Vector3 destination;
+        float edgeHeight;
+    };
     explicit World(const spk::Voxel::Definition::Registry& definitions,WorldConfiguration configuration={}):
         _configuration(configuration),_definitions(definitions),_generator(definitions,configuration){}
+    auto& occupancy() noexcept {return _occupancy;}
+    const auto& occupancy() const noexcept {return _occupancy;}
     const auto& configuration() const noexcept {return _configuration;}
     const auto& definitions() const noexcept {return _definitions;}
     auto& chunks() noexcept {return _chunks;}
@@ -54,6 +64,8 @@ public:
     // Only the nearby chunk window is generated. The world size does not dictate memory usage.
     bool loadAround(int x,int z) {
         const int cx=divide(x),cz=divide(z),radius=static_cast<int>(_configuration.loadRadius);
+        const std::pair center{cx,cz};
+        if(_loadedCenter && *_loadedCenter==center) return false;
         bool changed=false;
         std::vector<spk::World::ChunkCoordinate> obsolete;
         for(const auto& [coordinate,entry]:_chunks)
@@ -71,6 +83,7 @@ public:
                     }
                 }
         if(changed) rebuildNavigation();
+        _loadedCenter=center;
         return changed;
     }
 
@@ -105,23 +118,31 @@ public:
                 }
     }
 
-    [[nodiscard]] std::optional<spk::Vector3> destination(const spk::Vector3& current,int dx,int dz) const {
+    [[nodiscard]] const NavigationCell* surfaceAt(const spk::Vector3& position) const {
+        const int x=static_cast<int>(std::floor(position.x)),y=static_cast<int>(std::floor(position.y)),z=static_cast<int>(std::floor(position.z));
+        for(int dy=-1;dy<=1;++dy)
+            if(const auto* candidate=node({x,y+dy,z});candidate && std::abs(candidate->centerHeight-position.y)<.01f)
+                return candidate;
+        return nullptr;
+    }
+    [[nodiscard]] std::optional<Route> route(const spk::Vector3& current,int dx,int dz,OccupancyRegistry::EntityId entity=0) const {
         if(std::abs(dx)+std::abs(dz)!=1) return std::nullopt;
-        const int x=static_cast<int>(std::floor(current.x)),y=static_cast<int>(std::floor(current.y)),z=static_cast<int>(std::floor(current.z));
-        const NavigationCell* from=nullptr;
-        for(int dy=-1;dy<=0;++dy)
-            if(const auto* candidate=node({x,y+dy,z});candidate && std::abs(candidate->centerHeight-current.y)<.01f) {
-                from=candidate;
-                break;
-            }
+        const auto* from=surfaceAt(current);
         if(!from) return std::nullopt;
         const NavigationCell* best=nullptr;
         for(const auto& coordinate:from->neighbors)
-            if(coordinate.x==x+dx && coordinate.z==z+dz)
+            if(coordinate.x==from->coordinate.x+dx && coordinate.z==from->coordinate.z+dz && _occupancy.available(coordinate,entity))
                 if(const auto* candidate=node(coordinate);candidate &&
                    (!best || std::abs(candidate->centerHeight-current.y)<std::abs(best->centerHeight-current.y))) best=candidate;
         if(!best) return std::nullopt;
-        return spk::Vector3{best->coordinate.x+.5f,best->centerHeight,best->coordinate.z+.5f};
+        const std::size_t direction=dz<0?0:dx>0?2:dz>0?4:6;
+        const float edge=std::max(from->coordinate.y+*from->surface.edges[direction],
+                                  best->coordinate.y+*best->surface.edges[(direction+4)%8]);
+        return Route{from->coordinate,best->coordinate,{best->coordinate.x+.5f,best->centerHeight,best->coordinate.z+.5f},edge};
+    }
+    [[nodiscard]] std::optional<spk::Vector3> destination(const spk::Vector3& current,int dx,int dz) const {
+        if(auto movement=route(current,dx,dz)) return movement->destination;
+        return std::nullopt;
     }
 };
 }

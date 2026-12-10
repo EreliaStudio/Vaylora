@@ -1,0 +1,6 @@
+teleport 4.5 0 5.5
+gifshot NPCRejection.gif 600
+move S
+wait 600
+keyup S
+assert player.position == 4.5 0 5.5

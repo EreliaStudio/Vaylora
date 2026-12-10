@@ -35,7 +35,7 @@ struct WorldConfiguration {
         config.plateauHeight=reader.optional<std::uint32_t>("plateauHeight",5);
         if(config.size.x==0 || config.size.y==0 || config.size.x>1000000 || config.size.y>1000000 ||
            config.minY > -1 || config.maxY < 2 || config.macroCellSize==0 || config.landmassCount==0 ||
-           config.plateauHeight==0 || config.loadRadius>4 || config.oceanBorderChunks>1000)
+           config.plateauHeight==0 || config.loadRadius==0 || config.loadRadius>4 || config.oceanBorderChunks>1000)
             throw std::invalid_argument("Invalid world configuration");
         return config;
     }

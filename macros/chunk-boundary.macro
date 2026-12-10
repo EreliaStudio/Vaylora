@@ -1,0 +1,6 @@
+teleport 15.5 0 0.5
+gifshot ChunkBoundary.gif 288
+move D
+wait 256
+keyup D
+assert player.position == 16.5 0 0.5

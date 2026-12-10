@@ -1,0 +1,14 @@
+debug
+gifshot CameraRotation.gif 2400
+camera-turn E
+wait 600
+assert camera.yaw == 90
+camera-turn E
+wait 600
+assert camera.yaw == 180
+camera-turn A
+wait 600
+assert camera.yaw == 90
+camera-turn A
+wait 600
+assert camera.yaw == 0

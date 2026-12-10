@@ -30,9 +30,6 @@ Commands: `shape cube|slope|slab|stair` (before scene construction),
 `snapshot <relative.png>`, `gifshot <relative.gif> <duration-ms>`.
 
 The macro engine and its command-line options are compiled only in Debug (`VLR_ENABLE_MACROS`). Release omits the runner entirely. This first version drives movement requests directly through the EventCenter
-rather than synthesizing OS keyboard events. It does not yet support world.json overrides,
-mouse input, assertions, or configurable playback speed. Those need
-dedicated integration before the macro runner can be considered a complete
-game-input test harness.
+using the same controller and world navigation as interactive play, rather than synthesizing OS keyboard events. Use the main configuration file to select a world.json. Mouse input and configurable playback speed remain outside this phase.
 
-Assertions currently support `assert player.position == x y z` (absolute tolerance 0.001). Failed assertions return a nonzero process status and fail CI. Other gameplay properties can be registered as their systems are implemented.
+Camera commands: `camera-turn A|E` (90 degrees over 500 ms). Assertions support `assert camera.yaw == degrees` and `assert player.position == x y z` (absolute position tolerance 0.001). Failed assertions return a nonzero process status and fail CI. Other gameplay properties can be registered as their systems are implemented.

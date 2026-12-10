@@ -7,6 +7,7 @@ add_subdirectory(sparkle_addon)
 
 add_executable(Vaylora
     src/main.cpp
+    src/movement/system.cpp
     src/world_scene.cpp
     src/world_widget.cpp
 )
@@ -32,6 +33,7 @@ if(BUILD_TESTING)
     find_package(GTest CONFIG REQUIRED)
     add_executable(VayloraUnitTests
         tests/world_test.cpp
+        src/movement/system.cpp
         tests/navigation_graph_test.cpp
     )
     target_include_directories(VayloraUnitTests PRIVATE src)

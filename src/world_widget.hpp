@@ -101,8 +101,8 @@ namespace vlr
             _atlas = spk::SpriteSheet::open("resources/texture/atlas.png",{VoxelAtlas::Columns,VoxelAtlas::Rows});
             (void)VoxelAtlas::spriteSize(_atlas.size().x,_atlas.size().y);
             spk::Voxel::Palette::Builder palette;
-            for(unsigned row=0;row<VoxelAtlas::Rows;++row)
-                for(unsigned column=0;column<VoxelAtlas::Columns;++column) {
+            for(unsigned row=0;row<VoxelAtlas::Materials.size();++row)
+                for(unsigned column=0;column<VoxelAtlas::Sprites.size();++column) {
                     const auto& sprite=VoxelAtlas::Sprites[column];
                     const auto name=std::string(VoxelAtlas::Materials[row])+"."+std::string(sprite.name);
                     Material::Builder material;

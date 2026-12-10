@@ -13,13 +13,16 @@ struct VoxelAtlas {
         {"A"}, {"B1"}, {"B2"}, {"C1"}, {"C2"}, {"C3"}, {"D1"}, {"D2"}, {"D3"}
     }};
     inline static constexpr std::array<std::string_view,3> Materials{"grass","stone","wood"};
-    static constexpr unsigned Columns=static_cast<unsigned>(Sprites.size());
-    static constexpr unsigned Rows=static_cast<unsigned>(Materials.size());
+    // The full sheet reserves 100 cells. Only the defined materials and sprites
+    // are populated; the unused rows and column remain available.
+    static constexpr unsigned Columns=10;
+    static constexpr unsigned Rows=10;
+    static_assert(Sprites.size()<=Columns && Materials.size()<=Rows);
 
     static constexpr unsigned spriteSize(unsigned width,unsigned height) {
         if(width==0 || height==0 || width%Columns!=0 || height%Rows!=0 ||
            width/Columns!=height/Rows || (width/Columns)%2!=0)
-            throw std::invalid_argument("Voxel atlas must contain a 9 by 3 grid of even-sized square sprites");
+            throw std::invalid_argument("Voxel atlas must contain a 10 by 10 grid of even-sized square sprites");
         return width/Columns;
     }
 

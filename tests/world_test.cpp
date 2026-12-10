@@ -207,8 +207,10 @@ TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals) {
 
 TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
     using Atlas=vlr::VoxelAtlas;
-    EXPECT_EQ(Atlas::Columns,9u);
-    EXPECT_EQ(Atlas::Rows,3u);
+    EXPECT_EQ(Atlas::Columns,10u);
+    EXPECT_EQ(Atlas::Rows,10u);
+    EXPECT_LE(Atlas::Sprites.size(),Atlas::Columns);
+    EXPECT_LE(Atlas::Materials.size(),Atlas::Rows);
     for(std::size_t i=0;i<Atlas::Sprites.size();++i)
         for(std::size_t j=i+1;j<Atlas::Sprites.size();++j)
             EXPECT_NE(Atlas::Sprites[i].name,Atlas::Sprites[j].name);
@@ -301,7 +303,8 @@ TEST(VoxelAtlas, SpriteSizeScalesWithTextureResolution) {
         EXPECT_EQ(Atlas::spriteSize(width,height),size);
     }
     EXPECT_THROW(Atlas::spriteSize(0,0),std::invalid_argument);
-    EXPECT_THROW(Atlas::spriteSize(145,48),std::invalid_argument);
-    EXPECT_THROW(Atlas::spriteSize(144,96),std::invalid_argument);
-    EXPECT_THROW(Atlas::spriteSize(135,45),std::invalid_argument);
+    EXPECT_THROW(Atlas::spriteSize(161,160),std::invalid_argument);
+    EXPECT_THROW(Atlas::spriteSize(160,320),std::invalid_argument);
+    EXPECT_THROW(Atlas::spriteSize(150,150),std::invalid_argument);
+    EXPECT_THROW(Atlas::spriteSize(144,48),std::invalid_argument);
 }

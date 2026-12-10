@@ -2,6 +2,7 @@
 #include "math/vector3.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <stdexcept>
 
 namespace vlr
@@ -11,8 +12,15 @@ namespace vlr
 	public:
 		using Duration = std::chrono::steady_clock::duration;
 
+		struct Endpoint
+		{
+			spk::Vector3Int cell;
+			spk::Vector3 position;
+		};
+
 	private:
-		spk::Vector3Int _source{}, _target{};
+		Endpoint _source{}, _target{};
+		float _edgeHeight = 0.f;
 		Duration _moveSpeed{}, _duration{}, _elapsed{};
 		bool _moving = false;
 
@@ -39,11 +47,11 @@ namespace vlr
 		{
 			return _moving;
 		}
-		[[nodiscard]] const spk::Vector3Int &sourceCell() const noexcept
+		[[nodiscard]] const Endpoint &source() const noexcept
 		{
 			return _source;
 		}
-		[[nodiscard]] const spk::Vector3Int &targetCell() const noexcept
+		[[nodiscard]] const Endpoint &target() const noexcept
 		{
 			return _target;
 		}
@@ -51,7 +59,15 @@ namespace vlr
 		{
 			return _moving ? static_cast<float>(std::clamp(static_cast<double>(_elapsed.count()) / static_cast<double>(_duration.count()), 0.0, 1.0)) : 1.f;
 		}
-		void start(spk::Vector3Int source, spk::Vector3Int target)
+		[[nodiscard]] spk::Vector3 position() const noexcept
+		{
+			const float t = progress();
+			const auto &start = _source.position;
+			const auto &end = _target.position;
+			const float y = t <= .5f ? std::lerp(start.y, _edgeHeight, t * 2.f) : std::lerp(_edgeHeight, end.y, (t - .5f) * 2.f);
+			return {std::lerp(start.x, end.x, t), y, std::lerp(start.z, end.z, t)};
+		}
+		void start(const Endpoint &source, const Endpoint &target, float edgeHeight)
 		{
 			if (_moving)
 			{
@@ -59,6 +75,7 @@ namespace vlr
 			}
 			_source = source;
 			_target = target;
+			_edgeHeight = edgeHeight;
 			_duration = _moveSpeed;
 			_elapsed = Duration::zero();
 			_moving = true;

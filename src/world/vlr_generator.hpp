@@ -27,6 +27,11 @@ protected:
                 const bool onLane = z>=2 && z<=13;
                 const unsigned step = z<=7 ? z-2 : 13-z;
                 const auto orientation=spk::Voxel::Shape::HorizontalOrientation::ZPositive;
+                // Impassable test wall, away from the three traversal lanes.
+                if(x==14 && z>=3 && z<=12) {
+                    for(unsigned y=0;y<3;++y) volume.set({x,y,z},2);
+                    continue;
+                }
                 if(!onLane) continue;
                 if(x>=2 && x<=3 && step>=1) {
                     // Stairs: solid risers with a stair-shaped transition on top.

@@ -1,0 +1,4 @@
+shape cube
+orbit on 3 1.6
+gifshot VoxelCube.gif 1152
+wait 1152

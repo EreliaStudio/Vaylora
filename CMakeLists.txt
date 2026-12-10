@@ -26,15 +26,4 @@ if(BUILD_TESTING)
     target_link_libraries(WorldGoldenTest PRIVATE Sparkle::TestLibrary Sparkle::Addon)
     target_compile_features(WorldGoldenTest PRIVATE cxx_std_23)
     copy_runtime_resources(WorldGoldenTest)
-    add_custom_target(GameplayCaptures
-        DEPENDS WorldGoldenTest
-        VERBATIM)
-    foreach(scenario VoxelCube VoxelSlope VoxelSlab VoxelStair RoomOverview RoomTravelling ThirdPersonTraversal)
-        add_custom_command(TARGET GameplayCaptures POST_BUILD
-            COMMAND $<TARGET_FILE:WorldGoldenTest> "${CMAKE_BINARY_DIR}/gameplay-captures" ${scenario}
-            WORKING_DIRECTORY "$<TARGET_FILE_DIR:WorldGoldenTest>"
-            VERBATIM)
-    endforeach()
 endif()
-
-

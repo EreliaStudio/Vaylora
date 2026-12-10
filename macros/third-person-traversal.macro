@@ -1,0 +1,9 @@
+debug
+gifshot ThirdPersonTraversal.gif 4800
+move Z
+wait 1600
+move Q
+wait 1600
+move S
+wait 1600
+keyup Z

@@ -1,0 +1,4 @@
+shape stair
+orbit on 3 1.6
+gifshot VoxelStair.gif 1152
+wait 1152

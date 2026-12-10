@@ -1,0 +1,8 @@
+debug
+teleport 10.5 0 2.5
+gifshot SlabTraversal.gif 4800
+move S
+wait 2400
+move Z
+wait 2400
+keyup Z

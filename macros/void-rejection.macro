@@ -1,0 +1,6 @@
+debug
+teleport 15.5 0 0.5
+gifshot VoidRejection.gif 1600
+move D
+wait 1600
+keyup D

@@ -40,12 +40,23 @@ jobs:
       - name: Build
         id: build
         run: cmake --build build --config Release --parallel 2
-      - name: Install software OpenGL for golden tests
+      - name: Install software OpenGL for macro tests
         shell: pwsh
         run: ./tools/ci/install-mesa.ps1 -Destination build/Release
-      - name: Generate gameplay previews
-        run: cmake --build build --config Release --target GameplayCaptures
-      - name: Upload gameplay captures
+      - name: Run all macro scenarios
+        shell: pwsh
+        run: |
+          $macros = @(Get-ChildItem -Path macros -Filter '*.macro' -Recurse -File | Sort-Object FullName)
+          if ($macros.Count -eq 0) { throw "No macro files found" }
+          Push-Location build/Release
+          try {
+            foreach ($macro in $macros) {
+              Write-Host "Running macro: $($macro.FullName)"
+              & ./WorldGoldenTest.exe $macro.FullName (Join-Path $env:GITHUB_WORKSPACE 'build/gameplay-captures')
+              if ($LASTEXITCODE -ne 0) { throw "Macro failed: $($macro.Name)" }
+            }
+          } finally { Pop-Location }
+      - name: Upload macro captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -60,7 +71,6 @@ jobs:
           Copy-Item build/Release/Vaylora.exe package/Vaylora.exe
           Copy-Item build/Release/assets package/assets -Recurse
           Copy-Item build/Release/resources package/resources -Recurse
-          # Mesa is only for CI; the game uses the system graphics driver.
           Compress-Archive -Path package/* -DestinationPath Vaylora-Windows-x64.zip -Force
       - name: Upload downloadable Windows build
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

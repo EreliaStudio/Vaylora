@@ -48,7 +48,7 @@ namespace vlr
 	using Clock = std::chrono::steady_clock;
 	constexpr auto FixedTick = std::chrono::milliseconds(16);
 	constexpr auto MaximumFrame = std::chrono::milliseconds(250);
-	constexpr Vector3 Spawn{0, 0.8f, 6};
+	constexpr Vector3 Spawn{0.5f, 0, 6.5f};
 	constexpr Vector2UInt Resolution{960, 540};
 
 	// Application-side control only. Sparkle supplies generic physics.
@@ -73,6 +73,8 @@ namespace vlr
 		Clock::duration _simulationTime{};
 		bool _previousF = false;
 		bool _firstPerson = false;
+        float _cameraYaw=0.f, _cameraFrom=0.f, _cameraTo=0.f, _cameraProgress=1.f;
+        bool _previousA=false, _previousE=false;
 
 		Entity3D &add(const std::string &name, const Vector3 &position, const Geometry::Mesh &mesh, const RGB &color)
 		{
@@ -143,8 +145,8 @@ namespace vlr
         void camera()
 		{
 			const auto position = _player->transform().position();
-			const auto eye = position + (_firstPerson ? Vector3{0, 0.65f, 0} : Vector3{0, 7.0f, 9.0f});
-			const auto target = position + (_firstPerson ? Vector3{0, 0.65f, -1} : Vector3{0, 0.4f, -1});
+			const auto eye = position + (_firstPerson ? Vector3{0, 0.65f, 0} : Vector3{9.f*std::sin(_cameraYaw), 7.0f, 9.f*std::cos(_cameraYaw)});
+			const auto target = position + (_firstPerson ? Vector3{std::sin(_cameraYaw), 0.65f, -std::cos(_cameraYaw)} : Vector3{0, 0.4f, 0});
 			_camera.transform().place(eye);
 			_camera.transform().setRotation(Quaternion::lookAt(eye, target));
 		}
@@ -165,7 +167,20 @@ namespace vlr
 	protected:
 		void _updateState(UpdateContext &context, DeviceContext &device) override
 		{
-			_controller->sampleInput(device);
+            const bool a=device.keyboard[Keyboard::A]==InputState::Down;
+            const bool e=device.keyboard[Keyboard::E]==InputState::Down;
+            if(_cameraProgress>=1.f && ((a&&!_previousA)||(e&&!_previousE))) {
+                _cameraFrom=_cameraYaw;
+                _cameraTo=_cameraYaw+(a?-std::numbers::pi_v<float>/2.f:std::numbers::pi_v<float>/2.f);
+                _cameraProgress=0.f;
+            }
+            _previousA=a; _previousE=e;
+            if(_cameraProgress<1.f) {
+                _cameraProgress=std::min(1.f,_cameraProgress+std::chrono::duration<float>(context.deltaTime).count()/.5f);
+                const float t=_cameraProgress*_cameraProgress*(3.f-2.f*_cameraProgress);
+                _cameraYaw=_cameraFrom+(_cameraTo-_cameraFrom)*t;
+            }
+            _controller->sampleInput(device);
 			const bool toggle = device.keyboard[Keyboard::F] == InputState::Down;
 			if (toggle && !_previousF)
 			{
@@ -275,7 +290,7 @@ namespace vlr
 			_controller->activate();
 			_player->addBehaviour<vlr::PlayerLocomotion>().activate();
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
-			_physics->setGravityEnabled(true);
+			_physics->setGravityEnabled(false);
 			_physics->setStepHeight(0.55f);
 			_physics->setMaxSlopeAngle(50);
 			camera();

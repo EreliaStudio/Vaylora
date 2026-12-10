@@ -18,7 +18,7 @@ jobs:
       - name: Install dependencies
         shell: pwsh
         run: |
-          vcpkg install glew:x64-windows-static stb:x64-windows-static
+          vcpkg install glew:x64-windows-static stb:x64-windows-static gtest:x64-windows-static
       - name: Download verified Sparkle SDK
         shell: pwsh
         run: |
@@ -42,6 +42,10 @@ jobs:
       - name: Build Release
         id: build
         run: cmake --build build --config Release --parallel 2
+      - name: Run Release unit tests (GoogleTest)
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure --no-tests=error
       - name: Install software OpenGL for macro tests
         shell: pwsh
         run: ./tools/ci/install-mesa.ps1 -Destination build/Debug

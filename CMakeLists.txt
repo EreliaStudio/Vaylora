@@ -23,3 +23,16 @@ endfunction()
 copy_runtime_resources(Vaylora)
 
 include(CTest)
+if(BUILD_TESTING)
+    find_package(GTest CONFIG REQUIRED)
+    add_executable(VayloraUnitTests
+        tests/grid_movement_test.cpp
+        tests/traversal_surface_test.cpp
+        tests/navigation_graph_test.cpp
+    )
+    target_include_directories(VayloraUnitTests PRIVATE src)
+    target_compile_features(VayloraUnitTests PRIVATE cxx_std_23)
+    target_link_libraries(VayloraUnitTests PRIVATE GTest::gtest_main Sparkle::Addon)
+    include(GoogleTest)
+    gtest_discover_tests(VayloraUnitTests)
+endif()

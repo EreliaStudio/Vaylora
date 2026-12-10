@@ -118,7 +118,9 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
                     if(comparison!="==" || !(parser>>x>>y>>z)) throw std::runtime_error("assert player.position == x y z");
                     const auto actual=world.playerPosition();
                     if(std::abs(actual.x-x)>0.001f || std::abs(actual.y-y)>0.001f || std::abs(actual.z-z)>0.001f)
-                        throw std::runtime_error("assert player.position failed at line "+std::to_string(i+1));
+                        throw std::runtime_error("assert player.position failed at line "+std::to_string(i+1)+
+                            ": expected ("+std::to_string(x)+", "+std::to_string(y)+", "+std::to_string(z)+
+                            "), actual ("+std::to_string(actual.x)+", "+std::to_string(actual.y)+", "+std::to_string(actual.z)+")");
                 } else if(property=="camera.yaw") {
                     float yaw;
                     if(comparison!="==" || !(parser>>yaw)) throw std::runtime_error("assert camera.yaw == degrees");

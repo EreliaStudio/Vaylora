@@ -2,11 +2,11 @@ pressKey F7
 wait 16
 releaseKey F7
 wait 16
-teleport 8.5 0 5.5
+teleport 8.5 0 2.5
 snapshot ThirdPersonStart.png
-gifshot ThirdPersonTraversal.gif 4352
+gifshot ThirdPersonTraversal.gif 2816
 pressKey Z
-wait 1024
+wait 256
 releaseKey Z
 assert player.position == 8.5 0 1.5
 pressKey Q
@@ -14,12 +14,12 @@ wait 1024
 releaseKey Q
 assert player.position == 4.5 0 1.5
 pressKey S
-wait 1024
+wait 256
 releaseKey S
-assert player.position == 4.5 0 5.5
+assert player.position == 4.5 0 2.5
 pressKey D
 wait 1024
 releaseKey D
-assert player.position == 8.5 0 5.5
+assert player.position == 8.5 0 2.5
 wait 256
 snapshot ThirdPersonFinish.png

@@ -5,18 +5,14 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace vlr
 {
 	class DebugScreen : public spk::Widget
 	{
 		static constexpr unsigned Columns = 5, Rows = 20;
-		struct Cell
-		{
-			std::unique_ptr<spk::TextLabel> label;
-			std::string text;
-		};
-		std::array<Cell, Columns * Rows> _cells;
+		std::array<std::unique_ptr<spk::TextLabel>, Columns * Rows> _labels;
 		spk::GridLayoutFixedGrid<Columns, Rows> _layout;
 
 		static void resetLabelSizeHint(spk::TextLabel &label)
@@ -41,13 +37,13 @@ namespace vlr
 			{
 				for (unsigned row = 0; row < Rows; ++row)
 				{
-					auto &cell = _cells[column * Rows + row];
-					cell.label = std::make_unique<spk::TextLabel>("Debug cell", this);
-					cell.label->setTextSize({12});
-					cell.label->setAlignment({spk::Alignment::Horizontal::Left, spk::Alignment::Vertical::Center});
-					resetLabelSizeHint(*cell.label);
-					_layout.setWidget(column, row, cell.label.get());
-					cell.label->activate();
+					auto &label = _labels[column * Rows + row];
+					label = std::make_unique<spk::TextLabel>("Debug cell", this);
+					label->setTextSize({12});
+					label->setAlignment({spk::Alignment::Horizontal::Left, spk::Alignment::Vertical::Center});
+					resetLabelSizeHint(*label);
+					_layout.setWidget(column, row, label.get());
+					label->activate();
 				}
 			}
 			deactivate();
@@ -58,14 +54,14 @@ namespace vlr
 			{
 				throw std::out_of_range("Debug screen cell out of range");
 			}
-			auto &cell = _cells.at(column * Rows + row);
-			if (cell.text == text)
+			auto &label = _labels.at(column * Rows + row);
+			auto value = spk::Font::textFromUTF8(text);
+			if (label->text() == value)
 			{
 				return;
 			}
-			cell.text = std::move(text);
-			cell.label->setText(std::string_view(cell.text));
-			resetLabelSizeHint(*cell.label);
+			label->setText(std::move(value));
+			resetLabelSizeHint(*label);
 		}
 	};
 }

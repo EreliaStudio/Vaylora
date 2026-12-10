@@ -1,3 +1,5 @@
+#include "configuration.hpp"
+#include "services.hpp"
 #include "world_widget.hpp"
 #ifdef VLR_ENABLE_MACROS
 #	include "debug/macro_runner.hpp"
@@ -7,17 +9,6 @@ int main(int argc, char **argv)
 {
 	try
 	{
-		const auto bind = [](const char *name, spk::Keyboard::Key key) {
-			vlr::Services::ActionMapper.addControl(name, {{spk::ActionInput::Key{key, spk::InputState::Down}}});
-		};
-		bind("ToggleDebugScreen", spk::Keyboard::F7);
-		bind("MoveForward", spk::Keyboard::Z);
-		bind("MoveBack", spk::Keyboard::S);
-		bind("MoveLeft", spk::Keyboard::Q);
-		bind("MoveRight", spk::Keyboard::D);
-		bind("RotateCameraLeft", spk::Keyboard::A);
-		bind("RotateCameraRight", spk::Keyboard::E);
-		bind("ToggleCameraMode", spk::Keyboard::F);
 		spk::ArgumentParser arguments;
 		arguments.setSynopsis("Vaylora [--config=path]");
 		arguments.addOption({"config", 'c', "Configuration file", 1, "resources/config/config.json"});
@@ -38,7 +29,7 @@ int main(int argc, char **argv)
 													 : option.values.front();
 		vlr::Configuration::InitializeDefault(configPath);
 		const auto configuration = vlr::Configuration::load(configPath);
-		vlr::Services::Translator.append(configuration.i18n);
+		vlr::Services::load(configuration);
 #ifdef VLR_ENABLE_MACROS
 		if (arguments.has("macro-file"))
 		{

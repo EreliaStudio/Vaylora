@@ -18,14 +18,14 @@
 #include "core/context/update_context.hpp"
 #include "engine/physics_component3d.hpp"
 #include "engine/transform3d.hpp"
-#include "geometry/primitive_mesh.hpp"
+#include "geometry/geometric_mesh.hpp"
 #include "graphics/image.hpp"
 #include "graphics/sprite_sheet.hpp"
 #include "input/device_context.hpp"
 #include "light/directional.hpp"
-#include "mesh_preview.hpp"
 #include "player_controller.hpp"
 #include "player_locomotion.hpp"
+#include "primitive3d/mesh.hpp"
 #include "rendering/engine/camera_component3d.hpp"
 #include "rendering/engine/color_mesh_3d_renderer.hpp"
 #include "rendering/engine/engine.hpp"
@@ -76,15 +76,17 @@ namespace vlr
 		float _cameraYaw = 0.f, _cameraFrom = 0.f, _cameraTo = 0.f, _cameraProgress = 1.f;
 		bool _previousA = false, _previousE = false;
 
-		Entity3D &add(const std::string &name, const Vector3 &position, const Geometry::Mesh &mesh, const RGB &color)
+		Entity3D &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color)
 		{
 			auto object = std::make_unique<Entity3D>(name);
 			object->transform().place(position);
 			auto &collider = object->addComponent<MeshCollider>();
-			collider.bind(mesh);
+			collider.bind(Geometry::Mesh::optimizedFrom(mesh, [](const Mesh3DVertex &vertex) {
+				return vertex.position;
+			}));
 			collider.setGroupMask(PhysicsComponent3D::PhysicsMask);
 			auto &renderer = object->addComponent<ColorMesh3DRenderer>();
-			renderer.bind(vlr::previewMesh(mesh));
+			renderer.bind(mesh);
 			renderer.setColor(color);
 			_engine.addEntity(object.get());
 			_objects.push_back(std::move(object));
@@ -321,7 +323,7 @@ namespace vlr
 			_engine.addEntity(&_skyEntity);
 			terrain(worldConfig);
 			const Vector3 spawn{Spawn.x, 0.f, std::min(Spawn.z, static_cast<float>(_world->configuration().size.y) - .5f)};
-			_player = &add("player", spawn, Geometry::Primitives::capsule({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
+			_player = &add("player", spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
 			_controller = &_player->addBehaviour<vlr::PlayerController>();
 			_controller->activate();
 			_locomotion = &_player->addBehaviour<vlr::PlayerLocomotion>(*_world, std::chrono::milliseconds(250));
@@ -334,7 +336,7 @@ namespace vlr
 			const Vector3 npcPosition{4.5f, 0.f, 6.5f};
 			if (const auto *cell = _world->surfaceAt(npcPosition); cell && _world->occupancy().reserve(cell->coordinate, 2))
 			{
-				add("NPC", npcPosition, Geometry::Primitives::capsule({0, 1, 0}, .35f, .65f), {.85f, .55f, .15f});
+				add("NPC", npcPosition, Primitive3D::capsuleMesh({0, 1, 0}, .35f, .65f), {.85f, .55f, .15f});
 			}
 			camera();
 			setGeometry(parent ? parent->geometry() : Rect2D{.anchor = {0, 0}, .size = Resolution});

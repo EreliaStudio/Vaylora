@@ -16,7 +16,7 @@ public:
         if(z>=2 && z<=13) {
             const int step=std::min(z-2,13-z);
             if((x>=2 && x<=3)||(x>=6 && x<=7)) {
-                return static_cast<float>(step)/2.f+1.f;
+                return static_cast<float>(step)/2.f;
             }
             if(x>=10 && x<=11) {
                 return static_cast<float>(step/2)+.5f;

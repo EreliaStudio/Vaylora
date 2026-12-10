@@ -1,87 +1,129 @@
 #pragma once
+#include "core/context/update_context.hpp"
+#include "debug_screen.hpp"
+#include "engine/transform3d.hpp"
+#include "player_locomotion.hpp"
+#include "services/event_center.hpp"
+#include "services/translator.hpp"
+#include "world/world.hpp"
 #include <chrono>
 #include <cmath>
 #include <string>
-#include "services/translator.hpp"
-#include "debug_screen.hpp"
-#include "services/event_center.hpp"
-#include "engine/transform3d.hpp"
-#include "player_locomotion.hpp"
-#include "world/world.hpp"
-#include "core/context/update_context.hpp"
-namespace vlr {
-class WorldDebugScreen final : public DebugScreen {
-    spk::ContractProvider<>::Contract _toggle;
-    spk::ContractProvider<const spk::Vector3&>::Contract _movementRequest;
-    spk::ContractProvider<const spk::Vector3&>::Contract _movementStarted, _movementFinished, _movementRejected;
-    spk::Transform3D& _transform;
-    const PlayerLocomotion& _locomotion;
-    const World& _world;
-    spk::Transform3D::OnEditionContract _transformContract;
-    std::chrono::steady_clock::time_point _last{};
-    std::size_t _renders=0, _updates=0;
-    void vector(unsigned column,unsigned row,const char* name,const spk::Vector3& v) {
-        setEntry(column,row,Services::Translator.translate("debug.axis",Services::Translator.translate(name),"X",v.x));
-        setEntry(column,row+1,Services::Translator.translate("debug.axis",Services::Translator.translate(name),"Y",v.y));
-        setEntry(column,row+2,Services::Translator.translate("debug.axis",Services::Translator.translate(name),"Z",v.z));
-    }
-    void pose() {
-        vector(0,1,"debug.position",_transform.position());
-        vector(0,4,"debug.rotation",_transform.eulerRotation());
-        vector(0,7,"debug.scale",_transform.scale());
-    }
-    void movementState() { setEntry(1,1,Services::Translator.translate(_locomotion.moving()?"debug.moving.yes":"debug.moving.no")); }
-protected:
-    void _updateState(spk::UpdateContext& context,spk::DeviceContext&) override {
-        movementState();
-        setEntry(3,1,Services::Translator.translate("debug.chunks",_world.chunks().size()));
-        const auto now=std::chrono::steady_clock::now();
-        if (now-_last<std::chrono::seconds(1)) return;
-        const auto render=context.profiler.timeMeasurement(spk::Profiler::RenderFrameMeasurement).summary();
-        const auto update=context.profiler.timeMeasurement(spk::Profiler::UpdateFrameMeasurement).summary();
-        const auto elapsed=std::chrono::duration<double>(now-_last).count();
-        if (_last.time_since_epoch().count()!=0 && render.nbSample>=_renders && update.nbSample>=_updates) {
-            setEntry(2,1,Services::Translator.translate("debug.fps",(render.nbSample-_renders)/elapsed));
-            setEntry(2,2,Services::Translator.translate("debug.ups",(update.nbSample-_updates)/elapsed));
-        }
-        _last=now; _renders=render.nbSample; _updates=update.nbSample;
-        setEntry(2,3,Services::Translator.translate("debug.render.avg",std::chrono::duration<double,std::milli>(render.average).count()));
-        setEntry(2,4,Services::Translator.translate("debug.update.avg",std::chrono::duration<double,std::milli>(update.average).count()));
-    }
-public:
-    WorldDebugScreen(spk::Widget* parent,spk::Transform3D& transform,const PlayerLocomotion& locomotion,const World& world)
-        : DebugScreen(parent),_transform(transform),_locomotion(locomotion),_world(world) {
-        _toggle=Services::EventCenter::ToggleDebugMode.subscribe([this]{toggleVisibility();});
-        _movementRequest=Services::EventCenter::RequestPlayerMovement.subscribe([this](const spk::Vector3& direction) {
-            if(direction==spk::Vector3{}) {
-                setEntry(3,2,"Deplacement demande : aucun");
-                return;
-            }
-            const auto p=_transform.position();
-            const int x=static_cast<int>(std::floor(p.x+direction.x));
-            const int z=static_cast<int>(std::floor(p.z+direction.z));
-            setEntry(3,2,"Deplacement demande : ("+std::to_string(x)+", "+std::to_string(z)+")");
-        });
-        const auto showMovement=[this](const char* status,const spk::Vector3& cell) {
-            setEntry(3,2,std::string("Deplacement ")+status+" : ("+
-                std::to_string(static_cast<int>(cell.x))+", "+
-                std::to_string(static_cast<int>(cell.y))+", "+
-                std::to_string(static_cast<int>(cell.z))+")");
-        };
-        _movementStarted=Services::EventCenter::PlayerMovementStarted.subscribe([showMovement](const spk::Vector3& cell){showMovement("en cours",cell);});
-        _movementFinished=Services::EventCenter::PlayerMovementFinished.subscribe([showMovement](const spk::Vector3& cell){showMovement("fini",cell);});
-        _movementRejected=Services::EventCenter::PlayerMovementRejected.subscribe([showMovement](const spk::Vector3& cell){showMovement("refuse",cell);});
-        _transformContract=transform.subscribeToEdition([this](const spk::Transform3D&){if(isActive()) pose();});
-        setEntry(0,0,Services::Translator.translate("debug.player")); setEntry(1,0,Services::Translator.translate("debug.physics")); setEntry(2,0,Services::Translator.translate("debug.engine")); setEntry(3,0,Services::Translator.translate("debug.world")); setEntry(4,0,Services::Translator.translate("debug.render"));
-        setEntry(3,1,Services::Translator.translate("debug.chunks",_world.chunks().size()));
-        setEntry(3,2,"Deplacement demande : aucun"); setEntry(4,1,Services::Translator.translate("debug.triangles")); setEntry(4,2,Services::Translator.translate("debug.drawcalls"));
-    }
-    void toggleVisibility() {
-        toggle();
-        if(isActive()) {
-            pose(); movementState(); _last={};
-            setEntry(2,1,Services::Translator.translate("debug.fps.pending")); setEntry(2,2,Services::Translator.translate("debug.ups.pending"));
-        }
-    }
-};
+namespace vlr
+{
+	class WorldDebugScreen final : public DebugScreen
+	{
+		spk::ContractProvider<>::Contract _toggle;
+		spk::ContractProvider<const spk::Vector3 &>::Contract _movementRequest;
+		spk::ContractProvider<const spk::Vector3 &>::Contract _movementStarted, _movementFinished, _movementRejected;
+		spk::Transform3D &_transform;
+		const PlayerLocomotion &_locomotion;
+		const World &_world;
+		spk::Transform3D::OnEditionContract _transformContract;
+		std::chrono::steady_clock::time_point _last{};
+		std::size_t _renders = 0, _updates = 0;
+		void vector(unsigned column, unsigned row, const char *name, const spk::Vector3 &v)
+		{
+			setEntry(column, row, Services::Translator.translate("debug.axis", Services::Translator.translate(name), "X", v.x));
+			setEntry(column, row + 1, Services::Translator.translate("debug.axis", Services::Translator.translate(name), "Y", v.y));
+			setEntry(column, row + 2, Services::Translator.translate("debug.axis", Services::Translator.translate(name), "Z", v.z));
+		}
+		void pose()
+		{
+			vector(0, 1, "debug.position", _transform.position());
+			vector(0, 4, "debug.rotation", _transform.eulerRotation());
+			vector(0, 7, "debug.scale", _transform.scale());
+		}
+		void movementState()
+		{
+			setEntry(1, 1, Services::Translator.translate(_locomotion.moving() ? "debug.moving.yes" : "debug.moving.no"));
+		}
+
+	protected:
+		void _updateState(spk::UpdateContext &context, spk::DeviceContext &) override
+		{
+			movementState();
+			setEntry(3, 1, Services::Translator.translate("debug.chunks", _world.chunks().size()));
+			const auto now = std::chrono::steady_clock::now();
+			if (now - _last < std::chrono::seconds(1))
+			{
+				return;
+			}
+			const auto render = context.profiler.timeMeasurement(spk::Profiler::RenderFrameMeasurement).summary();
+			const auto update = context.profiler.timeMeasurement(spk::Profiler::UpdateFrameMeasurement).summary();
+			const auto elapsed = std::chrono::duration<double>(now - _last).count();
+			if (_last.time_since_epoch().count() != 0 && render.nbSample >= _renders && update.nbSample >= _updates)
+			{
+				setEntry(2, 1, Services::Translator.translate("debug.fps", (render.nbSample - _renders) / elapsed));
+				setEntry(2, 2, Services::Translator.translate("debug.ups", (update.nbSample - _updates) / elapsed));
+			}
+			_last = now;
+			_renders = render.nbSample;
+			_updates = update.nbSample;
+			setEntry(2, 3, Services::Translator.translate("debug.render.avg", std::chrono::duration<double, std::milli>(render.average).count()));
+			setEntry(2, 4, Services::Translator.translate("debug.update.avg", std::chrono::duration<double, std::milli>(update.average).count()));
+		}
+
+	public:
+		WorldDebugScreen(spk::Widget *parent, spk::Transform3D &transform, const PlayerLocomotion &locomotion, const World &world) :
+			DebugScreen(parent),
+			_transform(transform),
+			_locomotion(locomotion),
+			_world(world)
+		{
+			_toggle = Services::EventCenter::ToggleDebugMode.subscribe([this] {
+				toggleVisibility();
+			});
+			_movementRequest = Services::EventCenter::RequestPlayerMovement.subscribe([this](const spk::Vector3 &direction) {
+				if (direction == spk::Vector3{})
+				{
+					setEntry(3, 2, "Deplacement demande : aucun");
+					return;
+				}
+				const auto p = _transform.position();
+				const int x = static_cast<int>(std::floor(p.x + direction.x));
+				const int z = static_cast<int>(std::floor(p.z + direction.z));
+				setEntry(3, 2, "Deplacement demande : (" + std::to_string(x) + ", " + std::to_string(z) + ")");
+			});
+			const auto showMovement = [this](const char *status, const spk::Vector3 &cell) {
+				setEntry(3, 2, std::string("Deplacement ") + status + " : (" + std::to_string(static_cast<int>(cell.x)) + ", " + std::to_string(static_cast<int>(cell.y)) + ", " + std::to_string(static_cast<int>(cell.z)) + ")");
+			};
+			_movementStarted = Services::EventCenter::PlayerMovementStarted.subscribe([showMovement](const spk::Vector3 &cell) {
+				showMovement("en cours", cell);
+			});
+			_movementFinished = Services::EventCenter::PlayerMovementFinished.subscribe([showMovement](const spk::Vector3 &cell) {
+				showMovement("fini", cell);
+			});
+			_movementRejected = Services::EventCenter::PlayerMovementRejected.subscribe([showMovement](const spk::Vector3 &cell) {
+				showMovement("refuse", cell);
+			});
+			_transformContract = transform.subscribeToEdition([this](const spk::Transform3D &) {
+				if (isActive())
+				{
+					pose();
+				}
+			});
+			setEntry(0, 0, Services::Translator.translate("debug.player"));
+			setEntry(1, 0, Services::Translator.translate("debug.physics"));
+			setEntry(2, 0, Services::Translator.translate("debug.engine"));
+			setEntry(3, 0, Services::Translator.translate("debug.world"));
+			setEntry(4, 0, Services::Translator.translate("debug.render"));
+			setEntry(3, 1, Services::Translator.translate("debug.chunks", _world.chunks().size()));
+			setEntry(3, 2, "Deplacement demande : aucun");
+			setEntry(4, 1, Services::Translator.translate("debug.triangles"));
+			setEntry(4, 2, Services::Translator.translate("debug.drawcalls"));
+		}
+		void toggleVisibility()
+		{
+			toggle();
+			if (isActive())
+			{
+				pose();
+				movementState();
+				_last = {};
+				setEntry(2, 1, Services::Translator.translate("debug.fps.pending"));
+				setEntry(2, 2, Services::Translator.translate("debug.ups.pending"));
+			}
+		}
+	};
 }

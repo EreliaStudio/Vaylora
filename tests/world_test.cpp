@@ -1,310 +1,365 @@
-#include <gtest/gtest.h>
-#include "world/world.hpp"
-#include "world/voxel_atlas.hpp"
-#include <fstream>
 #include "container/json/object.hpp"
+#include "world/voxel_atlas.hpp"
+#include "world/world.hpp"
+#include <fstream>
+#include <gtest/gtest.h>
 
-namespace {
-spk::Voxel::Definition::Registry definitions() {
-    spk::Voxel::Definition::Registry::Builder registry;
-    const auto add=[&](unsigned id,const char* name) {
-        spk::Voxel::Shape::Builder builder;
-        builder.addFromJSON(spk::JSON::Value::loadFromFile(std::filesystem::path(VLR_TEST_ASSETS)/(std::string(name)+".json")));
-        const auto shape=builder.build();
-        spk::Voxel::Definition::SlotMapping slots;
-        for(const auto& slot:shape.slots()) slots.emplace(slot.name,spk::Voxel::Definition::Slot{"test",1.f});
-        registry.add(id,spk::Voxel::Definition(shape,std::move(slots)));
-    };
-    add(1,"cube");add(2,"cube");add(3,"slope");add(4,"stair");add(5,"slab");
-    return registry.build();
+namespace
+{
+	spk::Voxel::Definition::Registry definitions()
+	{
+		spk::Voxel::Definition::Registry::Builder registry;
+		const auto add = [&](unsigned id, const char *name) {
+			spk::Voxel::Shape::Builder builder;
+			builder.addFromJSON(spk::JSON::Value::loadFromFile(std::filesystem::path(VLR_TEST_ASSETS) / (std::string(name) + ".json")));
+			const auto shape = builder.build();
+			spk::Voxel::Definition::SlotMapping slots;
+			for (const auto &slot : shape.slots())
+			{
+				slots.emplace(slot.name, spk::Voxel::Definition::Slot{"test", 1.f});
+			}
+			registry.add(id, spk::Voxel::Definition(shape, std::move(slots)));
+		};
+		add(1, "cube");
+		add(2, "cube");
+		add(3, "slope");
+		add(4, "stair");
+		add(5, "slab");
+		return registry.build();
+	}
 }
+TEST(World, FlatTerrainAndCrossChunkNavigation)
+{
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	config.size = {32, 32};
+	vlr::World world(definitions(), config);
+	ASSERT_TRUE(world.loadAround(0, 0));
+	EXPECT_EQ(world.voxel({15, -1, 0}).id(), 1u);
+	EXPECT_EQ(world.voxel({16, -1, 0}).id(), 1u);
+	auto target = world.destination({15.5f, 0, .5f}, 1, 0);
+	ASSERT_TRUE(target);
+	EXPECT_FLOAT_EQ(target->x, 16.5f);
+	EXPECT_FLOAT_EQ(target->y, 0.f);
+	EXPECT_FALSE(world.destination({.5f, 0, .5f}, -1, 0));
+	EXPECT_FALSE(world.destination({.5f, 0, .5f}, 1, 1));
+	EXPECT_FALSE(world.destination({31.5f, 0, .5f}, 1, 0));
 }
-TEST(World, FlatTerrainAndCrossChunkNavigation) {
-    vlr::WorldConfiguration config;
-    config.flatShowcase=false;
-    config.size={32,32};
-    vlr::World world(definitions(),config);
-    ASSERT_TRUE(world.loadAround(0,0));
-    EXPECT_EQ(world.voxel({15,-1,0}).id(),1u);
-    EXPECT_EQ(world.voxel({16,-1,0}).id(),1u);
-    auto target=world.destination({15.5f,0,.5f},1,0);
-    ASSERT_TRUE(target);
-    EXPECT_FLOAT_EQ(target->x,16.5f);
-    EXPECT_FLOAT_EQ(target->y,0.f);
-    EXPECT_FALSE(world.destination({.5f,0,.5f},-1,0));
-    EXPECT_FALSE(world.destination({.5f,0,.5f},1,1));
-    EXPECT_FALSE(world.destination({31.5f,0,.5f},1,0));
+TEST(World, NavigationReflectsActualVoxelEdits)
+{
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(0, 0);
+	auto &chunk = world.chunks().at({0, -1, 0});
+	spk::Voxel::Volume::Builder volume({16, 16, 16});
+	volume.load(chunk.volume());
+	volume.erase({1, 15, 0});
+	chunk.setVolume(volume.build());
+	world.rebuildNavigation();
+	EXPECT_FALSE(world.destination({.5f, 0, .5f}, 1, 0));
 }
-TEST(World, NavigationReflectsActualVoxelEdits) {
-    vlr::WorldConfiguration config;
-    config.flatShowcase=false;
-    vlr::World world(definitions(),config);
-    world.loadAround(0,0);
-    auto& chunk=world.chunks().at({0,-1,0});
-    spk::Voxel::Volume::Builder volume({16,16,16});
-    volume.load(chunk.volume());
-    volume.erase({1,15,0});
-    chunk.setVolume(volume.build());
-    world.rebuildNavigation();
-    EXPECT_FALSE(world.destination({.5f,0,.5f},1,0));
+TEST(World, ShowcaseWallRejectsAndSlabAllows)
+{
+	vlr::World world(definitions());
+	world.loadAround(0, 0);
+	EXPECT_EQ(world.voxel({14, 2, 6}).id(), 2u);
+	EXPECT_FALSE(world.destination({13.5f, 0, 6.5f}, 1, 0));
+	const auto slab = world.destination({10.5f, 0, 2.5f}, 0, 1);
+	ASSERT_TRUE(slab);
+	EXPECT_FLOAT_EQ(slab->y, .5f);
 }
-TEST(World, ShowcaseWallRejectsAndSlabAllows) {
-    vlr::World world(definitions());
-    world.loadAround(0,0);
-    EXPECT_EQ(world.voxel({14,2,6}).id(),2u);
-    EXPECT_FALSE(world.destination({13.5f,0,6.5f},1,0));
-    const auto slab=world.destination({10.5f,0,2.5f},0,1);
-    ASSERT_TRUE(slab);
-    EXPECT_FLOAT_EQ(slab->y,.5f);
-}
-TEST(Shape, SlabCachedTopAndBottom) {
-    const auto defs=definitions();
-    const vlr::Shape slab(defs.at(5).shape());
-    const auto& top=slab.surfaces(vlr::Shape::Horizontal::XPositive,vlr::Shape::Vertical::YPositive);
-    ASSERT_TRUE(top.top.center);
-    ASSERT_TRUE(top.bottom.center);
-    EXPECT_FLOAT_EQ(*top.top.center,.5f);
-    EXPECT_FLOAT_EQ(*top.bottom.center,0.f);
-    const auto& flipped=slab.surfaces(vlr::Shape::Horizontal::ZPositive,vlr::Shape::Vertical::YNegative);
-    ASSERT_TRUE(flipped.top.center);
-    EXPECT_FLOAT_EQ(*flipped.top.center,1.f);
-}
-
-TEST(World, OccupancyRejectsReservedDestination) {
-    vlr::WorldConfiguration config;
-    config.flatShowcase=false;
-    vlr::World world(definitions(),config);
-    world.loadAround(0,0);
-    ASSERT_TRUE(world.occupancy().reserve({1,-1,0},2));
-    EXPECT_FALSE(world.route({.5f,0,.5f},1,0,1));
-    EXPECT_FALSE(world.occupancy().reserve({1,-1,0},1));
-    world.occupancy().release({1,-1,0},2);
-    EXPECT_TRUE(world.route({.5f,0,.5f},1,0,1));
-}
-TEST(World, StreamsAroundChunkBoundaries) {
-    vlr::WorldConfiguration config;
-    config.flatShowcase=false;
-    vlr::World world(definitions(),config);
-    ASSERT_TRUE(world.loadAround(0,0));
-    EXPECT_FALSE(world.loadAround(1,1));
-    ASSERT_TRUE(world.loadAround(64,0));
-    EXPECT_FALSE(world.chunks().contains({0,-1,0}));
-    EXPECT_TRUE(world.chunks().contains({4,-1,0}));
-    EXPECT_TRUE(world.destination({64.5f,0,.5f},1,0));
-}
-TEST(World, AscendsSlopeAndReturnsThroughRealGeometry) {
-    vlr::World world(definitions());
-    world.loadAround(0,0);
-    spk::Vector3 position{6.5f,0,2.5f};
-    for(int z=3;z<=12;++z) {
-        auto target=world.destination(position,0,1);
-        ASSERT_TRUE(target) << "z=" << z;
-        position=*target;
-    }
-    EXPECT_FLOAT_EQ(position.y,.5f);
-    auto flat=world.destination(position,0,1);
-    ASSERT_TRUE(flat);
-    EXPECT_FLOAT_EQ(flat->y,0.f);
+TEST(Shape, SlabCachedTopAndBottom)
+{
+	const auto defs = definitions();
+	const vlr::Shape slab(defs.at(5).shape());
+	const auto &top = slab.surfaces(vlr::Shape::Horizontal::XPositive, vlr::Shape::Vertical::YPositive);
+	ASSERT_TRUE(top.top.center);
+	ASSERT_TRUE(top.bottom.center);
+	EXPECT_FLOAT_EQ(*top.top.center, .5f);
+	EXPECT_FLOAT_EQ(*top.bottom.center, 0.f);
+	const auto &flipped = slab.surfaces(vlr::Shape::Horizontal::ZPositive, vlr::Shape::Vertical::YNegative);
+	ASSERT_TRUE(flipped.top.center);
+	EXPECT_FLOAT_EQ(*flipped.top.center, 1.f);
 }
 
-TEST(World, AscendsStairsAndSlabsFromActualVoxels) {
-    vlr::World world(definitions());
-    world.loadAround(0,0);
-    for(const float x:{2.5f,10.5f}) {
-        spk::Vector3 position{x,0,2.5f};
-        for(int z=3;z<=12;++z) {
-            const auto target=world.destination(position,0,1);
-            ASSERT_TRUE(target) << "x=" << x << " z=" << z;
-            position=*target;
-        }
-        EXPECT_FLOAT_EQ(position.y,x==2.5f?1.f:.5f);
-        const auto flat=world.destination(position,0,1);
-        ASSERT_TRUE(flat);
-        EXPECT_FLOAT_EQ(flat->y,0.f);
-    }
+TEST(World, OccupancyRejectsReservedDestination)
+{
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(0, 0);
+	ASSERT_TRUE(world.occupancy().reserve({1, -1, 0}, 2));
+	EXPECT_FALSE(world.route({.5f, 0, .5f}, 1, 0, 1));
+	EXPECT_FALSE(world.occupancy().reserve({1, -1, 0}, 1));
+	world.occupancy().release({1, -1, 0}, 2);
+	EXPECT_TRUE(world.route({.5f, 0, .5f}, 1, 0, 1));
 }
-TEST(World, ConfigurationClipsPartialChunk) {
-    vlr::WorldConfiguration config;
-    config.size={17,5};
-    config.flatShowcase=false;
-    vlr::World world(definitions(),config);
-    world.loadAround(0,0);
-    EXPECT_EQ(world.voxel({16,-1,4}).id(),1u);
-    EXPECT_TRUE(world.voxel({17,-1,4}).isAir());
-    EXPECT_TRUE(world.voxel({16,-1,5}).isAir());
-    EXPECT_FALSE(world.destination({16.5f,0,4.5f},1,0));
-    EXPECT_FALSE(world.destination({16.5f,0,4.5f},0,1));
+TEST(World, StreamsAroundChunkBoundaries)
+{
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	ASSERT_TRUE(world.loadAround(0, 0));
+	EXPECT_FALSE(world.loadAround(1, 1));
+	ASSERT_TRUE(world.loadAround(64, 0));
+	EXPECT_FALSE(world.chunks().contains({0, -1, 0}));
+	EXPECT_TRUE(world.chunks().contains({4, -1, 0}));
+	EXPECT_TRUE(world.destination({64.5f, 0, .5f}, 1, 0));
 }
-
-TEST(WorldConfiguration, LoadsTheConfiguredDimensionsAndVerticalRange) {
-    const auto path=std::filesystem::path(VLR_TEST_ASSETS).parent_path()/"resources/config/world.json";
-    const auto config=vlr::WorldConfiguration::load(path);
-    EXPECT_EQ(config.size.x,1024u);
-    EXPECT_EQ(config.size.y,1024u);
-    EXPECT_EQ(config.minY,-32);
-    EXPECT_EQ(config.maxY,100);
-    EXPECT_EQ(config.oceanBorderChunks,10u);
-    EXPECT_EQ(config.macroCellSize,4u);
-    EXPECT_EQ(config.landmassCount,1u);
-    EXPECT_EQ(config.seaLevel,0);
-    EXPECT_EQ(config.plateauHeight,5u);
+TEST(World, AscendsSlopeAndReturnsThroughRealGeometry)
+{
+	vlr::World world(definitions());
+	world.loadAround(0, 0);
+	spk::Vector3 position{6.5f, 0, 2.5f};
+	for (int z = 3; z <= 12; ++z)
+	{
+		auto target = world.destination(position, 0, 1);
+		ASSERT_TRUE(target) << "z=" << z;
+		position = *target;
+	}
+	EXPECT_FLOAT_EQ(position.y, .5f);
+	auto flat = world.destination(position, 0, 1);
+	ASSERT_TRUE(flat);
+	EXPECT_FLOAT_EQ(flat->y, 0.f);
 }
 
-TEST(Shape, SamplesOnlyCenterAndCardinalEdgesForAllOrientations) {
-    const auto defs=definitions();
-    const vlr::Shape slab(defs.at(5).shape());
-    static_assert(vlr::Cardinal4::Directions.size()==4);
-    for(auto h:{vlr::Shape::Horizontal::XPositive,vlr::Shape::Horizontal::XNegative,
-                vlr::Shape::Horizontal::ZPositive,vlr::Shape::Horizontal::ZNegative}) {
-        for(auto v:{vlr::Shape::Vertical::YPositive,vlr::Shape::Vertical::YNegative}) {
-            const auto& surfaces=slab.surfaces(h,v);
-            const float top=v==vlr::Shape::Vertical::YPositive?.5f:1.f;
-            const float bottom=v==vlr::Shape::Vertical::YPositive?0.f:.5f;
-            ASSERT_TRUE(surfaces.top.center);
-            ASSERT_TRUE(surfaces.bottom.center);
-            EXPECT_FLOAT_EQ(*surfaces.top.center,top);
-            EXPECT_FLOAT_EQ(*surfaces.bottom.center,bottom);
-            ASSERT_EQ(surfaces.top.edges.size(),4u);
-            ASSERT_EQ(surfaces.bottom.edges.size(),4u);
-            for(std::size_t i=0;i<vlr::Cardinal4::Directions.size();++i) {
-                ASSERT_TRUE(surfaces.top.edges[i]);
-                ASSERT_TRUE(surfaces.bottom.edges[i]);
-                EXPECT_FLOAT_EQ(*surfaces.top.edges[i],top);
-                EXPECT_FLOAT_EQ(*surfaces.bottom.edges[i],bottom);
-                const auto& d=vlr::Cardinal4::Directions[i];
-                const auto& opposite=vlr::Cardinal4::Directions[vlr::Cardinal4::opposite(i)];
-                EXPECT_EQ(d[0],-opposite[0]);
-                EXPECT_EQ(d[1],-opposite[1]);
-            }
-        }
-    }
+TEST(World, AscendsStairsAndSlabsFromActualVoxels)
+{
+	vlr::World world(definitions());
+	world.loadAround(0, 0);
+	for (const float x : {2.5f, 10.5f})
+	{
+		spk::Vector3 position{x, 0, 2.5f};
+		for (int z = 3; z <= 12; ++z)
+		{
+			const auto target = world.destination(position, 0, 1);
+			ASSERT_TRUE(target) << "x=" << x << " z=" << z;
+			position = *target;
+		}
+		EXPECT_FLOAT_EQ(position.y, x == 2.5f ? 1.f : .5f);
+		const auto flat = world.destination(position, 0, 1);
+		ASSERT_TRUE(flat);
+		EXPECT_FLOAT_EQ(flat->y, 0.f);
+	}
+}
+TEST(World, ConfigurationClipsPartialChunk)
+{
+	vlr::WorldConfiguration config;
+	config.size = {17, 5};
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(0, 0);
+	EXPECT_EQ(world.voxel({16, -1, 4}).id(), 1u);
+	EXPECT_TRUE(world.voxel({17, -1, 4}).isAir());
+	EXPECT_TRUE(world.voxel({16, -1, 5}).isAir());
+	EXPECT_FALSE(world.destination({16.5f, 0, 4.5f}, 1, 0));
+	EXPECT_FALSE(world.destination({16.5f, 0, 4.5f}, 0, 1));
 }
 
-TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals) {
-    vlr::WorldConfiguration config;
-    config.flatShowcase=false;
-    vlr::World world(definitions(),config);
-    world.loadAround(16,16);
-    const spk::Vector3 position{16.5f,0.f,16.5f};
-    const auto* cell=world.surfaceAt(position);
-    ASSERT_NE(cell,nullptr);
-    EXPECT_EQ(cell->neighbors.size(),4u);
-    for(const auto& direction:vlr::Cardinal4::Directions) {
-        const auto route=world.route(position,direction[0],direction[1]);
-        ASSERT_TRUE(route);
-        EXPECT_FLOAT_EQ(route->destination.x,position.x+direction[0]);
-        EXPECT_FLOAT_EQ(route->destination.z,position.z+direction[1]);
-        EXPECT_FLOAT_EQ(route->edgeHeight,0.f);
-        const auto reverse=world.route(route->destination,-direction[0],-direction[1]);
-        ASSERT_TRUE(reverse);
-        EXPECT_FLOAT_EQ(reverse->destination.x,position.x);
-        EXPECT_FLOAT_EQ(reverse->destination.z,position.z);
-    }
-    for(int dx:{-1,1})
-        for(int dz:{-1,1})
-            EXPECT_FALSE(world.route(position,dx,dz));
+TEST(WorldConfiguration, LoadsTheConfiguredDimensionsAndVerticalRange)
+{
+	const auto path = std::filesystem::path(VLR_TEST_ASSETS).parent_path() / "resources/config/world.json";
+	const auto config = vlr::WorldConfiguration::load(path);
+	EXPECT_EQ(config.size.x, 1024u);
+	EXPECT_EQ(config.size.y, 1024u);
+	EXPECT_EQ(config.minY, -32);
+	EXPECT_EQ(config.maxY, 100);
+	EXPECT_EQ(config.oceanBorderChunks, 10u);
+	EXPECT_EQ(config.macroCellSize, 4u);
+	EXPECT_EQ(config.landmassCount, 1u);
+	EXPECT_EQ(config.seaLevel, 0);
+	EXPECT_EQ(config.plateauHeight, 5u);
 }
 
-TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
-    using Atlas=vlr::VoxelAtlas;
-    EXPECT_EQ(Atlas::Columns,10u);
-    EXPECT_EQ(Atlas::Rows,10u);
-    EXPECT_LE(Atlas::Sprites.size(),Atlas::Columns);
-    EXPECT_LE(Atlas::Materials.size(),Atlas::Rows);
-    for(std::size_t i=0;i<Atlas::Sprites.size();++i)
-        for(std::size_t j=i+1;j<Atlas::Sprites.size();++j)
-            EXPECT_NE(Atlas::Sprites[i].name,Atlas::Sprites[j].name);
-    const auto defs=definitions();
-    constexpr std::array<std::string_view,5> shapeNames{"cube","cube","slope","stair","slab"};
-    for(unsigned id=1;id<=5;++id) {
-        const auto& shape=defs.at(id).shape();
-        for(const auto& slot:shape.slots()) {
-            EXPECT_TRUE(std::any_of(Atlas::Sprites.begin(),Atlas::Sprites.end(),
-                [&](const auto& sprite){return sprite.name==Atlas::spriteFor(shapeNames[id-1],slot.name);}));
-        }
-        for(const auto& triangle:shape.instance().triangles())
-            for(const auto& vertex:triangle.vertices) {
-                EXPECT_GE(vertex.uv.x,0.f);
-                EXPECT_LE(vertex.uv.x,1.f);
-                EXPECT_GE(vertex.uv.y,0.f);
-                EXPECT_LE(vertex.uv.y,1.f);
-            }
-    }
-    const auto& stair=defs.at(4).shape();
-    for(const auto* slot:{"bottom","side","top","profile","profileMirrored","riser"})
-        EXPECT_TRUE(std::any_of(stair.slots().begin(),stair.slots().end(),
-            [&](const auto& s){return s.name==slot;}));
-    const auto path=std::filesystem::path(VLR_TEST_ASSETS).parent_path()/"resources/texture/atlas.png";
-    std::ifstream input(path,std::ios::binary);
-    ASSERT_TRUE(input);
-    std::array<unsigned char,24> header{};
-    ASSERT_TRUE(input.read(reinterpret_cast<char*>(header.data()),header.size()));
-    const auto read=[&](unsigned offset){
-        return (unsigned(header[offset])<<24)|(unsigned(header[offset+1])<<16)|
-               (unsigned(header[offset+2])<<8)|unsigned(header[offset+3]);
-    };
-    EXPECT_NO_THROW((void)Atlas::spriteSize(read(16),read(20)));
+TEST(Shape, SamplesOnlyCenterAndCardinalEdgesForAllOrientations)
+{
+	const auto defs = definitions();
+	const vlr::Shape slab(defs.at(5).shape());
+	static_assert(vlr::Cardinal4::Directions.size() == 4);
+	for (auto h : {vlr::Shape::Horizontal::XPositive, vlr::Shape::Horizontal::XNegative, vlr::Shape::Horizontal::ZPositive, vlr::Shape::Horizontal::ZNegative})
+	{
+		for (auto v : {vlr::Shape::Vertical::YPositive, vlr::Shape::Vertical::YNegative})
+		{
+			const auto &surfaces = slab.surfaces(h, v);
+			const float top = v == vlr::Shape::Vertical::YPositive ? .5f : 1.f;
+			const float bottom = v == vlr::Shape::Vertical::YPositive ? 0.f : .5f;
+			ASSERT_TRUE(surfaces.top.center);
+			ASSERT_TRUE(surfaces.bottom.center);
+			EXPECT_FLOAT_EQ(*surfaces.top.center, top);
+			EXPECT_FLOAT_EQ(*surfaces.bottom.center, bottom);
+			ASSERT_EQ(surfaces.top.edges.size(), 4u);
+			ASSERT_EQ(surfaces.bottom.edges.size(), 4u);
+			for (std::size_t i = 0; i < vlr::Cardinal4::Directions.size(); ++i)
+			{
+				ASSERT_TRUE(surfaces.top.edges[i]);
+				ASSERT_TRUE(surfaces.bottom.edges[i]);
+				EXPECT_FLOAT_EQ(*surfaces.top.edges[i], top);
+				EXPECT_FLOAT_EQ(*surfaces.bottom.edges[i], bottom);
+				const auto &d = vlr::Cardinal4::Directions[i];
+				const auto &opposite = vlr::Cardinal4::Directions[vlr::Cardinal4::opposite(i)];
+				EXPECT_EQ(d[0], -opposite[0]);
+				EXPECT_EQ(d[1], -opposite[1]);
+			}
+		}
+	}
 }
 
-TEST(VoxelAtlas, SemanticSlotsResolveToPackedSprites) {
-    using Atlas=vlr::VoxelAtlas;
-    EXPECT_EQ(Atlas::spriteFor("cube","top"),"A");
-    EXPECT_EQ(Atlas::spriteFor("slab","profile"),"B1");
-    EXPECT_EQ(Atlas::spriteFor("slab","top"),"B2");
-    EXPECT_EQ(Atlas::spriteFor("slope","profile"),"C1");
-    EXPECT_EQ(Atlas::spriteFor("slope","top"),"C2");
-    EXPECT_EQ(Atlas::spriteFor("slope","bottom"),"C3");
-    EXPECT_EQ(Atlas::spriteFor("stair","profile"),"D1");
-    EXPECT_EQ(Atlas::spriteFor("stair","profileMirrored"),"D2");
-    EXPECT_EQ(Atlas::spriteFor("stair","top"),"D3");
-    EXPECT_EQ(Atlas::spriteFor("stair","riser"),"D3");
-    EXPECT_EQ(Atlas::spriteFor("stair","top"),Atlas::spriteFor("stair","riser"));
-    EXPECT_THROW(Atlas::spriteFor("slab","unknown"),std::invalid_argument);
+TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals)
+{
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(16, 16);
+	const spk::Vector3 position{16.5f, 0.f, 16.5f};
+	const auto *cell = world.surfaceAt(position);
+	ASSERT_NE(cell, nullptr);
+	EXPECT_EQ(cell->neighbors.size(), 4u);
+	for (const auto &direction : vlr::Cardinal4::Directions)
+	{
+		const auto route = world.route(position, direction[0], direction[1]);
+		ASSERT_TRUE(route);
+		EXPECT_FLOAT_EQ(route->destination.x, position.x + direction[0]);
+		EXPECT_FLOAT_EQ(route->destination.z, position.z + direction[1]);
+		EXPECT_FLOAT_EQ(route->edgeHeight, 0.f);
+		const auto reverse = world.route(route->destination, -direction[0], -direction[1]);
+		ASSERT_TRUE(reverse);
+		EXPECT_FLOAT_EQ(reverse->destination.x, position.x);
+		EXPECT_FLOAT_EQ(reverse->destination.z, position.z);
+	}
+	for (int dx : {-1, 1})
+	{
+		for (int dz : {-1, 1})
+		{
+			EXPECT_FALSE(world.route(position, dx, dz));
+		}
+	}
 }
 
-TEST(VoxelAtlas, PartialFacesUseHalfOfSquareSprite) {
-    const auto defs=definitions();
-    const auto check=[&](unsigned id,std::string_view slot,float expectedMin,float expectedMax) {
-        const auto& shape=defs.at(id).shape();
-        for(auto h:{vlr::Shape::Horizontal::XPositive,vlr::Shape::Horizontal::XNegative,
-                    vlr::Shape::Horizontal::ZPositive,vlr::Shape::Horizontal::ZNegative}) {
-            for(auto v:{vlr::Shape::Vertical::YPositive,vlr::Shape::Vertical::YNegative}) {
-                float minU=1.f,maxU=0.f,minV=1.f,maxV=0.f;
-                unsigned count=0;
-                for(const auto& triangle:shape.instance({h,v}).triangles()) {
-                    if(triangle.slotKey!=slot) continue;
-                    for(const auto& vertex:triangle.vertices) {
-                        ++count;
-                        EXPECT_GE(vertex.uv.y,expectedMin);
-                        EXPECT_LE(vertex.uv.y,expectedMax);
-                        minU=std::min(minU,vertex.uv.x);
-                        maxU=std::max(maxU,vertex.uv.x);
-                        minV=std::min(minV,vertex.uv.y);
-                        maxV=std::max(maxV,vertex.uv.y);
-                    }
-                }
-                ASSERT_GT(count,0u);
-                EXPECT_FLOAT_EQ(minU,0.f);
-                EXPECT_FLOAT_EQ(maxU,1.f);
-                EXPECT_FLOAT_EQ(minV,expectedMin);
-                EXPECT_FLOAT_EQ(maxV,expectedMax);
-            }
-        }
-    };
-    check(5,"profile",.5f,1.f);
-    check(4,"top",0.f,.5f);
-    check(4,"riser",.5f,1.f);
+TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs)
+{
+	using Atlas = vlr::VoxelAtlas;
+	EXPECT_EQ(Atlas::Columns, 10u);
+	EXPECT_EQ(Atlas::Rows, 10u);
+	EXPECT_LE(Atlas::Sprites.size(), Atlas::Columns);
+	EXPECT_LE(Atlas::Materials.size(), Atlas::Rows);
+	for (std::size_t i = 0; i < Atlas::Sprites.size(); ++i)
+	{
+		for (std::size_t j = i + 1; j < Atlas::Sprites.size(); ++j)
+		{
+			EXPECT_NE(Atlas::Sprites[i].name, Atlas::Sprites[j].name);
+		}
+	}
+	const auto defs = definitions();
+	constexpr std::array<std::string_view, 5> shapeNames{"cube", "cube", "slope", "stair", "slab"};
+	for (unsigned id = 1; id <= 5; ++id)
+	{
+		const auto &shape = defs.at(id).shape();
+		for (const auto &slot : shape.slots())
+		{
+			EXPECT_TRUE(std::any_of(Atlas::Sprites.begin(), Atlas::Sprites.end(), [&](const auto &sprite) {
+				return sprite.name == Atlas::spriteFor(shapeNames[id - 1], slot.name);
+			}));
+		}
+		for (const auto &triangle : shape.instance().triangles())
+		{
+			for (const auto &vertex : triangle.vertices)
+			{
+				EXPECT_GE(vertex.uv.x, 0.f);
+				EXPECT_LE(vertex.uv.x, 1.f);
+				EXPECT_GE(vertex.uv.y, 0.f);
+				EXPECT_LE(vertex.uv.y, 1.f);
+			}
+		}
+	}
+	const auto &stair = defs.at(4).shape();
+	for (const auto *slot : {"bottom", "side", "top", "profile", "profileMirrored", "riser"})
+	{
+		EXPECT_TRUE(std::any_of(stair.slots().begin(), stair.slots().end(), [&](const auto &s) {
+			return s.name == slot;
+		}));
+	}
+	const auto path = std::filesystem::path(VLR_TEST_ASSETS).parent_path() / "resources/texture/atlas.png";
+	std::ifstream input(path, std::ios::binary);
+	ASSERT_TRUE(input);
+	std::array<unsigned char, 24> header{};
+	ASSERT_TRUE(input.read(reinterpret_cast<char *>(header.data()), header.size()));
+	const auto read = [&](unsigned offset) {
+		return (unsigned(header[offset]) << 24) | (unsigned(header[offset + 1]) << 16) |
+			   (unsigned(header[offset + 2]) << 8) | unsigned(header[offset + 3]);
+	};
+	EXPECT_NO_THROW((void)Atlas::spriteSize(read(16), read(20)));
 }
 
-TEST(VoxelAtlas, SpriteSizeScalesWithTextureResolution) {
-    using Atlas=vlr::VoxelAtlas;
-    for(const unsigned size:{8u,16u,32u,64u,128u}) {
-        const unsigned width=Atlas::Columns*size,height=Atlas::Rows*size;
-        EXPECT_EQ(Atlas::spriteSize(width,height),size);
-    }
-    EXPECT_THROW(Atlas::spriteSize(0,0),std::invalid_argument);
-    EXPECT_THROW(Atlas::spriteSize(161,160),std::invalid_argument);
-    EXPECT_THROW(Atlas::spriteSize(160,320),std::invalid_argument);
-    EXPECT_THROW(Atlas::spriteSize(150,150),std::invalid_argument);
-    EXPECT_THROW(Atlas::spriteSize(144,48),std::invalid_argument);
+TEST(VoxelAtlas, SemanticSlotsResolveToPackedSprites)
+{
+	using Atlas = vlr::VoxelAtlas;
+	EXPECT_EQ(Atlas::spriteFor("cube", "top"), "A");
+	EXPECT_EQ(Atlas::spriteFor("slab", "profile"), "B1");
+	EXPECT_EQ(Atlas::spriteFor("slab", "top"), "B2");
+	EXPECT_EQ(Atlas::spriteFor("slope", "profile"), "C1");
+	EXPECT_EQ(Atlas::spriteFor("slope", "top"), "C2");
+	EXPECT_EQ(Atlas::spriteFor("slope", "bottom"), "C3");
+	EXPECT_EQ(Atlas::spriteFor("stair", "profile"), "D1");
+	EXPECT_EQ(Atlas::spriteFor("stair", "profileMirrored"), "D2");
+	EXPECT_EQ(Atlas::spriteFor("stair", "top"), "D3");
+	EXPECT_EQ(Atlas::spriteFor("stair", "riser"), "D3");
+	EXPECT_EQ(Atlas::spriteFor("stair", "top"), Atlas::spriteFor("stair", "riser"));
+	EXPECT_THROW(Atlas::spriteFor("slab", "unknown"), std::invalid_argument);
+}
+
+TEST(VoxelAtlas, PartialFacesUseHalfOfSquareSprite)
+{
+	const auto defs = definitions();
+	const auto check = [&](unsigned id, std::string_view slot, float expectedMin, float expectedMax) {
+		const auto &shape = defs.at(id).shape();
+		for (auto h : {vlr::Shape::Horizontal::XPositive, vlr::Shape::Horizontal::XNegative, vlr::Shape::Horizontal::ZPositive, vlr::Shape::Horizontal::ZNegative})
+		{
+			for (auto v : {vlr::Shape::Vertical::YPositive, vlr::Shape::Vertical::YNegative})
+			{
+				float minU = 1.f, maxU = 0.f, minV = 1.f, maxV = 0.f;
+				unsigned count = 0;
+				for (const auto &triangle : shape.instance({h, v}).triangles())
+				{
+					if (triangle.slotKey != slot)
+					{
+						continue;
+					}
+					for (const auto &vertex : triangle.vertices)
+					{
+						++count;
+						EXPECT_GE(vertex.uv.y, expectedMin);
+						EXPECT_LE(vertex.uv.y, expectedMax);
+						minU = std::min(minU, vertex.uv.x);
+						maxU = std::max(maxU, vertex.uv.x);
+						minV = std::min(minV, vertex.uv.y);
+						maxV = std::max(maxV, vertex.uv.y);
+					}
+				}
+				ASSERT_GT(count, 0u);
+				EXPECT_FLOAT_EQ(minU, 0.f);
+				EXPECT_FLOAT_EQ(maxU, 1.f);
+				EXPECT_FLOAT_EQ(minV, expectedMin);
+				EXPECT_FLOAT_EQ(maxV, expectedMax);
+			}
+		}
+	};
+	check(5, "profile", .5f, 1.f);
+	check(4, "top", 0.f, .5f);
+	check(4, "riser", .5f, 1.f);
+}
+
+TEST(VoxelAtlas, SpriteSizeScalesWithTextureResolution)
+{
+	using Atlas = vlr::VoxelAtlas;
+	for (const unsigned size : {8u, 16u, 32u, 64u, 128u})
+	{
+		const unsigned width = Atlas::Columns * size, height = Atlas::Rows * size;
+		EXPECT_EQ(Atlas::spriteSize(width, height), size);
+	}
+	EXPECT_THROW(Atlas::spriteSize(0, 0), std::invalid_argument);
+	EXPECT_THROW(Atlas::spriteSize(161, 160), std::invalid_argument);
+	EXPECT_THROW(Atlas::spriteSize(160, 320), std::invalid_argument);
+	EXPECT_THROW(Atlas::spriteSize(150, 150), std::invalid_argument);
+	EXPECT_THROW(Atlas::spriteSize(144, 48), std::invalid_argument);
 }

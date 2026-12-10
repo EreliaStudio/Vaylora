@@ -4,6 +4,7 @@
 #	include "input/device_context.hpp"
 #	include "sparkle_test.hpp"
 #	include "sparkle_test/gif_comparison.hpp"
+#	include "sparkle_test/test_file_utils.hpp"
 #	include <algorithm>
 #	include <chrono>
 #	include <filesystem>
@@ -38,7 +39,8 @@ namespace vlr::debug
 			gl.reset(vlr::Resolution);
 			Configuration configuration;
 			configuration.world = worldConfig;
-			GameWidget game(nullptr, configuration, {}, [] {});
+			sparkle_test::TemporaryDirectory saves;
+			GameWidget game(nullptr, configuration, {}, [] {}, saves.path());
 			auto &macro = game.macro();
 			auto &profiler = spk::Profiler::defaultProfiler();
 			std::vector<Recording> recordings;

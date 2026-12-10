@@ -5,7 +5,7 @@
 namespace vlr
 {
 	HomePage::HomePage(spk::Widget *parent, std::function<void()> newGame, std::function<void()> continueGame, std::function<void()> settings, std::function<void()> quit) :
-		MenuPage("Home", parent, {300, 340})
+		MenuPage("home", parent, {300, 340})
 	{
 		_title.setText("Vaylora");
 		_title.setTextSize({32});

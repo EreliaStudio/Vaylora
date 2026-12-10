@@ -11,12 +11,11 @@
 
 namespace vlr
 {
-	GameWidget::GameWidget(spk::Widget *parent, Configuration &configuration, const std::filesystem::path &configurationPath, std::function<void()> quit) :
+	GameWidget::GameWidget(spk::Widget *parent, Configuration &configuration, const std::filesystem::path &configurationPath, std::function<void()> quit, const std::filesystem::path &saveDirectory) :
 		spk::Widget("Game", parent),
-		_menu(this, configuration, configurationPath, [this](std::filesystem::path path) { _pendingWorld = std::move(path); }, std::move(quit))
+		_menu(this, configuration, configurationPath, [this](std::filesystem::path path) { _pendingWorld = std::move(path); }, std::move(quit), saveDirectory)
 #ifdef VLR_ENABLE_MACROS
-		, _defaultWorld(configuration.world),
-		_console(this, [this](std::string command) { _macro.submit(std::move(command)); }),
+		, _console(this, [this](std::string command) { _macro.submit(std::move(command)); }),
 		_macro([this](const std::string &message) { _console.append(message); })
 #endif
 	{
@@ -109,10 +108,33 @@ namespace vlr
 				_world->cancelTeleport();
 			}
 		});
-		parser.addCommand({"enter-new-game", "Load a new game using a world configuration", {{"file", "World JSON", 1, {}, true}}, [this](const Invocation &invocation) {
-								_loadFailed = false;
-								const auto file = invocation.parameters.find("file");
-								_pendingWorld = file == invocation.parameters.end() ? _defaultWorld : std::filesystem::path(file->second.front());
+		parser.addCommand({"click-widget", "Click the visible center of a widget path", {{"widget", "Widget path"}}, [this](const Invocation &invocation) {
+								_console.deactivate();
+								_widgetInput.clickWidget(invocation.get("widget").front());
+							}});
+		parser.addCommand({"click-at", "Click game-relative pixel coordinates", {{"position", "X Y", 2}}, [this](const Invocation &invocation) {
+								const auto &position = invocation.get("position");
+								const auto parse = [](const std::string &value) {
+									std::size_t length = 0;
+									const int result = std::stoi(value, &length);
+									if (length != value.size() || result < 0)
+									{
+										throw std::runtime_error("Invalid mouse coordinate: " + value);
+									}
+									return result;
+								};
+								_console.deactivate();
+								_widgetInput.clickAt({parse(position.at(0)), parse(position.at(1))});
+							}});
+		parser.addCommand({"type-text", "Send text input to the focused widget", {{"text", "Text"}}, [this](const Invocation &invocation) {
+								_console.deactivate();
+								_widgetInput.typeText(invocation.get("text").front(), _macro.keyboard());
+							}});
+		parser.addCommand({"wait-world-ready", "Wait for the requested world to finish loading", {}, [this](const Invocation &) {
+								if (!_pendingWorld && !_world)
+								{
+									throw std::runtime_error("No game load was requested");
+								}
 								_macro.waitUntil([this] {
 									if (_loadFailed)
 									{

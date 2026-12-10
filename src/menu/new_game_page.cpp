@@ -6,16 +6,16 @@
 
 namespace vlr
 {
-	NewGamePage::NewGamePage(spk::Widget *parent, const SaveRepository &saves, std::function<void(std::filesystem::path)> start, std::function<void()> back) :
-		MenuPage("New game", parent, {420, 470}),
-		_saves(saves)
+	NewGamePage::NewGamePage(spk::Widget *parent, const SaveRepository &saves, WorldConfiguration defaults, std::function<void(std::filesystem::path)> start, std::function<void()> back) :
+		MenuPage("new-game", parent, {420, 470}),
+		_saves(saves),
+		_defaults(std::move(defaults))
 	{
-		const WorldConfiguration defaults;
-		_width.setValue(defaults.size.x);
-		_depth.setValue(defaults.size.y);
+		_width.setValue(_defaults.size.x);
+		_depth.setValue(_defaults.size.y);
 		_width.setStep(16);
 		_depth.setStep(16);
-		_showcase.setChecked(defaults.flatShowcase);
+		_showcase.setChecked(_defaults.flatShowcase);
 		for (spk::Widget *widget : std::array<spk::Widget *, 10>{&_title, &_name, &_widthLabel, &_width, &_depthLabel, &_depth, &_showcase, &_create, &_back, &_status})
 		{
 			_addWidget(*widget);
@@ -23,7 +23,7 @@ namespace vlr
 		_createContract = _create.subscribeToClick([this, start = std::move(start)] {
 			try
 			{
-				WorldConfiguration world;
+				WorldConfiguration world = _defaults;
 				world.size = {_width.value(), _depth.value()};
 				world.flatShowcase = _showcase.isChecked();
 				if (_width.valueEdit().validationState() == spk::TextEdit::ValidationState::Invalid ||

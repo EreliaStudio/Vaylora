@@ -28,7 +28,7 @@ namespace vlr
 
 	public:
 		MainMenu(spk::Widget *parent, Configuration &configuration, const std::filesystem::path &configurationPath,
-			std::function<void(std::filesystem::path)> start, std::function<void()> quit);
+			std::function<void(std::filesystem::path)> start, std::function<void()> quit, const std::filesystem::path &saveDirectory);
 		void showLoadError();
 	};
 }

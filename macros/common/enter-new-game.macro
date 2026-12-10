@@ -1,2 +1,6 @@
-# Shared startup sequence. Load the configured world template.
-/enter-new-game
+# Follow the real new-game UI. Widget paths resolve to visible pixel centers.
+/click-widget --widget=main-menu/home/new-game
+/click-widget --widget=main-menu/new-game/name
+/type-text --text=MacroTest
+/click-widget --widget=main-menu/new-game/create
+/wait-world-ready

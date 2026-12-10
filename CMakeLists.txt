@@ -27,6 +27,7 @@ target_sources(Vaylora PRIVATE
     $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/src/debug/macro_runner.cpp>
     $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/src/debug/macro_runtime.cpp>
     $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/src/debug/console_widget.cpp>
+    $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/src/debug/widget_input.cpp>
 )
 target_link_libraries(Vaylora PRIVATE $<$<CONFIG:Debug>:Sparkle::TestLibrary>)
 

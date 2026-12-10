@@ -4,12 +4,12 @@
 namespace vlr
 {
 	MainMenu::MainMenu(spk::Widget *parent, Configuration &configuration, const std::filesystem::path &configurationPath,
-		std::function<void(std::filesystem::path)> start, std::function<void()> quit) :
-		spk::Widget("Main menu", parent),
-		_saves("saves"),
+		std::function<void(std::filesystem::path)> start, std::function<void()> quit, const std::filesystem::path &saveDirectory) :
+		spk::Widget("main-menu", parent),
+		_saves(saveDirectory),
 		_backgroundImage(spk::Image::open("resources/texture/main_menu.png")),
 		_home(this, [this] { _show(_newGame); }, [this] { _continue.refresh(); _show(_continue); }, [this] { _settings.refresh(); _show(_settings); }, std::move(quit)),
-		_newGame(this, _saves, start, [this] { _show(_home); }),
+		_newGame(this, _saves, WorldConfiguration::load(configuration.world), start, [this] { _show(_home); }),
 		_continue(this, _saves, std::move(start), [this] { _show(_home); }),
 		_settings(this, configuration, configurationPath, [this] { _translate(); }, [this] { _show(_home); })
 	{

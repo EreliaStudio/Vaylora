@@ -9,7 +9,7 @@ namespace vlr
 	class HomePage final : public MenuPage
 	{
 		spk::TextLabel _title{"Title", this};
-		spk::PushButton _newGame{"New game", this};
+		spk::PushButton _newGame{"new-game", this};
 		spk::PushButton _continue{"Continue", this};
 		spk::PushButton _settings{"Settings", this};
 		spk::PushButton _quit{"Quit", this};

@@ -5,6 +5,7 @@
 #ifdef VLR_ENABLE_MACROS
 #	include "debug/console_widget.hpp"
 #	include "debug/macro_runtime.hpp"
+#	include "debug/widget_input.hpp"
 #endif
 #include <memory>
 #include <optional>
@@ -17,9 +18,9 @@ namespace vlr
 		MainMenu _menu;
 		std::unique_ptr<WorldWidget> _world;
 #ifdef VLR_ENABLE_MACROS
-		std::filesystem::path _defaultWorld;
 		debug::ConsoleWidget _console;
 		debug::MacroRuntime _macro;
+		debug::WidgetInput _widgetInput{*this};
 		debug::MacroRuntime::Duration _previousDelta{};
 		spk::Keyboard _neutralKeyboard;
 		bool _consoleKeyDown = false;
@@ -40,7 +41,7 @@ namespace vlr
 #endif
 
 	public:
-		GameWidget(spk::Widget *parent, Configuration &configuration, const std::filesystem::path &configurationPath, std::function<void()> quit);
+		GameWidget(spk::Widget *parent, Configuration &configuration, const std::filesystem::path &configurationPath, std::function<void()> quit, const std::filesystem::path &saveDirectory = "saves");
 #ifdef VLR_ENABLE_MACROS
 		debug::MacroRuntime &macro() noexcept;
 		WorldWidget *world() noexcept;

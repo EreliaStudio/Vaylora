@@ -218,6 +218,15 @@ namespace vlr
 		}
 
 	protected:
+		void _onGeometryChange() override
+		{
+			_viewport.setGeometry(geometry().atOrigin());
+			if (_debug)
+			{
+				_debug->setGeometry(geometry().atOrigin());
+			}
+		}
+
 		void _updateState(UpdateContext &context, DeviceContext &device) override
 		{
 			const bool a = vlr::Services::ActionMapper.control("RotateCameraLeft").matches(device);

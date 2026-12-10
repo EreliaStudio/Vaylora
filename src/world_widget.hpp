@@ -12,7 +12,7 @@
 
 #include "collision/mesh_collider.hpp"
 #include "collision/chunk_collider.hpp"
-#include "room_generator.hpp"
+#include "world/vlr_generator.hpp"
 #include "world/voxel/chunk_mesher.hpp"
 #include "core/application.hpp"
 #include "core/context/update_context.hpp"
@@ -58,7 +58,7 @@ namespace vlr
 		Texture _atlas;
 		Palette _palette;
 		Engine _engine;
-        World::ChunkCollection<vlr::Chunk> _chunks;
+        World::ChunkCollection<vlr::VLRChunk> _chunks;
 		Entity3D _camera{"camera"};
 		Entity3D _light{"light"};
 		std::vector<std::unique_ptr<Entity3D>> _objects;
@@ -118,10 +118,10 @@ namespace vlr
             addDefinition(4,"stair","wood");
             addDefinition(5,"slab","wood");
             const auto definitions = registry.build();
-            vlr::RoomGenerator generator(definitions);
+            vlr::VLRGenerator generator(definitions);
             _chunks.attach(_engine);
             for (int z=-1; z<=0; ++z)
-                for (int y=-1; y<=0; ++y)
+                for (int y=-1; y<=-1; ++y)
                     for (int x=-1; x<=0; ++x)
                     {
                         const World::ChunkCoordinate coordinate{x,y,z};
@@ -130,7 +130,7 @@ namespace vlr
                     }
             for (auto &[coordinate, entry] : _chunks)
             {
-                const auto geometry = vlr::Chunk::Mesher(_chunks, coordinate).bake(entry.chunk().volume(), definitions);
+                const auto geometry = vlr::VLRChunk::Mesher(_chunks, coordinate).bake(entry.chunk().volume(), definitions);
                 auto &renderer = entry.entity().addComponent<Voxel::Renderer>();
                 renderer.bind(geometry);
                 renderer.bind(_palette);

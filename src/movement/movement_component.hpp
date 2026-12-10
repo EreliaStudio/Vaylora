@@ -18,8 +18,11 @@ namespace vlr
 		using Duration = std::chrono::steady_clock::duration;
 
 	private:
-		spk::Vector3 _source{}, _target{};
-		Duration _moveSpeed{}, _duration{}, _elapsed{};
+		spk::Vector3 _source{};
+		spk::Vector3 _target{};
+		Duration _moveSpeed{};
+		Duration _duration{};
+		Duration _elapsed{};
 		EntityMovement _event{};
 
 		void start(const spk::Vector3Int &source, const spk::Vector3Int &destination, const spk::Vector3 &target)

@@ -69,15 +69,6 @@ namespace vlr
 		_shortcuts.setInputOverride(keyboard);
 	}
 
-	void WorldWidget::waitForInitialWorld()
-	{
-		_scene.waitForInitialWorld();
-	}
-
-	void WorldWidget::placePlayer(const spk::Vector3 &position)
-	{
-		_scene.placePlayer(position);
-	}
 	float WorldWidget::cameraYawDegrees() const
 	{
 		return _scene.player().controller().cameraYaw() * 180.f / std::numbers::pi_v<float>;

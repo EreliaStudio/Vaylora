@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ostream>
+#include <string_view>
 #include "ui/layout/linear_layout.hpp"
 #include "ui/widget.hpp"
 

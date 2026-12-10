@@ -34,8 +34,6 @@ namespace vlr
 		[[nodiscard]] bool completeTeleport();
 		void cancelTeleport();
 		void setInputOverride(const spk::Keyboard *keyboard);
-		void waitForInitialWorld();
-		void placePlayer(const spk::Vector3 &position);
 		[[nodiscard]] float cameraYawDegrees() const;
 		[[nodiscard]] spk::Vector3 playerPosition() const;
 		void setCaptureCamera(const spk::Vector3 &eye, const spk::Vector3 &target);

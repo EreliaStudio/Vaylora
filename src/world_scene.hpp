@@ -50,8 +50,6 @@ namespace vlr
 		void requestTeleport(const spk::Vector3 &position);
 		[[nodiscard]] bool completeTeleport();
 		void cancelTeleport();
-		void waitForInitialWorld();
-		void placePlayer(const spk::Vector3 &position);
 #endif
 	};
 }

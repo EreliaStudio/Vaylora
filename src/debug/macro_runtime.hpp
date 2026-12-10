@@ -9,6 +9,8 @@
 #	include <fstream>
 #	include <functional>
 #	include <optional>
+#	include <string>
+#	include <string_view>
 #	include <vector>
 
 namespace vlr::debug

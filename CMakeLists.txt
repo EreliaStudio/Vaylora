@@ -39,6 +39,10 @@ function(copy_runtime_resources target)
 endfunction()
 
 copy_runtime_resources(Vaylora)
+add_custom_command(TARGET Vaylora POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -Dconfig=$<CONFIG> -Dsource=${CMAKE_CURRENT_SOURCE_DIR}/macros -Ddestination=$<TARGET_FILE_DIR:Vaylora>/macros -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/copy_debug_macros.cmake
+    VERBATIM
+)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -56,4 +60,11 @@ if(BUILD_TESTING)
     target_compile_definitions(VayloraUnitTests PRIVATE VLR_TEST_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
     include(GoogleTest)
     gtest_discover_tests(VayloraUnitTests)
+
+    add_executable(VayloraMacroUnitTests tests/macro_runtime_test.cpp src/debug/macro_runtime.cpp)
+    target_include_directories(VayloraMacroUnitTests PRIVATE src)
+    target_compile_features(VayloraMacroUnitTests PRIVATE cxx_std_23)
+    target_compile_definitions(VayloraMacroUnitTests PRIVATE VLR_ENABLE_MACROS)
+    target_link_libraries(VayloraMacroUnitTests PRIVATE GTest::gtest_main Sparkle::Addon)
+    gtest_discover_tests(VayloraMacroUnitTests)
 endif()

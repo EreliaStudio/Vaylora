@@ -1,6 +1,8 @@
 #pragma once
 
 #ifdef VLR_ENABLE_MACROS
+#	include <ostream>
+#	include <string_view>
 #	include "ui/layout/linear_layout.hpp"
 #	include "ui/widget/panel.hpp"
 #	include "ui/widget/push_button.hpp"

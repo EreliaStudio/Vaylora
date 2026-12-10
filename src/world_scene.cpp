@@ -279,26 +279,5 @@ namespace vlr
 		_teleportObserver.reset();
 	}
 
-	void WorldScene::waitForInitialWorld()
-	{
-		_world->waitForInterest(*_streaming, _player->worldObserver());
-		_initializeActors();
-	}
-
-	void WorldScene::placePlayer(const Vector3 &position)
-	{
-		waitForInitialWorld();
-		spk::Entity3D destination("Teleport destination");
-		destination.transform().place(position);
-		auto &observer = destination.addComponent<spk::World::WorldObserver>(_world->interest());
-		observer.activate();
-		_engine.addEntity(&destination);
-		_world->waitForInterest(*_streaming, observer);
-		if (!_movementSystem->place(*_player, position))
-		{
-			throw std::runtime_error("Teleport target is not a free navigation surface");
-		}
-		_player->cameraHolder().restoreCaptureCamera();
-	}
 #endif
 }

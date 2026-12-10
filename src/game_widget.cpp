@@ -1,6 +1,7 @@
 #include "game_widget.hpp"
 #include "core/context/update_context.hpp"
 #include "input/device_context.hpp"
+#include "services/action_mapper.hpp"
 #include <exception>
 #ifdef VLR_ENABLE_MACROS
 #	include <cmath>
@@ -186,7 +187,7 @@ namespace vlr
 
 	void GameWidget::_updateState(spk::UpdateContext &context, spk::DeviceContext &device)
 	{
-		const bool down = device.keyboard[spk::Keyboard::F8] == spk::InputState::Down;
+		const bool down = Services::ActionMapper.control("ToggleConsole").matches(device);
 		if (down && !_consoleKeyDown)
 		{
 			_console.toggle();

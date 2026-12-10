@@ -12,6 +12,9 @@ namespace vlr::Services
 				addControl(name, {{spk::ActionInput::Key{key, spk::InputState::Down}}});
 			};
 			bind("ToggleDebugScreen", spk::Keyboard::F7);
+#ifdef VLR_ENABLE_MACROS
+			bind("ToggleConsole", spk::Keyboard::F8);
+#endif
 			bind("MoveForward", spk::Keyboard::Z);
 			bind("MoveBack", spk::Keyboard::S);
 			bind("MoveLeft", spk::Keyboard::Q);

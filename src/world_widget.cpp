@@ -35,6 +35,11 @@ namespace vlr
 		activate();
 	}
 #ifdef VLR_ENABLE_MACROS
+	void WorldWidget::waitForInitialWorld()
+	{
+		_scene.waitForInitialWorld();
+	}
+
 	void WorldWidget::placePlayer(const spk::Vector3 &position)
 	{
 		_scene.placePlayer(position);

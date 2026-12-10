@@ -7,6 +7,14 @@ add_subdirectory(sparkle_addon)
 
 add_executable(Vaylora
     src/main.cpp
+    src/game_widget.cpp
+    src/menu/menu_page.cpp
+    src/menu/home_page.cpp
+    src/menu/new_game_page.cpp
+    src/menu/continue_game_page.cpp
+    src/menu/settings_page.cpp
+    src/menu/main_menu.cpp
+    src/save/save_repository.cpp
     src/movement/system.cpp
     src/world_scene.cpp
     src/world_widget.cpp
@@ -33,6 +41,8 @@ if(BUILD_TESTING)
     find_package(GTest CONFIG REQUIRED)
     add_executable(VayloraUnitTests
         tests/world_test.cpp
+        tests/save_repository_test.cpp
+        src/save/save_repository.cpp
         src/movement/system.cpp
         tests/navigation_graph_test.cpp
     )

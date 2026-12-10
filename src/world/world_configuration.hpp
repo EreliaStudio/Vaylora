@@ -22,6 +22,16 @@ namespace vlr
 		bool flatShowcase = true;
 		std::uint32_t loadRadius = 1;
 
+		void validate() const
+		{
+			if (size.x == 0 || size.y == 0 || size.x > 1000000 || size.y > 1000000 ||
+				minY > -1 || maxY < 2 || macroCellSize == 0 || landmassCount == 0 ||
+				plateauHeight == 0 || loadRadius == 0 || loadRadius > 4 || oceanBorderChunks > 1000)
+			{
+				throw std::invalid_argument("Invalid world configuration");
+			}
+		}
+
 		static WorldConfiguration load(const std::filesystem::path &path)
 		{
 			const auto document = spk::JSON::Loader::parseFile(path);
@@ -39,12 +49,7 @@ namespace vlr
 			config.oceanBorderChunks = reader.optional<std::uint32_t>("oceanBorderChunks", 10);
 			config.seaLevel = reader.optional<std::int32_t>("seaLevel", 0);
 			config.plateauHeight = reader.optional<std::uint32_t>("plateauHeight", 5);
-			if (config.size.x == 0 || config.size.y == 0 || config.size.x > 1000000 || config.size.y > 1000000 ||
-				config.minY > -1 || config.maxY < 2 || config.macroCellSize == 0 || config.landmassCount == 0 ||
-				config.plateauHeight == 0 || config.loadRadius == 0 || config.loadRadius > 4 || config.oceanBorderChunks > 1000)
-			{
-				throw std::invalid_argument("Invalid world configuration");
-			}
+			config.validate();
 			return config;
 		}
 	};

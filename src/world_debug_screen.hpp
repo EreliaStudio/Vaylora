@@ -12,6 +12,7 @@ namespace vlr {
 class WorldDebugScreen final : public DebugScreen {
     spk::ContractProvider<>::Contract _toggle;
     spk::ContractProvider<const spk::Vector3&>::Contract _movementRequest;
+    spk::ContractProvider<const spk::Vector3&>::Contract _movementStarted, _movementFinished, _movementRejected;
     spk::Transform3D& _transform;
     spk::PhysicsComponent3D& _physics;
     spk::Transform3D::OnEditionContract _transformContract;
@@ -59,6 +60,15 @@ public:
             const int z=static_cast<int>(std::floor(p.z+direction.z));
             setEntry(3,2,"Deplacement demande : ("+std::to_string(x)+", "+std::to_string(z)+")");
         });
+        const auto showMovement=[this](const char* status,const spk::Vector3& cell) {
+            setEntry(3,2,std::string("Deplacement ")+status+" : ("+
+                std::to_string(static_cast<int>(cell.x))+", "+
+                std::to_string(static_cast<int>(cell.y))+", "+
+                std::to_string(static_cast<int>(cell.z))+")");
+        };
+        _movementStarted=Services::EventCenter::PlayerMovementStarted.subscribe([showMovement](const spk::Vector3& cell){showMovement("en cours",cell);});
+        _movementFinished=Services::EventCenter::PlayerMovementFinished.subscribe([showMovement](const spk::Vector3& cell){showMovement("fini",cell);});
+        _movementRejected=Services::EventCenter::PlayerMovementRejected.subscribe([showMovement](const spk::Vector3& cell){showMovement("refuse",cell);});
         _transformContract=transform.subscribeToEdition([this](const spk::Transform3D&){if(isActive()) pose();});
         _grounded=physics.grounded().OnGrounded().subscribe([this](const spk::Collider*){if(isActive()) grounding();});
         _ungrounded=physics.grounded().OnUngrounded().subscribe([this](const spk::Collider*){if(isActive()) grounding();});

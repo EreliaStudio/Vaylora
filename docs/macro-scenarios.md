@@ -73,3 +73,17 @@ owns a MovementComponent via addComponent. Player and NPC derive from Entity.
 Player additionally owns a PlayerController behaviour via addBehaviour.
 Both attachments are exposed through reference getters. NPCs use the same
 component and request channel; no NPC AI is introduced by this change.
+
+## Navigation cell geometry
+
+Each chunk stores navigation cells keyed by their supporting voxel coordinate.
+The cell contains five local surface heights (north, east, south, west, center)
+and measured headroom, capped at ten world units. Missing samples use -1.
+Headroom is conservatively measured from the highest floor sample to the lowest
+sampled underside of the first overhead voxel; cells below one unit are omitted.
+Cardinal connections are computed on demand from adjacent cells rather than
+stored as neighbor lists. Queries check the requested height on both endpoints.
+Entity height is configurable at construction (default two units); the movement
+system uses it for placement and transitions. The flat-world generator currently
+only generates vertical chunk layers -1 and 0, so ungenerated space above them
+is treated as air. This is a sampled clearance test, not a full body sweep.

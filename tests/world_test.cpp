@@ -400,9 +400,12 @@ TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals)
 	vlr::World world(definitions(), config);
 	world.loadAround(16, 16);
 	const spk::Vector3 position{16.5f, 0.f, 16.5f};
-	const auto *cell = world.surfaceAt(position);
+	const auto coordinate = world.surfaceAt(position);
+	ASSERT_TRUE(coordinate);
+	const auto *cell = world.navigationCell(*coordinate);
 	ASSERT_NE(cell, nullptr);
-	EXPECT_EQ(cell->neighbors.size(), 4u);
+	EXPECT_EQ(cell->heights, (std::array<float, 5>{1.f, 1.f, 1.f, 1.f, 1.f}));
+	EXPECT_FLOAT_EQ(cell->headroom, 10.f);
 	for (const auto &direction : vlr::Cardinal4::Directions)
 	{
 		const auto route = world.route(position, direction[0], direction[1]);
@@ -553,4 +556,53 @@ TEST(VoxelAtlas, SpriteSizeScalesWithTextureResolution)
 	EXPECT_THROW(Atlas::spriteSize(160, 320), std::invalid_argument);
 	EXPECT_THROW(Atlas::spriteSize(150, 150), std::invalid_argument);
 	EXPECT_THROW(Atlas::spriteSize(144, 48), std::invalid_argument);
+}
+
+TEST(World, MeasuresHeadroomAndFiltersByEntityHeight)
+{
+	using namespace std::chrono_literals;
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(0, 0);
+	auto &chunk = world.chunks().at({0, 0, 0});
+	spk::Voxel::Volume::Builder volume({16, 16, 16});
+	volume.load(chunk.volume());
+	volume.set({1, 1, 0}, 2);
+	volume.set({1, 3, 2}, 2);
+	volume.set({1, 0, 4}, 2);
+	volume.set({1, 10, 6}, 2);
+	chunk.setVolume(volume.build());
+	world.rebuildNavigation();
+
+	const auto *low = world.navigationCell({1, -1, 0});
+	ASSERT_NE(low, nullptr);
+	EXPECT_FLOAT_EQ(low->headroom, 1.f);
+	const auto *medium = world.navigationCell({1, -1, 2});
+	ASSERT_NE(medium, nullptr);
+	EXPECT_FLOAT_EQ(medium->headroom, 3.f);
+	EXPECT_EQ(world.navigationCell({1, -1, 4}), nullptr);
+	const auto *high = world.navigationCell({1, -1, 6});
+	ASSERT_NE(high, nullptr);
+	EXPECT_FLOAT_EQ(high->headroom, 10.f);
+	EXPECT_TRUE(world.destination({.5f, 0.f, .5f}, 1, 0, 1.f));
+	EXPECT_FALSE(world.destination({.5f, 0.f, .5f}, 1, 0, 2.f));
+	EXPECT_TRUE(world.destination({.5f, 0.f, 2.5f}, 1, 0, 3.f));
+	EXPECT_FALSE(world.destination({.5f, 0.f, 2.5f}, 1, 0, 4.f));
+
+	spk::EngineHeadless engine;
+	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	vlr::NPC small("Small", 250ms, 1.f);
+	vlr::NPC tall("Tall", 250ms, 4.f);
+	engine.addEntity(&small);
+	engine.addEntity(&tall);
+	EXPECT_FALSE(system.place(tall, {1.5f, 0.f, 2.5f}));
+	ASSERT_TRUE(system.place(small, {.5f, 0.f, .5f}));
+	ASSERT_TRUE(system.place(tall, {.5f, 0.f, 2.5f}));
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&small, {1, 0, 0});
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&tall, {1, 0, 0});
+	spk::UpdateContext context{250ms, 250ms};
+	engine.updateState(context);
+	EXPECT_EQ(small.transform().position(), (spk::Vector3{1.5f, 0.f, .5f}));
+	EXPECT_EQ(tall.transform().position(), (spk::Vector3{.5f, 0.f, 2.5f}));
 }

@@ -335,7 +335,7 @@ namespace vlr
 				throw std::runtime_error("Invalid player spawn");
 			}
 			const Vector3 npcPosition{4.5f, 0.f, 6.5f};
-			if (const auto *cell = _world->surfaceAt(npcPosition); cell && _world->occupancy().available(cell->coordinate))
+			if (const auto cell = _world->surfaceAt(npcPosition, 2.f); cell && _world->occupancy().available(*cell))
 			{
 				auto &npc = add<vlr::NPC>("NPC", npcPosition, Primitive3D::capsuleMesh({0, 1, 0}, .35f, .65f), {.85f, .55f, .15f}, std::chrono::milliseconds(400));
 				if (!_movementSystem->place(npc, npcPosition))

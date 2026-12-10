@@ -37,7 +37,7 @@ namespace vlr
 			const bool cardinal = direction.y == 0.f && ((std::abs(direction.x) == 1.f && direction.z == 0.f) || (std::abs(direction.z) == 1.f && direction.x == 0.f));
 			if (cardinal)
 			{
-				const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), &entity);
+				const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), entity.height(), &entity);
 				if (route && _world.occupancy().occupant(route->from) == &entity)
 				{
 					entity.movement().start(route->from, route->to, route->destination);
@@ -106,8 +106,8 @@ namespace vlr
 
 		bool place(Entity &entity, const spk::Vector3 &position)
 		{
-			const auto *cell = _world.surfaceAt(position);
-			if (!cell || !_world._occupancy.relocate(cell->coordinate, &entity))
+			const auto cell = _world.surfaceAt(position, entity.height());
+			if (!cell || !_world._occupancy.relocate(*cell, &entity))
 			{
 				return false;
 			}

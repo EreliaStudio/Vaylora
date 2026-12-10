@@ -37,6 +37,7 @@ namespace vlr::debug
 				lines.push_back(line);
 			}
 			vlr::WorldWidget world(nullptr, worldConfig);
+			world.waitForInitialWorld();
 			auto &profiler = spk::Profiler::defaultProfiler();
 			const auto render = [&] {
 				gl.reset(vlr::Resolution);

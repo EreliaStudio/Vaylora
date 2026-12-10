@@ -10,7 +10,6 @@ namespace vlr
 	{
 		Movement::Info &_movementInfo;
 		Movement::Component &_movement;
-		spk::Entity3D _bodyEntity;
 		BodyComponent &_body;
 
 	public:
@@ -18,12 +17,10 @@ namespace vlr
 			spk::Entity3D(name),
 			_movementInfo(addComponent<Movement::Info>(moveSpeed, height)),
 			_movement(addComponent<Movement::Component>(_movementInfo)),
-			_bodyEntity("Body", this),
-			_body(_bodyEntity.addComponent<BodyComponent>(_bodyEntity))
+			_body(addComponent<BodyComponent>())
 		{
 			_movementInfo.activate();
 			_movement.activate();
-			_bodyEntity.activate();
 			_body.activate();
 		}
 		[[nodiscard]] BodyComponent &body() noexcept

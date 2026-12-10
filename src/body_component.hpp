@@ -6,22 +6,37 @@ namespace vlr
 {
 	class BodyComponent final : public spk::Component3D
 	{
+		spk::Entity3D _entity;
 		spk::ColorMesh3DRenderer &_renderer;
 
 	public:
-		explicit BodyComponent(spk::Entity3D &body) :
+		BodyComponent() :
 			spk::Component3D("Body component"),
-			_renderer(body.addComponent<spk::ColorMesh3DRenderer>())
+			_entity("Body"),
+			_renderer(_entity.addComponent<spk::ColorMesh3DRenderer>())
 		{
+			_entity.activate();
 			_renderer.activate();
+		}
+		void attach(spk::Entity *entity) override
+		{
+			spk::Component3D::attach(entity);
+			if (owner() != nullptr)
+			{
+				_entity.setParent(*owner());
+			}
+			else
+			{
+				_entity.clearParent();
+			}
 		}
 		[[nodiscard]] spk::Entity3D &entity() noexcept
 		{
-			return *owner();
+			return _entity;
 		}
 		[[nodiscard]] const spk::Entity3D &entity() const noexcept
 		{
-			return *owner();
+			return _entity;
 		}
 		void bind(const spk::Mesh3D &mesh)
 		{

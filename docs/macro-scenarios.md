@@ -70,7 +70,7 @@ update time can be consumed by additional validated transitions in the same upda
 Spawn, teleport and removal also pass through Movement::System. Entity destruction
 releases its reservations. Entity derives from spk::Entity3D and automatically
 owns a Movement::Info and a Movement::Component via addComponent. The component
-holds a const reference to the info attachment. Entity owns its body child and retains references to its movement and body components.
+holds a const reference to the info attachment. Entity retains references to its movement and body components; BodyComponent owns its visual child.
 Player and NPC derive from Entity.
 Player additionally owns a PlayerController behaviour via addBehaviour.
 Both attachments are exposed through reference getters. NPCs use the same
@@ -111,12 +111,13 @@ the same cardinal direction.
 
 ## Entity body
 
-Every Vaylora Entity owns a Body child at local origin, including Player and NPC.
-BodyComponent is attached to that child and controls its current mesh renderer.
-The root retains the component reference for convenient access.
-It exposes mesh binding, color and access to the child entity,
-whose native Sparkle activation controls visibility.
-so scene composition does not depend on the renderer implementation. This is the
+Every Vaylora Entity attaches a BodyComponent to its root, including Player and NPC.
+BodyComponent owns the Body child and automatically parents it to its owner
+on attachment. The renderer is attached to that child, not to the root.
+The root retains only the BodyComponent reference for convenient access.
+It exposes mesh binding, color and access to the child entity, whose native
+Sparkle activation controls visibility. Scene composition does not depend on
+the renderer implementation. This is the
 extension point for Model3D and animation. The grid movement components and
 navigation collider stay on the entity root. For the player, Body and Camera
 pivot are siblings. Rotating the body affects its visual mesh but not the root,

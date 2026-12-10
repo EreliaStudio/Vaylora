@@ -105,12 +105,12 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_TRUE(npc.movementInfo().isActive());
 	EXPECT_EQ(&player.controller(), player.getBehaviour<vlr::PlayerController>());
 	EXPECT_EQ(player.camera().owner()->parent()->parent(), &player);
-	EXPECT_EQ(&player.body(), player.body().entity().getComponent<vlr::BodyComponent>());
-	EXPECT_EQ(&npc.body(), npc.body().entity().getComponent<vlr::BodyComponent>());
-	EXPECT_EQ(player.getComponent<vlr::BodyComponent>(), nullptr);
-	EXPECT_EQ(npc.getComponent<vlr::BodyComponent>(), nullptr);
-	EXPECT_EQ(player.body().owner(), &player.body().entity());
-	EXPECT_EQ(npc.body().owner(), &npc.body().entity());
+	EXPECT_EQ(&player.body(), player.getComponent<vlr::BodyComponent>());
+	EXPECT_EQ(&npc.body(), npc.getComponent<vlr::BodyComponent>());
+	EXPECT_EQ(player.body().entity().getComponent<vlr::BodyComponent>(), nullptr);
+	EXPECT_EQ(npc.body().entity().getComponent<vlr::BodyComponent>(), nullptr);
+	EXPECT_EQ(player.body().owner(), &player);
+	EXPECT_EQ(npc.body().owner(), &npc);
 	EXPECT_EQ(player.cameraHolder().parent(), &player);
 	EXPECT_EQ(player.camera().owner()->parent(), &player.cameraHolder());
 	EXPECT_EQ(&player.camera(), &player.cameraHolder().camera());
@@ -786,4 +786,33 @@ TEST(BodyComponent, ControlsVisualMeshOnChildEntity)
 	entity.activate();
 	EXPECT_TRUE(entity.isActive());
 	EXPECT_TRUE(entity.isEffectivelyActive());
+}
+
+TEST(BodyComponent, AutomaticallyParentsChildOnAttachment)
+{
+	spk::Entity3D owner("Owner");
+	spk::Entity3D other("Other");
+	vlr::BodyComponent body;
+	EXPECT_EQ(body.owner(), nullptr);
+	EXPECT_EQ(body.entity().parent(), nullptr);
+	body.attach(&owner);
+	EXPECT_EQ(body.owner(), &owner);
+	EXPECT_EQ(body.entity().parent(), &owner);
+	body.attach(&other);
+	EXPECT_EQ(body.entity().parent(), &other);
+	body.attach(nullptr);
+	EXPECT_EQ(body.owner(), nullptr);
+	EXPECT_EQ(body.entity().parent(), nullptr);
+}
+
+TEST(BodyComponent, RemovesOwnedChildWithComponent)
+{
+	spk::Entity3D owner("Owner");
+	const auto initialChildren = owner.children().size();
+	auto &body = owner.addComponent<vlr::BodyComponent>();
+	EXPECT_EQ(body.entity().parent(), &owner);
+	EXPECT_EQ(owner.children().size(), initialChildren + 1);
+	owner.removeComponent(body);
+	EXPECT_EQ(owner.children().size(), initialChildren);
+	EXPECT_EQ(owner.getComponent<vlr::BodyComponent>(), nullptr);
 }

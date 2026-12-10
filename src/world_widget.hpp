@@ -121,7 +121,7 @@ namespace vlr
             vlr::VLRGenerator generator(definitions);
             _chunks.attach(_engine);
             for (int z=-1; z<=0; ++z)
-                for (int y=-1; y<=-1; ++y)
+                for (int y=-1; y<=0; ++y)
                     for (int x=-1; x<=0; ++x)
                     {
                         const World::ChunkCoordinate coordinate{x,y,z};

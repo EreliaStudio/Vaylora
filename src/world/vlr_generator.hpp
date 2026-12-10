@@ -22,10 +22,11 @@ protected:
                     volume.set({x,15,z},1);
                     continue;
                 }
+                if(c.x!=0 || c.z!=0) continue;
                 // Three separate test lanes, each ascending then descending.
                 // The ramp and stair shapes are oriented toward increasing Z.
                 const bool onLane = z>=2 && z<=13;
-                const unsigned step = z<=7 ? z-2 : 13-z;
+                const unsigned step = onLane ? (z<=7 ? z-2 : 13-z) : 0;
                 const auto orientation=spk::Voxel::Shape::HorizontalOrientation::ZPositive;
                 // Impassable test wall, away from the three traversal lanes.
                 if(x==14 && z>=3 && z<=12) {

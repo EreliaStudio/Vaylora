@@ -24,7 +24,7 @@
 #include "input/device_context.hpp"
 #include "light/directional.hpp"
 #include "mesh_preview.hpp"
-#include "daylight_sky.hpp"
+#include "rendering/engine/skybox.hpp"
 #include "player_controller.hpp"
 #include "player_locomotion.hpp"
 #include "services/translator.hpp"
@@ -64,7 +64,7 @@ namespace vlr
         std::unique_ptr<vlr::World> _world;
 		Entity3D _camera{"camera"};
 		Entity3D _light{"light"};
-        std::unique_ptr<DaylightSky> _skyTexture;
+        spk::Image _skyTexture;
         Entity3D _skyEntity{"sky"};
 		std::vector<std::unique_ptr<Entity3D>> _objects;
 		Entity3D *_player = nullptr;
@@ -111,7 +111,7 @@ namespace vlr
                     // texel centers to avoid sampling adjacent sprites with nearest filtering.
                     const spk::Vector2 texel{1.f/static_cast<float>(_atlas.size().x),
                                              1.f/static_cast<float>(_atlas.size().y)};
-                    section.anchor+=texel*.5f;
+                    section.anchor += spk::Vector2{texel.x * 0.5f, texel.y * 0.5f};
                     section.size-=texel;
                     material.add("albedo",_atlas,section);
                     palette.setMaterial(name,material.build());
@@ -260,9 +260,15 @@ namespace vlr
 			light.setIntensity(0.85f);
 			_engine.addEntity(&_light);
 
-            _skyTexture=std::make_unique<DaylightSky>();
-            auto& sky=_skyEntity.addComponent<spk::Skybox>();
-            _skyTexture->bind(sky);
+            _skyTexture = spk::Image::open("resources/texture/skybox.png");
+            spk::Material::Builder skyMaterialBuilder;
+            skyMaterialBuilder.add("albedo", _skyTexture);
+            const auto skyMaterial = skyMaterialBuilder.build();
+            auto &sky = _skyEntity.addComponent<spk::Skybox>();
+            for (std::size_t face = 0; face < spk::Skybox::FaceCount; ++face)
+            {
+                sky.setMaterial(static_cast<spk::Skybox::Face>(face), skyMaterial);
+            }
             _engine.addEntity(&_skyEntity);
 			terrain(worldConfig);
             const Vector3 spawn{Spawn.x,0.f,std::min(Spawn.z,static_cast<float>(_world->configuration().size.y)-.5f)};

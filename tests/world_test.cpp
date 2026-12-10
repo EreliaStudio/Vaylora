@@ -209,6 +209,10 @@ TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
     using Atlas=vlr::VoxelAtlas;
     for(std::size_t i=0;i<Atlas::Sprites.size();++i) {
         const auto& a=Atlas::Sprites[i];
+        EXPECT_EQ(a.width,16u);
+        EXPECT_EQ(a.height,16u);
+        EXPECT_EQ(a.x%16,0u);
+        EXPECT_EQ(a.y,0u);
         EXPECT_LE(a.x+a.width,Atlas::Width);
         EXPECT_LE(a.y+a.height,Atlas::RowHeight);
         for(std::size_t j=i+1;j<Atlas::Sprites.size();++j) {
@@ -261,6 +265,41 @@ TEST(VoxelAtlas, SemanticSlotsResolveToPackedSprites) {
     EXPECT_EQ(Atlas::spriteFor("stair","profile"),"D1");
     EXPECT_EQ(Atlas::spriteFor("stair","profileMirrored"),"D2");
     EXPECT_EQ(Atlas::spriteFor("stair","top"),"D3");
-    EXPECT_EQ(Atlas::spriteFor("stair","riser"),"D4");
+    EXPECT_EQ(Atlas::spriteFor("stair","riser"),"D3");
+    EXPECT_EQ(Atlas::spriteFor("stair","top"),Atlas::spriteFor("stair","riser"));
     EXPECT_THROW(Atlas::spriteFor("slab","unknown"),std::invalid_argument);
+}
+
+TEST(VoxelAtlas, PartialFacesUseHalfOfSquareSprite) {
+    const auto defs=definitions();
+    const auto check=[&](unsigned id,std::string_view slot,float expectedMin,float expectedMax) {
+        const auto& shape=defs.at(id).shape();
+        for(auto h:{vlr::Shape::Horizontal::XPositive,vlr::Shape::Horizontal::XNegative,
+                    vlr::Shape::Horizontal::ZPositive,vlr::Shape::Horizontal::ZNegative}) {
+            for(auto v:{vlr::Shape::Vertical::YPositive,vlr::Shape::Vertical::YNegative}) {
+                float minU=1.f,maxU=0.f,minV=1.f,maxV=0.f;
+                unsigned count=0;
+                for(const auto& triangle:shape.instance({h,v}).triangles()) {
+                    if(triangle.slotKey!=slot) continue;
+                    for(const auto& vertex:triangle.vertices) {
+                        ++count;
+                        EXPECT_GE(vertex.uv.y,expectedMin);
+                        EXPECT_LE(vertex.uv.y,expectedMax);
+                        minU=std::min(minU,vertex.uv.x);
+                        maxU=std::max(maxU,vertex.uv.x);
+                        minV=std::min(minV,vertex.uv.y);
+                        maxV=std::max(maxV,vertex.uv.y);
+                    }
+                }
+                ASSERT_GT(count,0u);
+                EXPECT_FLOAT_EQ(minU,0.f);
+                EXPECT_FLOAT_EQ(maxU,1.f);
+                EXPECT_FLOAT_EQ(minV,expectedMin);
+                EXPECT_FLOAT_EQ(maxV,expectedMax);
+            }
+        }
+    };
+    check(5,"profile",.5f,1.f);
+    check(4,"top",0.f,.5f);
+    check(4,"riser",.5f,1.f);
 }

@@ -15,6 +15,7 @@ for row, source_x in enumerate((0, 32, 64)):
                 sprite.putpixel((sx, sy), (r, g, b, 255 if mask(sx, sy) else 0))
         atlas.paste(sprite, (column * 16, row * 16 + y))
     put(0)
+    # B1 is a square section with only its lower half occupied.
     put(1, 8, 8)
     put(2)
     put(3, mask=lambda x, y: x + y >= 15)
@@ -22,6 +23,7 @@ for row, source_x in enumerate((0, 32, 64)):
     put(5)
     put(6, mask=lambda x, y: x >= 8 or y >= 8)
     put(7, mask=lambda x, y: x < 8 or y >= 8)
+    # D3 is one square section: treads above risers.
     put(8, 0, 8)
     put(8, 8, 8)
 atlas.save(root / "resources/texture/atlas.png")

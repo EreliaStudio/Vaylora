@@ -99,14 +99,14 @@ namespace vlr
         {
             _atlas = Image::open("resources/texture/atlas.png");
             spk::Voxel::Palette::Builder palette;
-            if(_atlas.size().x!=VoxelAtlas::Width || _atlas.size().y!=VoxelAtlas::Height)
-                throw std::runtime_error("Unexpected voxel texture atlas dimensions");
-            for(unsigned row=0;row<VoxelAtlas::Materials.size();++row)
-                for(const auto& sprite:VoxelAtlas::Sprites) {
+            for(unsigned row=0;row<VoxelAtlas::Rows;++row)
+                for(unsigned column=0;column<VoxelAtlas::Columns;++column) {
+                    const auto& sprite=VoxelAtlas::Sprites[column];
+                    const auto section=VoxelAtlas::section(_atlas.size().x,_atlas.size().y,column,row);
                     const auto name=std::string(VoxelAtlas::Materials[row])+"."+std::string(sprite.name);
                     Material::Builder material;
                     material.add("albedo",_atlas,Texture::Section::fromPixels(
-                        _atlas.size(),{sprite.x,row*VoxelAtlas::RowHeight+sprite.y},{sprite.width,sprite.height}));
+                        _atlas.size(),{section.x,section.y},{section.size,section.size}));
                     palette.setMaterial(name,material.build());
                 }
             _palette = palette.build();

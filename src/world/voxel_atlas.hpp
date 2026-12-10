@@ -7,21 +7,30 @@ namespace vlr {
 struct VoxelAtlas {
     struct Sprite {
         std::string_view name;
-        unsigned x,y,width,height;
     };
-    static constexpr unsigned Width=144, RowHeight=16, Height=48;
-    // Image coordinates are top-left based. Adjacent sprites have no gutters.
+    // Columns and rows describe the layout, not the texture resolution.
     inline static constexpr std::array<Sprite,9> Sprites{{
-        {"A",   0,0,16,16},
-        {"B1", 16,0,16,16},
-        {"B2", 32,0,16,16},
-        {"C1", 48,0,16,16},
-        {"C2", 64,0,16,16},
-        {"C3", 80,0,16,16},
-        {"D1", 96,0,16,16},
-        {"D2",112,0,16,16},
-        {"D3",128,0,16,16}
+        {"A"}, {"B1"}, {"B2"}, {"C1"}, {"C2"}, {"C3"}, {"D1"}, {"D2"}, {"D3"}
     }};
+    inline static constexpr std::array<std::string_view,3> Materials{"grass","stone","wood"};
+    static constexpr unsigned Columns=static_cast<unsigned>(Sprites.size());
+    static constexpr unsigned Rows=static_cast<unsigned>(Materials.size());
+
+    struct PixelSection { unsigned x,y,size; };
+
+    static constexpr unsigned spriteSize(unsigned width,unsigned height) {
+        if(width==0 || height==0 || width%Columns!=0 || height%Rows!=0 ||
+           width/Columns!=height/Rows || (width/Columns)%2!=0)
+            throw std::invalid_argument("Voxel atlas must contain a 9 by 3 grid of even-sized square sprites");
+        return width/Columns;
+    }
+
+    static constexpr PixelSection section(unsigned width,unsigned height,unsigned column,unsigned row) {
+        const auto size=spriteSize(width,height);
+        if(column>=Columns || row>=Rows)
+            throw std::out_of_range("Voxel atlas sprite index out of range");
+        return {column*size,row*size,size};
+    }
     struct Binding { std::string_view shape,slot,sprite; };
     inline static constexpr std::array<Binding,16> Bindings{{
         {"cube","side","A"}, {"cube","top","A"}, {"cube","bottom","A"},
@@ -35,6 +44,5 @@ struct VoxelAtlas {
             if(binding.shape==shape && binding.slot==slot) return binding.sprite;
         throw std::invalid_argument("No atlas sprite for shape slot");
     }
-    inline static constexpr std::array<std::string_view,3> Materials{"grass","stone","wood"};
 };
 }

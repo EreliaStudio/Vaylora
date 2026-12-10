@@ -207,20 +207,11 @@ TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals) {
 
 TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
     using Atlas=vlr::VoxelAtlas;
-    for(std::size_t i=0;i<Atlas::Sprites.size();++i) {
-        const auto& a=Atlas::Sprites[i];
-        EXPECT_EQ(a.width,16u);
-        EXPECT_EQ(a.height,16u);
-        EXPECT_EQ(a.x%16,0u);
-        EXPECT_EQ(a.y,0u);
-        EXPECT_LE(a.x+a.width,Atlas::Width);
-        EXPECT_LE(a.y+a.height,Atlas::RowHeight);
-        for(std::size_t j=i+1;j<Atlas::Sprites.size();++j) {
-            const auto& b=Atlas::Sprites[j];
-            EXPECT_TRUE(a.x+a.width<=b.x || b.x+b.width<=a.x ||
-                        a.y+a.height<=b.y || b.y+b.height<=a.y);
-        }
-    }
+    EXPECT_EQ(Atlas::Columns,9u);
+    EXPECT_EQ(Atlas::Rows,3u);
+    for(std::size_t i=0;i<Atlas::Sprites.size();++i)
+        for(std::size_t j=i+1;j<Atlas::Sprites.size();++j)
+            EXPECT_NE(Atlas::Sprites[i].name,Atlas::Sprites[j].name);
     const auto defs=definitions();
     constexpr std::array<std::string_view,5> shapeNames{"cube","cube","slope","stair","slab"};
     for(unsigned id=1;id<=5;++id) {
@@ -250,8 +241,7 @@ TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
         return (unsigned(header[offset])<<24)|(unsigned(header[offset+1])<<16)|
                (unsigned(header[offset+2])<<8)|unsigned(header[offset+3]);
     };
-    EXPECT_EQ(read(16),Atlas::Width);
-    EXPECT_EQ(read(20),Atlas::Height);
+    EXPECT_NO_THROW((void)Atlas::spriteSize(read(16),read(20)));
 }
 
 TEST(VoxelAtlas, SemanticSlotsResolveToPackedSprites) {
@@ -302,4 +292,27 @@ TEST(VoxelAtlas, PartialFacesUseHalfOfSquareSprite) {
     check(5,"profile",.5f,1.f);
     check(4,"top",0.f,.5f);
     check(4,"riser",.5f,1.f);
+}
+
+TEST(VoxelAtlas, SpriteSectionsScaleWithTextureResolution) {
+    using Atlas=vlr::VoxelAtlas;
+    for(const unsigned size:{8u,16u,32u,64u,128u}) {
+        const unsigned width=Atlas::Columns*size,height=Atlas::Rows*size;
+        EXPECT_EQ(Atlas::spriteSize(width,height),size);
+        for(unsigned row=0;row<Atlas::Rows;++row)
+            for(unsigned column=0;column<Atlas::Columns;++column) {
+                const auto section=Atlas::section(width,height,column,row);
+                EXPECT_EQ(section.x,column*size);
+                EXPECT_EQ(section.y,row*size);
+                EXPECT_EQ(section.size,size);
+                EXPECT_LE(section.x+section.size,width);
+                EXPECT_LE(section.y+section.size,height);
+            }
+    }
+    EXPECT_THROW(Atlas::spriteSize(0,0),std::invalid_argument);
+    EXPECT_THROW(Atlas::spriteSize(145,48),std::invalid_argument);
+    EXPECT_THROW(Atlas::spriteSize(144,96),std::invalid_argument);
+    EXPECT_THROW(Atlas::spriteSize(135,45),std::invalid_argument);
+    EXPECT_THROW(Atlas::section(288,96,Atlas::Columns,0),std::out_of_range);
+    EXPECT_THROW(Atlas::section(288,96,0,Atlas::Rows),std::out_of_range);
 }

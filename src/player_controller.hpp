@@ -152,17 +152,17 @@ namespace vlr
 			}
 			switch (cameraOrientation())
 			{
-				case CameraOrientation::North:
-					break;
-				case CameraOrientation::West:
-					direction = {direction.z, 0.f, -direction.x};
-					break;
-				case CameraOrientation::South:
-					direction = {-direction.x, 0.f, -direction.z};
-					break;
-				case CameraOrientation::East:
-					direction = {-direction.z, 0.f, direction.x};
-					break;
+			case CameraOrientation::North:
+				break;
+			case CameraOrientation::West:
+				direction = {direction.z, 0.f, -direction.x};
+				break;
+			case CameraOrientation::South:
+				direction = {-direction.x, 0.f, -direction.z};
+				break;
+			case CameraOrientation::East:
+				direction = {-direction.z, 0.f, direction.x};
+				break;
 			}
 			Services::EventCenter::EntityMovementRequested.trigger(owner(), direction);
 		}

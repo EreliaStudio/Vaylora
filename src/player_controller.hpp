@@ -1,11 +1,11 @@
 #pragma once
 #include "engine/behaviour3d.hpp"
 #include "engine/transform3d.hpp"
+#include "rendering/engine/camera_component3d.hpp"
 #include "services/action_mapper.hpp"
 #include "services/event_center.hpp"
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <numbers>
 
 namespace vlr
@@ -33,6 +33,13 @@ namespace vlr
 		static constexpr auto CameraTurnDuration = std::chrono::milliseconds(500);
 		static constexpr float QuarterTurn = std::numbers::pi_v<float> / 2.f;
 
+		spk::Entity3D _cameraPivot;
+		spk::Entity3D _cameraEntity;
+		spk::CameraComponent3D &_camera;
+#ifdef VLR_ENABLE_MACROS
+		bool _captureOverride = false;
+#endif
+
 		CameraOrientation _orientation = CameraOrientation::North;
 		CameraTurn _turn = CameraTurn::None;
 		Duration _turnElapsed{};
@@ -54,6 +61,12 @@ namespace vlr
 				_turnElapsed = Duration::zero();
 			}
 		}
+		void configureCamera()
+		{
+			const auto eye = _firstPerson ? spk::Vector3{0, .65f, 0} : spk::Vector3{0, 7.f, 9.f};
+			const auto target = _firstPerson ? spk::Vector3{0, .65f, -1.f} : spk::Vector3{0, .4f, 0};
+			_cameraEntity.transform().setPose(eye, spk::Quaternion::lookAt(eye, target));
+		}
 		void advanceCamera(Duration delta)
 		{
 			if (_turn == CameraTurn::None || delta <= Duration::zero())
@@ -68,12 +81,28 @@ namespace vlr
 				_settledYaw += static_cast<int>(_turn) * QuarterTurn;
 				_turn = CameraTurn::None;
 			}
+			_cameraPivot.transform().setRotation(spk::Quaternion::fromAxisAngle({0, 1, 0}, cameraYaw() * 180.f / std::numbers::pi_v<float>));
 		}
 
 	public:
-		PlayerController() :
-			spk::Behaviour3D("Player controller")
+		explicit PlayerController(spk::Entity3D &player) :
+			spk::Behaviour3D("Player controller"),
+			_cameraPivot("Camera pivot", &player),
+			_cameraEntity("Camera", &_cameraPivot),
+			_camera(_cameraEntity.addComponent<spk::CameraComponent3D>())
 		{
+			_cameraPivot.activate();
+			_cameraEntity.activate();
+			_camera.activate();
+			configureCamera();
+		}
+		[[nodiscard]] spk::CameraComponent3D &camera() noexcept
+		{
+			return _camera;
+		}
+		[[nodiscard]] const spk::CameraComponent3D &camera() const noexcept
+		{
+			return _camera;
 		}
 		[[nodiscard]] CameraOrientation cameraOrientation() const noexcept
 		{
@@ -93,23 +122,34 @@ namespace vlr
 		{
 			return _firstPerson;
 		}
-		void applyCamera(spk::Entity3D &camera) const
+#ifdef VLR_ENABLE_MACROS
+		void setCaptureCamera(const spk::Vector3 &eye, const spk::Vector3 &target)
 		{
-			const auto position = owner()->transform().position();
-			const float yaw = cameraYaw();
-			const float x = std::sin(yaw);
-			const float z = std::cos(yaw);
-			const auto eye = position + (_firstPerson ? spk::Vector3{0, .65f, 0} : spk::Vector3{9.f * x, 7.f, 9.f * z});
-			const auto target = position + (_firstPerson ? spk::Vector3{-x, .65f, -z} : spk::Vector3{0, .4f, 0});
-			camera.transform().place(eye);
-			camera.transform().setRotation(spk::Quaternion::lookAt(eye, target));
+			const auto &pivot = _cameraPivot.transform();
+			const auto localEye = pivot.inverseModelMatrix() * spk::Vector4{eye.x, eye.y, eye.z, 1.f};
+			const auto worldRotation = spk::Quaternion::lookAt(eye, target);
+			const auto localRotation = pivot.rotation(spk::ReferenceFrame::World).inversed() * worldRotation;
+			_cameraEntity.transform().setPose({localEye.x, localEye.y, localEye.z}, localRotation);
+			_captureOverride = true;
 		}
+		void restoreCaptureCamera()
+		{
+			if (_captureOverride)
+			{
+				configureCamera();
+				_captureOverride = false;
+			}
+		}
+#endif
 		void sampleInput(const spk::DeviceContext &device, Duration delta)
 		{
 			if (!isActive())
 			{
 				return;
 			}
+#ifdef VLR_ENABLE_MACROS
+			restoreCaptureCamera();
+#endif
 			const auto pressed = [&](const char *name) {
 				return Services::ActionMapper.control(name).matches(device);
 			};
@@ -131,6 +171,7 @@ namespace vlr
 			if (toggle && !_previousToggle)
 			{
 				_firstPerson = !_firstPerson;
+				configureCamera();
 			}
 			_previousToggle = toggle;
 

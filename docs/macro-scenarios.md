@@ -99,6 +99,11 @@ orientation (North, West, South, East) maps local movement input to world axes
 using sign changes and axis swaps; no trigonometry is needed for movement.
 During a 500 ms quarter-turn the input orientation changes at the halfway point,
 while camera rendering uses the smooth interpolated yaw. Holding a turn key
-only starts one turn until released. WorldWidget supplies the camera entity and
-handles player renderer visibility; the controller applies the camera pose.
-First-person and third-person views face the same cardinal direction.
+only starts one turn until released. PlayerController owns a camera pivot child
+of the player and a camera entity child of that pivot. Sparkle transform inheritance
+supplies the world pose automatically. Only the pivot rotates during a turn; the
+camera's local pose changes when switching view modes. WorldWidget creates the
+view using the controller's camera and handles player renderer visibility.
+Debug capture overrides are converted into local camera transforms and restored
+on the next input update or teleport. First-person and third-person views face
+the same cardinal direction.

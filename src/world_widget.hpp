@@ -60,7 +60,6 @@ namespace vlr
 		Palette _palette;
 		Engine _engine;
 		std::unique_ptr<vlr::World> _world;
-		Entity3D _camera{"camera"};
 		Entity3D _light{"light"};
 		spk::Image _skyTexture;
 		Entity3D _skyEntity{"sky"};
@@ -156,14 +155,6 @@ namespace vlr
 			}
 		}
 
-		void camera()
-		{
-			if (_player)
-			{
-				_player->controller().applyCamera(_camera);
-			}
-		}
-
 		void updateWorld(UpdateContext &context, const DeviceContext &device)
 		{
 			if (_player)
@@ -210,7 +201,6 @@ namespace vlr
 		void _updateState(UpdateContext &context, DeviceContext &device) override
 		{
 			updateWorld(context, device);
-			camera();
 		}
 
 	public:
@@ -225,7 +215,7 @@ namespace vlr
 			{
 				throw std::runtime_error("Teleport target is not a free navigation surface");
 			}
-			camera();
+			_player->controller().restoreCaptureCamera();
 		}
 
 		float cameraYawDegrees() const
@@ -238,8 +228,7 @@ namespace vlr
 		}
 		void setCaptureCamera(const Vector3 &eye, const Vector3 &target)
 		{
-			_camera.transform().place(eye);
-			_camera.transform().setRotation(Quaternion::lookAt(eye, target));
+			_player->controller().setCaptureCamera(eye, target);
 		}
 		void refreshScene()
 		{
@@ -252,13 +241,6 @@ namespace vlr
 			_viewport("World", this, EngineWidget::Type::Render | EngineWidget::Type::Draw)
 		{
 			_engine.addSystem<spk::Voxel::RenderingSystem>();
-			auto &cameraComponent = _camera.addComponent<CameraComponent3D>();
-			cameraComponent.setPerspective(0.95f, static_cast<float>(Resolution.x) / Resolution.y, 0.1f, 80);
-			_engine.addEntity(&_camera);
-			auto &view = _engine.addView("main", &cameraComponent, Resolution);
-			view.setBackgroundColor({0.06f, 0.09f, 0.14f});
-			view.ambientLight().setColor({1, 1, 1});
-			view.ambientLight().setIntensity(0.45f);
 			const Vector3 sun{-5, 10, 8};
 			_light.transform().place(sun);
 			_light.transform().setRotation(Quaternion::lookAt(sun, {}));
@@ -295,7 +277,12 @@ namespace vlr
 					throw std::runtime_error("Invalid NPC spawn");
 				}
 			}
-			camera();
+			auto &cameraComponent = _player->controller().camera();
+			cameraComponent.setPerspective(0.95f, static_cast<float>(Resolution.x) / Resolution.y, 0.1f, 80);
+			auto &view = _engine.addView("main", &cameraComponent, Resolution);
+			view.setBackgroundColor({0.06f, 0.09f, 0.14f});
+			view.ambientLight().setColor({1, 1, 1});
+			view.ambientLight().setIntensity(0.45f);
 			setGeometry(parent ? parent->geometry() : Rect2D{.anchor = {0, 0}, .size = Resolution});
 			_viewport.setGeometry(geometry().atOrigin());
 			_viewport.setEngine(&_engine);

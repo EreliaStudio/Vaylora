@@ -103,6 +103,7 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_TRUE(player.movementInfo().isActive());
 	EXPECT_TRUE(npc.movementInfo().isActive());
 	EXPECT_EQ(&player.controller(), player.getBehaviour<vlr::PlayerController>());
+	EXPECT_EQ(player.controller().camera().owner()->parent()->parent(), &player);
 	EXPECT_EQ(npc.getBehaviour<vlr::PlayerController>(), nullptr);
 	EXPECT_TRUE(player.movement().isActive());
 	EXPECT_TRUE(npc.movement().isActive());
@@ -624,8 +625,15 @@ TEST(PlayerController, CardinalCameraInputAndSmoothTurns)
 	using namespace std::chrono_literals;
 	using Orientation = vlr::PlayerController::CameraOrientation;
 	vlr::Services::ActionMapper.load();
+	spk::EngineHeadless engine;
 	vlr::Player player("Player", 250ms);
+	engine.addEntity(&player);
 	auto &controller = player.controller();
+	const auto &camera = *controller.camera().owner();
+	EXPECT_EQ(camera.context(), &engine);
+	EXPECT_EQ(camera.transform().position(), (spk::Vector3{0, 7.f, 9.f}));
+	player.transform().place({10.f, 2.f, 3.f});
+	EXPECT_EQ(camera.transform().position(spk::ReferenceFrame::World), (spk::Vector3{10.f, 9.f, 12.f}));
 	spk::Keyboard keyboard;
 	spk::Mouse mouse;
 	spk::DeviceContext device{keyboard, mouse};
@@ -651,6 +659,11 @@ TEST(PlayerController, CardinalCameraInputAndSmoothTurns)
 	EXPECT_NEAR(controller.cameraYaw(), std::numbers::pi_v<float> / 4.f, .000001f);
 	update(250ms);
 	EXPECT_EQ(controller.cameraOrientation(), Orientation::West);
+	const auto worldEye = camera.transform().position(spk::ReferenceFrame::World);
+	EXPECT_NEAR(worldEye.x, 19.f, .00001f);
+	EXPECT_NEAR(worldEye.y, 9.f, .00001f);
+	EXPECT_NEAR(worldEye.z, 3.f, .00001f);
+	EXPECT_EQ(camera.transform().position(), (spk::Vector3{0, 7.f, 9.f}));
 	update(500ms);
 	EXPECT_EQ(controller.cameraOrientation(), Orientation::West);
 	const auto turnRight = [&] {
@@ -680,6 +693,7 @@ TEST(PlayerController, CardinalCameraInputAndSmoothTurns)
 	keyboard[spk::Keyboard::F] = spk::InputState::Down;
 	update(1ms);
 	EXPECT_TRUE(controller.firstPerson());
+	EXPECT_EQ(camera.transform().position(), (spk::Vector3{0, .65f, 0}));
 	update(500ms);
 	EXPECT_TRUE(controller.firstPerson());
 	keyboard[spk::Keyboard::F] = spk::InputState::Up;

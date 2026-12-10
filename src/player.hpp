@@ -2,6 +2,7 @@
 #include "camera_holder.hpp"
 #include "entity.hpp"
 #include "player_controller.hpp"
+#include "world/world_observer.hpp"
 
 namespace vlr
 {
@@ -9,15 +10,26 @@ namespace vlr
 	{
 		CameraHolder _cameraHolder;
 		PlayerController &_controller;
+		spk::World::WorldObserver &_worldObserver;
 
 	public:
 		Player(const std::string &name, Movement::Duration moveSpeed, float height = 2.f) :
 			Entity(name, moveSpeed, height),
 			_cameraHolder(*this),
-			_controller(addBehaviour<PlayerController>(_cameraHolder))
+			_controller(addBehaviour<PlayerController>(_cameraHolder)),
+			_worldObserver(addComponent<spk::World::WorldObserver>())
 		{
 			_cameraHolder.activate();
 			_controller.activate();
+			_worldObserver.activate();
+		}
+		[[nodiscard]] spk::World::WorldObserver &worldObserver() noexcept
+		{
+			return _worldObserver;
+		}
+		[[nodiscard]] const spk::World::WorldObserver &worldObserver() const noexcept
+		{
+			return _worldObserver;
 		}
 		[[nodiscard]] CameraHolder &cameraHolder() noexcept
 		{

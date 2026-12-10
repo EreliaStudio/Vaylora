@@ -11,10 +11,8 @@ atlas; 64 px sprites use a 576 × 192 atlas. Replace the PNG with an atlas
 of the same layout at any supported resolution: no shape JSON, UV, binding
 or C++ changes are required.
 
-The original 16 px source tiles are preserved under tools/texture/source.png.
-`python tools/texture/build_atlas.py --sprite-size 32` generates an atlas
-at the requested size using nearest-neighbor scaling of those source tiles.
-For genuinely higher-detail textures, supply newly authored artwork.
+The atlas PNG is the source artwork. Edit or replace it directly in
+`resources/texture/atlas.png`; no generation or resizing script is required.
 
 | Sprite | Shape surface | Local UV region |
 | --- | --- | --- |

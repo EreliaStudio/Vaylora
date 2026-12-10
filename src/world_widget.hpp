@@ -81,7 +81,7 @@ namespace vlr
 				return vertex.position;
 			}));
 			collider.setGroupMask(PhysicsComponent3D::PhysicsMask);
-			auto &renderer = object->addComponent<ColorMesh3DRenderer>();
+			auto &renderer = object->body().template addComponent<ColorMesh3DRenderer>();
 			renderer.bind(mesh);
 			renderer.setColor(color);
 			auto &result = *object;
@@ -263,7 +263,7 @@ namespace vlr
 			_movementSystem = &_engine.addSystem<vlr::Movement::System>(*_world);
 			const Vector3 spawn{Spawn.x, 0.f, std::min(Spawn.z, static_cast<float>(_world->configuration().size.y) - .5f)};
 			_player = &add<vlr::Player>("player", spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1}, std::chrono::milliseconds(250));
-			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
+			_playerRenderer = _player->body().getComponent<ColorMesh3DRenderer>();
 			if (!_movementSystem->place(*_player, spawn))
 			{
 				throw std::runtime_error("Invalid player spawn");

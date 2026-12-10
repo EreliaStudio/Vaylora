@@ -70,7 +70,8 @@ update time can be consumed by additional validated transitions in the same upda
 Spawn, teleport and removal also pass through Movement::System. Entity destruction
 releases its reservations. Entity derives from spk::Entity3D and automatically
 owns a Movement::Info and a Movement::Component via addComponent. The component
-holds a const reference to the info attachment. Entity stores references only.
+holds a const reference to the info attachment. Entity stores attachment references
+and owns its body child entity, but no direct gameplay data.
 Player and NPC derive from Entity.
 Player additionally owns a PlayerController behaviour via addBehaviour.
 Both attachments are exposed through reference getters. NPCs use the same
@@ -107,3 +108,12 @@ view using the controller's camera and handles player renderer visibility.
 Debug capture overrides are converted into local camera transforms and restored
 on the next input update or teleport. First-person and third-person views face
 the same cardinal direction.
+
+## Entity body
+
+Every Vaylora Entity owns a Body child at local origin, including Player and NPC.
+The mesh renderer belongs to this child, while the grid movement components and
+navigation collider stay on the entity root. For the player, Body and Camera
+pivot are siblings. Rotating the body affects its visual mesh but not the root,
+camera orientation, or input mapping. Translation of the root moves both branches.
+Automatic facing changes are deliberately not introduced yet.

@@ -104,6 +104,10 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_TRUE(npc.movementInfo().isActive());
 	EXPECT_EQ(&player.controller(), player.getBehaviour<vlr::PlayerController>());
 	EXPECT_EQ(player.controller().camera().owner()->parent()->parent(), &player);
+	EXPECT_EQ(player.body().parent(), &player);
+	EXPECT_EQ(npc.body().parent(), &npc);
+	EXPECT_TRUE(player.body().isActive());
+	EXPECT_TRUE(npc.body().isActive());
 	EXPECT_EQ(npc.getBehaviour<vlr::PlayerController>(), nullptr);
 	EXPECT_TRUE(player.movement().isActive());
 	EXPECT_TRUE(npc.movement().isActive());
@@ -116,6 +120,7 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_EQ(&view.movement(), &player.movement());
 	EXPECT_EQ(&view.movementInfo(), &player.movementInfo());
 	EXPECT_EQ(&view.controller(), &player.controller());
+	EXPECT_EQ(&view.body(), &player.body());
 }
 
 TEST(MovementComponent, RejectsInvalidSpeed)
@@ -701,4 +706,37 @@ TEST(PlayerController, CardinalCameraInputAndSmoothTurns)
 	keyboard[spk::Keyboard::F] = spk::InputState::Down;
 	update(1ms);
 	EXPECT_FALSE(controller.firstPerson());
+}
+
+TEST(Player, BodyRotationIsIndependentOfCamera)
+{
+	using namespace std::chrono_literals;
+	spk::EngineHeadless engine;
+	vlr::Player player("Player", 250ms);
+	engine.addEntity(&player);
+
+	auto &body = player.body();
+	const auto &camera = *player.controller().camera().owner();
+	ASSERT_EQ(body.parent(), &player);
+	ASSERT_EQ(camera.parent()->parent(), &player);
+	ASSERT_NE(camera.parent(), &body);
+	EXPECT_EQ(body.context(), &engine);
+	EXPECT_EQ(body.transform().position(), spk::Vector3{});
+
+	player.transform().place({4.f, 2.f, 8.f});
+	const auto cameraPosition = camera.transform().position(spk::ReferenceFrame::World);
+	const auto cameraRotation = camera.transform().rotation(spk::ReferenceFrame::World);
+	const auto playerRotation = player.transform().rotation();
+	const auto bodyRotation = body.transform().rotation();
+
+	body.transform().setEulerRotation({0.f, 90.f, 0.f});
+	EXPECT_NE(body.transform().rotation(), bodyRotation);
+	EXPECT_EQ(player.transform().rotation(), playerRotation);
+	EXPECT_EQ(camera.transform().position(spk::ReferenceFrame::World), cameraPosition);
+	EXPECT_EQ(camera.transform().rotation(spk::ReferenceFrame::World), cameraRotation);
+	EXPECT_EQ(player.controller().cameraOrientation(), vlr::PlayerController::CameraOrientation::North);
+
+	player.transform().move({1.f, 0.f, 2.f});
+	EXPECT_EQ(body.transform().position(spk::ReferenceFrame::World), (spk::Vector3{5.f, 2.f, 10.f}));
+	EXPECT_EQ(camera.transform().position(spk::ReferenceFrame::World), (cameraPosition + spk::Vector3{1.f, 0.f, 2.f}));
 }

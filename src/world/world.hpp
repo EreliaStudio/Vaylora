@@ -34,7 +34,7 @@ class World {
     }
     static bool connected(const NavigationCell& a,const NavigationCell& b,std::size_t direction) {
         const auto& from=a.surface.edges[direction];
-        const auto& to=b.surface.edges[(direction+4)%8];
+        const auto& to=b.surface.edges[Cardinal4::opposite(direction)];
         if(!from || !to) return false;
         constexpr float MaximumStep=.5001f;
         return std::abs((a.coordinate.y+*from)-(b.coordinate.y+*to))<=MaximumStep &&
@@ -108,8 +108,8 @@ public:
         }
         for(auto& [coordinate,entry]:_chunks)
             for(auto& [key,cell]:entry.chunk().navigation().cells())
-                for(std::size_t direction=0;direction<8;direction+=2) {
-                    const auto& d=Cardinal8::Directions[direction];
+                for(std::size_t direction=0;direction<Cardinal4::Directions.size();++direction) {
+                    const auto& d=Cardinal4::Directions[direction];
                     for(int dy=-1;dy<=1;++dy) {
                         const spk::Vector3Int target{cell.coordinate.x+d[0],cell.coordinate.y+dy,cell.coordinate.z+d[1]};
                         if(const auto* other=node(target);other && connected(cell,*other,direction))
@@ -135,9 +135,9 @@ public:
                 if(const auto* candidate=node(coordinate);candidate &&
                    (!best || std::abs(candidate->centerHeight-current.y)<std::abs(best->centerHeight-current.y))) best=candidate;
         if(!best) return std::nullopt;
-        const std::size_t direction=dz<0?0:dx>0?2:dz>0?4:6;
+        const std::size_t direction=dz<0?0:dx>0?1:dz>0?2:3;
         const float edge=std::max(from->coordinate.y+*from->surface.edges[direction],
-                                  best->coordinate.y+*best->surface.edges[(direction+4)%8]);
+                                  best->coordinate.y+*best->surface.edges[Cardinal4::opposite(direction)]);
         return Route{from->coordinate,best->coordinate,{best->coordinate.x+.5f,best->centerHeight,best->coordinate.z+.5f},edge};
     }
     [[nodiscard]] std::optional<spk::Vector3> destination(const spk::Vector3& current,int dx,int dz) const {

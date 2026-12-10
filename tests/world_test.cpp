@@ -147,3 +147,58 @@ TEST(WorldConfiguration, LoadsTheConfiguredDimensionsAndVerticalRange) {
     EXPECT_EQ(config.seaLevel,0);
     EXPECT_EQ(config.plateauHeight,5u);
 }
+
+TEST(Shape, SamplesOnlyCenterAndCardinalEdgesForAllOrientations) {
+    const auto defs=definitions();
+    const vlr::Shape slab(defs.at(5).shape());
+    static_assert(vlr::Cardinal4::Directions.size()==4);
+    for(auto h:{vlr::Shape::Horizontal::XPositive,vlr::Shape::Horizontal::XNegative,
+                vlr::Shape::Horizontal::ZPositive,vlr::Shape::Horizontal::ZNegative}) {
+        for(auto v:{vlr::Shape::Vertical::YPositive,vlr::Shape::Vertical::YNegative}) {
+            const auto& surfaces=slab.surfaces(h,v);
+            const float top=v==vlr::Shape::Vertical::YPositive?.5f:1.f;
+            const float bottom=v==vlr::Shape::Vertical::YPositive?0.f:.5f;
+            ASSERT_TRUE(surfaces.top.center);
+            ASSERT_TRUE(surfaces.bottom.center);
+            EXPECT_FLOAT_EQ(*surfaces.top.center,top);
+            EXPECT_FLOAT_EQ(*surfaces.bottom.center,bottom);
+            ASSERT_EQ(surfaces.top.edges.size(),4u);
+            ASSERT_EQ(surfaces.bottom.edges.size(),4u);
+            for(std::size_t i=0;i<vlr::Cardinal4::Directions.size();++i) {
+                ASSERT_TRUE(surfaces.top.edges[i]);
+                ASSERT_TRUE(surfaces.bottom.edges[i]);
+                EXPECT_FLOAT_EQ(*surfaces.top.edges[i],top);
+                EXPECT_FLOAT_EQ(*surfaces.bottom.edges[i],bottom);
+                const auto& d=vlr::Cardinal4::Directions[i];
+                const auto& opposite=vlr::Cardinal4::Directions[vlr::Cardinal4::opposite(i)];
+                EXPECT_EQ(d[0],-opposite[0]);
+                EXPECT_EQ(d[1],-opposite[1]);
+            }
+        }
+    }
+}
+
+TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals) {
+    vlr::WorldConfiguration config;
+    config.flatShowcase=false;
+    vlr::World world(definitions(),config);
+    world.loadAround(16,16);
+    const spk::Vector3 position{16.5f,0.f,16.5f};
+    const auto* cell=world.surfaceAt(position);
+    ASSERT_NE(cell,nullptr);
+    EXPECT_EQ(cell->neighbors.size(),4u);
+    for(const auto& direction:vlr::Cardinal4::Directions) {
+        const auto route=world.route(position,direction[0],direction[1]);
+        ASSERT_TRUE(route);
+        EXPECT_FLOAT_EQ(route->destination.x,position.x+direction[0]);
+        EXPECT_FLOAT_EQ(route->destination.z,position.z+direction[1]);
+        EXPECT_FLOAT_EQ(route->edgeHeight,0.f);
+        const auto reverse=world.route(route->destination,-direction[0],-direction[1]);
+        ASSERT_TRUE(reverse);
+        EXPECT_FLOAT_EQ(reverse->destination.x,position.x);
+        EXPECT_FLOAT_EQ(reverse->destination.z,position.z);
+    }
+    for(int dx:{-1,1})
+        for(int dz:{-1,1})
+            EXPECT_FALSE(world.route(position,dx,dz));
+}

@@ -5,12 +5,15 @@
 #include "voxel/shape.hpp"
 
 namespace vlr {
-struct Cardinal8 {
-    // Clockwise starting at north; index 8 is the center.
-    inline static constexpr std::array<std::array<int,2>,8> Directions{{
-        {{0,-1}},{{1,-1}},{{1,0}},{{1,1}},{{0,1}},{{-1,1}},{{-1,0}},{{-1,-1}}
+struct Cardinal4 {
+    // Clockwise: north, east, south, west. The center is stored separately.
+    inline static constexpr std::array<std::array<int,2>,4> Directions{{
+        {{0,-1}},{{1,0}},{{0,1}},{{-1,0}}
     }};
-    std::array<std::optional<float>,8> edges{};
+    static constexpr std::size_t opposite(std::size_t direction) noexcept {
+        return (direction+Directions.size()/2)%Directions.size();
+    }
+    std::array<std::optional<float>,4> edges{};
     std::optional<float> center;
 };
 
@@ -18,7 +21,7 @@ class Shape {
 public:
     using Horizontal=spk::Voxel::Shape::HorizontalOrientation;
     using Vertical=spk::Voxel::Shape::VerticalOrientation;
-    struct Surfaces { Cardinal8 top, bottom; };
+    struct Surfaces { Cardinal4 top, bottom; };
 private:
     std::array<Surfaces,8> _cache{};
     static std::size_t index(Horizontal h,Vertical v) {
@@ -41,13 +44,13 @@ private:
         const float y=u*a.y+v*b.y+w*c.y;
         if(!value || (top?y>*value:y<*value)) value=y;
     }
-    static Cardinal8 calculate(const spk::Voxel::Shape::Instance& instance,bool top) {
-        Cardinal8 result;
+    static Cardinal4 calculate(const spk::Voxel::Shape::Instance& instance,bool top) {
+        Cardinal4 result;
         for(const auto& polygon:instance.triangles()) {
             if(top?polygon.geometricNormal.y<=0.00001f:polygon.geometricNormal.y>=-0.00001f) continue;
             sample(polygon,.5f,.5f,result.center,top);
-            for(std::size_t i=0;i<Cardinal8::Directions.size();++i) {
-                const auto& d=Cardinal8::Directions[i];
+            for(std::size_t i=0;i<Cardinal4::Directions.size();++i) {
+                const auto& d=Cardinal4::Directions[i];
                 sample(polygon,.5f+.5f*d[0],.5f+.5f*d[1],result.edges[i],top);
             }
         }

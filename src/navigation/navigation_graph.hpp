@@ -12,7 +12,7 @@ struct NavigationCell {
     spk::Vector3Int coordinate{}; // World coordinate of the supporting voxel.
     float centerHeight=0.f;
     float clearance=2.f;
-    Cardinal8 surface;
+    Cardinal4 surface;
     std::vector<spk::Vector3Int> neighbors;
 };
 class NavigationGraph {

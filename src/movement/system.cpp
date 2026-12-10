@@ -1,6 +1,5 @@
 #include "movement/system.hpp"
 #include "core/context/update_context.hpp"
-#include "exception.hpp"
 #include "world/world.hpp"
 #include <cmath>
 
@@ -18,9 +17,10 @@ namespace vlr::Movement
 		if (cardinal)
 		{
 			const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), entry.movement.info().height(), &entity);
-			if (route && _world.occupancy().occupant(route->from) == &entity)
+			if (route && _world.occupancy().occupant(route->from) == &entity && _world._occupancy.reserve(route->to, &entity))
 			{
 				entry.movement.start(route->from, route->to, route->destination);
+				Services::EventCenter::EntityMovementStarted.triggerAll(entry.movement._event);
 				return true;
 			}
 		}
@@ -51,6 +51,12 @@ namespace vlr::Movement
 					break;
 				}
 				remaining = movement.advance(remaining);
+				if (!movement.moving())
+				{
+					const auto event = movement._event;
+					_world._occupancy.release(event.source, event.entity);
+					Services::EventCenter::EntityMovementFinished.triggerAll(event);
+				}
 			}
 		}
 	}
@@ -65,24 +71,16 @@ namespace vlr::Movement
 				it->second.direction = direction;
 			}
 		});
-		_started = Services::EventCenter::EntityMovementStarted.subscribe([this](Event movement) {
-			if (_entities.contains(movement.entity))
-			{
-				if (_world.occupancy().occupant(movement.source) != movement.entity || !_world._occupancy.reserve(movement.destination, movement.entity))
-				{
-					throw spk::Exception("Invalid movement reservation");
-				}
-			}
-		});
-		_finished = Services::EventCenter::EntityMovementFinished.subscribe([this](Event movement) {
-			if (_entities.contains(movement.entity))
-			{
-				_world._occupancy.release(movement.source, movement.entity);
-			}
-		});
 	}
 
-	System::~System() = default;
+	System::~System()
+	{
+		for (auto &[entity, entry] : _entities)
+		{
+			entry.movement.reset();
+			_world._occupancy.releaseAll(entity);
+		}
+	}
 
 	bool System::place(spk::Entity3D &entity, const spk::Vector3 &position)
 	{

@@ -83,26 +83,36 @@ namespace vlr
 		addDefinition(5, "slab", "wood");
 		const auto definitions = registry.build();
 		_world = std::make_unique<vlr::World>(definitions, WorldConfiguration::load(worldConfig));
-		_world->chunks().attach(_engine);
-		_world->loadAround(0, 0);
-		_bindChunks();
+		_chunkEdition = _world->chunks().subscribeToChunkEdition([this](const spk::World::ChunkCoordinate &coordinate) {
+			_bindChunk(coordinate);
+		});
+		_streaming = &_world->attach(_engine);
 	}
 
-	void WorldScene::_bindChunks()
+	void WorldScene::_bindChunk(const spk::World::ChunkCoordinate &coordinate)
 	{
-		for (auto &[coordinate, entry] : _world->chunks())
+		for (auto &[key, entry] : _world->chunks())
 		{
-			if (entry.entity().getComponent<spk::Voxel::Renderer>())
+			if (key != coordinate)
 			{
 				continue;
 			}
 			const auto geometry = spk::Voxel::Mesher().bake(entry.chunk().volume(), _world->definitions());
-			auto &renderer = entry.entity().addComponent<spk::Voxel::Renderer>();
-			renderer.bind(geometry);
-			renderer.bind(_palette);
-			auto &collider = entry.entity().addComponent<ChunkCollider>();
-			collider.bind(geometry.depthMesh());
-			collider.setGroupMask(PhysicsComponent3D::PhysicsMask);
+			auto *renderer = entry.entity().getComponent<spk::Voxel::Renderer>();
+			if (renderer == nullptr)
+			{
+				renderer = &entry.entity().addComponent<spk::Voxel::Renderer>();
+				renderer->bind(_palette);
+			}
+			renderer->bind(geometry);
+			auto *collider = entry.entity().getComponent<ChunkCollider>();
+			if (collider == nullptr)
+			{
+				collider = &entry.entity().addComponent<ChunkCollider>();
+				collider->setGroupMask(PhysicsComponent3D::PhysicsMask);
+			}
+			collider->bind(geometry.depthMesh());
+			return;
 		}
 	}
 
@@ -132,7 +142,9 @@ namespace vlr
 		const Vector3 spawn{Spawn.x, 0.f, std::min(Spawn.z, static_cast<float>(_world->configuration().size.y) - .5f)};
 		auto player = std::make_unique<vlr::Player>("player", std::chrono::milliseconds(250));
 		_player = player.get();
+		_player->worldObserver().setInterest(_world->interest());
 		_add(std::move(player), spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
+		_world->waitForInterest(*_streaming, _player->worldObserver());
 		if (!_movementSystem->place(*_player, spawn))
 		{
 			throw std::runtime_error("Invalid player spawn");
@@ -181,11 +193,6 @@ namespace vlr
 		{
 			return;
 		}
-		const auto position = _player->transform().position();
-		if (_world && _world->loadAround(static_cast<int>(std::floor(position.x)), static_cast<int>(std::floor(position.z))))
-		{
-			_bindChunks();
-		}
 		_player->body().setColor((wasMoving || _player->movement().moving()) ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
 	}
 
@@ -208,10 +215,12 @@ namespace vlr
 #ifdef VLR_ENABLE_MACROS
 	void WorldScene::placePlayer(const Vector3 &position)
 	{
-		if (_world->loadAround(static_cast<int>(std::floor(position.x)), static_cast<int>(std::floor(position.z))))
-		{
-			_bindChunks();
-		}
+		spk::Entity3D destination("Teleport destination");
+		destination.transform().place(position);
+		auto &observer = destination.addComponent<spk::World::WorldObserver>(_world->interest());
+		observer.activate();
+		_engine.addEntity(&destination);
+		_world->waitForInterest(*_streaming, observer);
 		if (!_movementSystem->place(*_player, position))
 		{
 			throw std::runtime_error("Teleport target is not a free navigation surface");

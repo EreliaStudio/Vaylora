@@ -39,6 +39,7 @@
 #include "voxel/palette.hpp"
 #include "container/json/object.hpp"
 #include "graphics/image.hpp"
+#include "graphics/sprite_sheet.hpp"
 #include "rendering/engine/camera_component3d.hpp"
 #include "rendering/engine/color_mesh_3d_renderer.hpp"
 #include "rendering/engine/engine.hpp"
@@ -57,7 +58,7 @@ namespace vlr
 	class WorldWidget final : public Widget
 	{
 	private:
-		Texture _atlas;
+		spk::SpriteSheet _atlas;
 		Palette _palette;
 		Engine _engine;
         std::unique_ptr<vlr::World> _world;
@@ -97,16 +98,22 @@ namespace vlr
 
         void terrain(const std::filesystem::path& worldConfig)
         {
-            _atlas = Image::open("resources/texture/atlas.png");
+            _atlas = spk::SpriteSheet::open("resources/texture/atlas.png",{VoxelAtlas::Columns,VoxelAtlas::Rows});
+            (void)VoxelAtlas::spriteSize(_atlas.size().x,_atlas.size().y);
             spk::Voxel::Palette::Builder palette;
             for(unsigned row=0;row<VoxelAtlas::Rows;++row)
                 for(unsigned column=0;column<VoxelAtlas::Columns;++column) {
                     const auto& sprite=VoxelAtlas::Sprites[column];
-                    const auto section=VoxelAtlas::section(_atlas.size().x,_atlas.size().y,column,row);
                     const auto name=std::string(VoxelAtlas::Materials[row])+"."+std::string(sprite.name);
                     Material::Builder material;
-                    material.add("albedo",_atlas,Texture::Section::fromPixels(
-                        _atlas.size(),{section.x,section.y},{section.size,section.size}));
+                    auto section=_atlas.sprite(spk::Vector2UInt{column,row});
+                    // SpriteSheet supplies the normalized cell. Inset its edges to
+                    // texel centers to avoid sampling adjacent sprites with nearest filtering.
+                    const spk::Vector2 texel{1.f/static_cast<float>(_atlas.size().x),
+                                             1.f/static_cast<float>(_atlas.size().y)};
+                    section.anchor+=texel*.5f;
+                    section.size-=texel;
+                    material.add("albedo",_atlas,section);
                     palette.setMaterial(name,material.build());
                 }
             _palette = palette.build();

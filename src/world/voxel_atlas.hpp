@@ -16,8 +16,6 @@ struct VoxelAtlas {
     static constexpr unsigned Columns=static_cast<unsigned>(Sprites.size());
     static constexpr unsigned Rows=static_cast<unsigned>(Materials.size());
 
-    struct PixelSection { unsigned x,y,size; };
-
     static constexpr unsigned spriteSize(unsigned width,unsigned height) {
         if(width==0 || height==0 || width%Columns!=0 || height%Rows!=0 ||
            width/Columns!=height/Rows || (width/Columns)%2!=0)
@@ -25,12 +23,6 @@ struct VoxelAtlas {
         return width/Columns;
     }
 
-    static constexpr PixelSection section(unsigned width,unsigned height,unsigned column,unsigned row) {
-        const auto size=spriteSize(width,height);
-        if(column>=Columns || row>=Rows)
-            throw std::out_of_range("Voxel atlas sprite index out of range");
-        return {column*size,row*size,size};
-    }
     struct Binding { std::string_view shape,slot,sprite; };
     inline static constexpr std::array<Binding,16> Bindings{{
         {"cube","side","A"}, {"cube","top","A"}, {"cube","bottom","A"},

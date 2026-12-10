@@ -36,8 +36,9 @@ Stairs retain `profileMirrored` and `riser` as separate geometric slots.
 The `VoxelAtlas::Bindings` table resolves each shape and slot to a sprite.
 Vertices use local UV coordinates in [0,1] relative to the complete square
 sprite; partial surfaces select the relevant subregion in UV space.
-The definition maps each slot to material.sprite. Sparkle converts pixel
-rectangles to normalized texture sections inset to texel centers, using the
-actual image dimensions.
+The definition maps each slot to material.sprite. The runtime loads the
+atlas with `spk::SpriteSheet::open(path, {9, 3})` and retrieves the normalized
+section with `sprite({column, row})`. Its edges are inset by half a texel
+using the actual image dimensions to prevent nearest-filter boundary bleed.
 The inclined face is square in the atlas as in the design sketch, not a
 sqrt(2)-wide physical unfolding. Shape geometry and navigation are unchanged.

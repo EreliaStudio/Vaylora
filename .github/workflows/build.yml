@@ -11,6 +11,33 @@ env:
   MESA_GLSL_VERSION_OVERRIDE: '460'
 
 jobs:
+  format-check:
+    name: Format / C++
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Sparkle's clang-format version
+        run: python -m pip install clang-format==21.1.0
+      - name: Check all tracked C and C++ files
+        run: |
+          git ls-files -z -- '*.cpp' '*.hpp' '*.c' '*.h' '*.cc' '*.hh' '*.cxx' '*.hxx' |
+            xargs -0 -r clang-format --style=file --dry-run --Werror
+      - name: Generate formatting patch
+        if: failure()
+        run: |
+          git ls-files -z -- '*.cpp' '*.hpp' '*.c' '*.h' '*.cc' '*.hh' '*.cxx' '*.hxx' |
+            xargs -0 -r clang-format --style=file -i
+          git diff --binary > clang-format.patch
+      - name: Upload formatting patch
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clang-format-patch
+          path: clang-format.patch
+          if-no-files-found: ignore
   windows:
     runs-on: windows-2022
     steps:

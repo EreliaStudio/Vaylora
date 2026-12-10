@@ -8,7 +8,7 @@
 namespace vlr::debug
 {
 	ConsoleWidget::ConsoleWidget(spk::Widget *parent, std::function<void(std::string)> submit) :
-		spk::Widget("Debug console", parent),
+		spk::Widget("debug-console", parent),
 		_submit(std::move(submit))
 	{
 		using Policy = spk::Layout::SizePolicy;

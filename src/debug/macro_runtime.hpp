@@ -42,7 +42,7 @@ namespace vlr::debug
 		Output _output;
 		std::function<void()> _cancel;
 		std::string _error;
-		std::optional<std::string> _literalPath;
+		std::optional<std::string> _literalArgument;
 
 		void _open(const std::filesystem::path &path);
 		void _execute(std::string line);
@@ -55,6 +55,8 @@ namespace vlr::debug
 		void setCancelHandler(std::function<void()> cancel);
 		void log(const std::string &message) const;
 		void submit(std::string command);
+		void submitInjected(std::string command);
+		[[nodiscard]] const std::optional<std::string> &literalArgument() const noexcept;
 		void start(const std::filesystem::path &path);
 		void stop();
 		void waitUntil(std::function<bool()> condition, std::string description = "game readiness");

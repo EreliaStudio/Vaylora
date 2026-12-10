@@ -1,0 +1,15 @@
+# Capture the actual menu, form, loading and first steps.
+gifshot-ui NewGame.gif 5000
+wait 600
+/click-widget --widget=main-menu/home/new-game
+wait 600
+/click-widget --widget=main-menu/new-game/name
+/type-text --text=Vaylora Demo
+wait 600
+/click-widget --widget=main-menu/new-game/create
+/wait-event --name=world.ready --failure=world.load-failed
+wait 500
+pressKey S
+wait 750
+releaseKey S
+wait 500

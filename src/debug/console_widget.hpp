@@ -18,8 +18,8 @@ namespace vlr::debug
 	{
 		spk::Panel _background{"Console background", this};
 		spk::ScrollArea<spk::TextArea> _history{"History", this};
-		spk::TextEdit _input{"Command", this};
-		spk::PushButton _execute{"Execute", this};
+		spk::TextEdit _input{"command", this};
+		spk::PushButton _execute{"execute", this};
 		spk::HorizontalLayout _commandLayout;
 		spk::VerticalLayout _layout;
 		std::deque<std::string> _lines;

@@ -26,6 +26,7 @@ namespace vlr::debug
 			int duration = 0;
 			int elapsed = 0;
 			int nextFrame = GifFrameMs;
+			bool wholeGame = false;
 			std::vector<sparkle_test::FramebufferImage> frames;
 		};
 	}
@@ -49,48 +50,54 @@ namespace vlr::debug
 			spk::DeviceContext device{keyboard, mouse};
 			MacroRuntime::Duration time{};
 
-			const auto render = [&] {
+			const auto render = [&](bool wholeGame) {
 				auto *world = game.world();
-				if (world == nullptr || !world->ready())
+				if (!wholeGame && (world == nullptr || !world->ready()))
 				{
 					throw std::runtime_error("Cannot capture an unloaded world");
 				}
 				gl.reset(vlr::Resolution);
-				world->refreshScene();
+				if (world != nullptr)
+				{
+					world->refreshScene();
+				}
 				spk::RenderSnapshot::Builder builder;
-				world->buildRenderSnapshot(builder);
+				if (wholeGame)
+				{
+					game.buildRenderSnapshot(builder);
+				}
+				else
+				{
+					world->buildRenderSnapshot(builder);
+				}
 				builder.build().execute(gl.renderContext());
 				gl.requireNoErrors();
 			};
 			game.setCaptureHandlers([&](const std::string &name) {
-				render();
+				render(false);
 				const auto path = output / name;
 				std::filesystem::create_directories(path.parent_path());
 				gl.save(path);
-			}, [&](const std::string &name, int milliseconds) {
-				render();
-				recordings.push_back({output / name, milliseconds, 0, GifFrameMs, {gl.capture()}});
+			}, [&](const std::string &name, int milliseconds, bool wholeGame) {
+				render(wholeGame);
+				recordings.push_back({output / name, milliseconds, 0, GifFrameMs, wholeGame, {gl.capture()}});
 			});
-			const auto advance = [&](MacroRuntime::Duration delta) {
+			const auto advance = [&](MacroRuntime::Duration delta, int loadingMilliseconds = 0) {
 				time += delta;
 				spk::UpdateContext context{time, delta, profiler};
 				game.updateState(context, device);
 				const auto milliseconds = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(delta).count());
-				bool rendered = false;
+
 				for (auto &recording : recordings)
 				{
 					if (recording.elapsed >= recording.duration)
 					{
 						continue;
 					}
-					recording.elapsed += milliseconds;
+					recording.elapsed += milliseconds + (recording.wholeGame ? loadingMilliseconds : 0);
 					if (recording.elapsed >= recording.nextFrame && recording.nextFrame < recording.duration)
 					{
-						if (!rendered)
-						{
-							render();
-							rendered = true;
-						}
+						render(recording.wholeGame);
 						recording.frames.push_back(gl.capture());
 						recording.nextFrame += GifFrameMs;
 					}
@@ -103,7 +110,7 @@ namespace vlr::debug
 			{
 				if (macro.awaitingCondition())
 				{
-					advance({});
+					advance({}, static_cast<int>(MaximumUpdate.count()));
 					std::this_thread::sleep_for(std::chrono::milliseconds(1));
 				}
 				else if (macro.remainingWait() > MacroRuntime::Duration::zero())

@@ -1,0 +1,21 @@
+/macro --file=common/enter-new-game.macro
+gifshot-ui ConsoleTeleport.gif 5200
+wait 400
+pressKey F8
+wait 120
+releaseKey F8
+wait 500
+/click-widget --widget=debug-console/command
+/type-text --text=/teleport 20.5 0 5.5
+wait 700
+/click-widget --widget=debug-console/execute
+wait 700
+assert player.position == 20.5 0 5.5
+pressKey F8
+wait 120
+releaseKey F8
+wait 500
+pressKey D
+wait 750
+releaseKey D
+wait 500

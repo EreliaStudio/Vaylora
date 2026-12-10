@@ -31,7 +31,7 @@ namespace vlr::debug
 	{
 		using Invocation = spk::CommandParser::Invocation;
 		_parser.addCommand({"macro", "Execute a macro file", {{"file", "Path to a macro"}}, [this](const Invocation &invocation) {
-								_open(_literalPath.value_or(invocation.get("file").front()));
+								_open(_literalArgument.value_or(invocation.get("file").front()));
 							}});
 		_parser.addCommand({"wait", "Wait for simulation time", {{"ms", "Milliseconds"}}, [this](const Invocation &invocation) {
 								_wait = milliseconds(invocation.get("ms").front());
@@ -121,7 +121,7 @@ namespace vlr::debug
 		_condition = {};
 		_conditionDescription.clear();
 		_eventCursor.clear();
-		_literalPath.reset();
+		_literalArgument.reset();
 		_keyboard = spk::Keyboard{};
 		if (_cancel)
 		{
@@ -162,6 +162,21 @@ namespace vlr::debug
 		_error.clear();
 		_eventCursor = Services::MacroEventService::snapshot();
 		_commands.push_back(std::move(command));
+	}
+
+	void MacroRuntime::submitInjected(std::string command)
+	{
+		if (!busy())
+		{
+			submit(std::move(command));
+			return;
+		}
+		_commands.push_front(std::move(command));
+	}
+
+	const std::optional<std::string> &MacroRuntime::literalArgument() const noexcept
+	{
+		return _literalArgument;
 	}
 
 	void MacroRuntime::stop()
@@ -207,11 +222,21 @@ namespace vlr::debug
 			{
 				path = path.substr(1, path.size() - 2);
 			}
-			_literalPath = std::move(path);
+			_literalArgument = std::move(path);
 			line = "/macro --file=path";
 		}
+		constexpr std::string_view TextPrefix = "/type-text --text=";
+		if (line.starts_with(TextPrefix))
+		{
+			_literalArgument = line.substr(TextPrefix.size());
+			if (_literalArgument->ends_with('\r'))
+			{
+				_literalArgument->pop_back();
+			}
+			line = "/type-text --text=literal";
+		}
 		const auto result = _parser.execute(line);
-		_literalPath.reset();
+		_literalArgument.reset();
 		if (result.status == spk::CommandParser::Status::HelpRequested)
 		{
 			log(_parser.help(result.command));
@@ -250,7 +275,13 @@ namespace vlr::debug
 			}
 			for (std::size_t count = 0; count < CommandsPerUpdate && _wait == Duration::zero() && !_condition; ++count)
 			{
-				if (!_stack.empty())
+				if (!_commands.empty())
+				{
+					auto command = std::move(_commands.front());
+					_commands.pop_front();
+					_execute(std::move(command));
+				}
+				else if (!_stack.empty())
 				{
 					std::string line;
 					if (std::getline(_stack.back().stream, line))
@@ -267,12 +298,7 @@ namespace vlr::debug
 						_stack.pop_back();
 					}
 				}
-				else if (!_commands.empty())
-				{
-					auto command = std::move(_commands.front());
-					_commands.pop_front();
-					_execute(std::move(command));
-				}
+
 				else
 				{
 					break;

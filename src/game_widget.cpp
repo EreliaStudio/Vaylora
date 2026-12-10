@@ -16,7 +16,14 @@ namespace vlr
 		spk::Widget("Game", parent),
 		_menu(this, configuration, configurationPath, [this](std::filesystem::path path) { _pendingWorld = std::move(path); }, std::move(quit), saveDirectory)
 #ifdef VLR_ENABLE_MACROS
-		, _console(this, [this](std::string command) { _macro.submit(std::move(command)); }),
+		, _console(this, [this](std::string command) { if (_injectingClick)
+			{
+				_macro.submitInjected(std::move(command));
+			}
+			else
+			{
+				_macro.submit(std::move(command));
+			} }),
 		_macro([this](const std::string &message) { _console.append(message); })
 #endif
 	{
@@ -105,8 +112,21 @@ namespace vlr
 			}
 		});
 		parser.addCommand({"click-widget", "Click the visible center of a widget path", {{"widget", "Widget path"}}, [this](const Invocation &invocation) {
-								_console.deactivate();
-								_widgetInput.clickWidget(invocation.get("widget").front());
+								const auto &path = invocation.get("widget").front();
+								if (!path.starts_with("debug-console/"))
+								{
+									_console.deactivate();
+								}
+								_injectingClick = true;
+								try
+								{
+									_widgetInput.clickWidget(path);
+								} catch (...)
+								{
+									_injectingClick = false;
+									throw;
+								}
+								_injectingClick = false;
 							}});
 		parser.addCommand({"click-at", "Click game-relative pixel coordinates", {{"position", "X Y", 2}}, [this](const Invocation &invocation) {
 								const auto &position = invocation.get("position");
@@ -123,8 +143,7 @@ namespace vlr
 								_widgetInput.clickAt({parse(position.at(0)), parse(position.at(1))});
 							}});
 		parser.addCommand({"type-text", "Send text input to the focused widget", {{"text", "Text"}}, [this](const Invocation &invocation) {
-								_console.deactivate();
-								_widgetInput.typeText(invocation.get("text").front(), _macro.keyboard());
+								_widgetInput.typeText(_macro.literalArgument().value_or(invocation.get("text").front()), _macro.keyboard());
 							}});
 		parser.addCommand({"teleport", "Move the player to a loaded surface", {{"position", "X Y Z", 3}}, [this](const Invocation &invocation) {
 								_requireWorld().requestTeleport(vector(invocation.get("position")));
@@ -173,26 +192,35 @@ namespace vlr
 									_macro.log("Snapshot skipped: capture is available in the automated test runner only");
 								}
 							}});
-		parser.addCommand({"gifshot", "Record a GIF during automated testing", {{"file", "Capture path"}, {"ms", "Duration"}}, [this](const Invocation &invocation) {
-								const auto duration = number(invocation.get("ms").front());
-								if (duration <= 0 || duration > 3600000 || std::floor(duration) != duration)
-								{
-									throw std::runtime_error("Invalid recording duration");
-								}
-								if (_gifshot)
-								{
-									_gifshot(invocation.get("file").front(), static_cast<int>(duration));
-								}
-								else
-								{
-									_macro.log("GIF skipped: capture is available in the automated test runner only");
-								}
+		const auto captureGif = [this](const Invocation &invocation, bool wholeGame) {
+			const auto duration = number(invocation.get("ms").front());
+			if (duration <= 0 || duration > 3600000 || std::floor(duration) != duration)
+			{
+				throw std::runtime_error("Invalid recording duration");
+			}
+			if (_gifshot)
+			{
+				_gifshot(invocation.get("file").front(), static_cast<int>(duration), wholeGame);
+			}
+			else
+			{
+				_macro.log("GIF skipped: capture is available in the automated test runner only");
+			}
+		};
+		parser.addCommand({"gifshot", "Record the world during automated testing", {{"file", "Capture path"}, {"ms", "Duration"}}, [captureGif](const Invocation &invocation) {
+								captureGif(invocation, false);
 							}});
+		parser.addCommand({"gifshot-ui", "Record the entire game including menus and HUD", {{"file", "Capture path"}, {"ms", "Duration"}}, [captureGif](const Invocation &invocation) {
+								captureGif(invocation, true);
+							}});
+
 	}
 
 	void GameWidget::_updateState(spk::UpdateContext &context, spk::DeviceContext &device)
 	{
-		const bool down = Services::ActionMapper.control("ToggleConsole").matches(device);
+		const spk::DeviceContext simulated{_macro.keyboard(), device.mouse};
+		const auto &toggle = Services::ActionMapper.control("ToggleConsole");
+		const bool down = toggle.matches(device) || (_macro.busy() && toggle.matches(simulated));
 		if (down && !_consoleKeyDown)
 		{
 			_console.toggle();
@@ -217,7 +245,7 @@ namespace vlr
 		return _world.get();
 	}
 
-	void GameWidget::setCaptureHandlers(std::function<void(const std::string &)> snapshot, std::function<void(const std::string &, int)> gifshot)
+	void GameWidget::setCaptureHandlers(std::function<void(const std::string &)> snapshot, std::function<void(const std::string &, int, bool)> gifshot)
 	{
 		_snapshot = std::move(snapshot);
 		_gifshot = std::move(gifshot);

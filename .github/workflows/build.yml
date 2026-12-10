@@ -94,7 +94,7 @@ jobs:
             foreach ($macro in $macros) {
               Write-Host "Running macro: $($macro.FullName)"
               foreach ($line in Get-Content $macro.FullName) {
-                if ($line -match '^\s*(snapshot|gifshot)\s+(\S+)') {
+                if ($line -match '^\s*(snapshot|gifshot-ui|gifshot)\s+(\S+)') {
                   $name = $Matches[2]
                   if ($expected.ContainsKey($name)) { throw "Duplicate capture: $name" }
                   $expected[$name] = $Matches[1]
@@ -113,7 +113,7 @@ jobs:
             if ($bytes.Length -lt 16) { throw "Empty or truncated capture: $name" }
             $header = [System.BitConverter]::ToString($bytes, 0, 8)
             if ($expected[$name] -eq 'snapshot' -and $header -ne '89-50-4E-47-0D-0A-1A-0A') { throw "Invalid PNG: $name" }
-            if ($expected[$name] -eq 'gifshot' -and (!$header.StartsWith('47-49-46-38-39-61') -and !$header.StartsWith('47-49-46-38-37-61'))) { throw "Invalid GIF: $name" }
+            if ($expected[$name] -in @('gifshot','gifshot-ui') -and (!$header.StartsWith('47-49-46-38-39-61') -and !$header.StartsWith('47-49-46-38-37-61'))) { throw "Invalid GIF: $name" }
             Write-Host "Verified capture: $name ($($bytes.Length) bytes)"
           }
           Write-Host "Verified $($expected.Count) captures" 

@@ -24,8 +24,9 @@ namespace vlr
 		debug::MacroRuntime::Duration _previousDelta{};
 		spk::Keyboard _neutralKeyboard;
 		bool _consoleKeyDown = false;
+		bool _injectingClick = false;
 		std::function<void(const std::string &)> _snapshot;
-		std::function<void(const std::string &, int)> _gifshot;
+		std::function<void(const std::string &, int, bool)> _gifshot;
 
 		void _registerCommands();
 		WorldWidget &_requireWorld();
@@ -44,7 +45,7 @@ namespace vlr
 #ifdef VLR_ENABLE_MACROS
 		debug::MacroRuntime &macro() noexcept;
 		WorldWidget *world() noexcept;
-		void setCaptureHandlers(std::function<void(const std::string &)> snapshot, std::function<void(const std::string &, int)> gifshot);
+		void setCaptureHandlers(std::function<void(const std::string &)> snapshot, std::function<void(const std::string &, int, bool)> gifshot);
 #endif
 	};
 }

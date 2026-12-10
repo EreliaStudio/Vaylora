@@ -1,0 +1,11 @@
+/macro --file=common/enter-new-game.macro
+teleport 14.5 0 20.5
+pressKey F7
+wait 120
+releaseKey F7
+gifshot-ui ChunkStreaming.gif 7200
+wait 500
+pressKey D
+wait 6000
+releaseKey D
+wait 700

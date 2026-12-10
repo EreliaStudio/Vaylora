@@ -7,7 +7,7 @@ Open or close the HUD console with F8. Enter a command in the input field and pr
 - `/stop` cancels the scenario and releases simulated keys.
 - `/click-widget --widget=main-menu/home/new-game` clicks the visible center of a named widget, using the normal Sparkle mouse events.
 - `/click-at 480 270` clicks pixel coordinates relative to the game viewport.
-- `/type-text --text=MacroTest` sends text-input events to the focused widget (one parser token).
+- `/type-text --text=MacroTest` sends text-input events to the focused widget (including spaces).
 - `/wait-event --name=world.ready --failure=world.load-failed` waits for a named debug event, optionally aborting on a failure event.
 - `/teleport 5.5 0 1.5` requests a teleport and waits for streaming without blocking updates.
 
@@ -30,3 +30,5 @@ A scenario can consume that event with:
 ```
 
 No event registration or game-specific parser command is required. Names are case-sensitive. Each root scenario starts with a snapshot of the event counters; events from before that snapshot are ignored. Events emitted during the scenario are buffered even if the wait has not been reached yet. Each wait consumes one occurrence of the specified event, and nested macros share the same cursor. The service uses Sparkle ProtectedData so worker threads can safely emit events. On a matching optional failure event the scenario aborts with the event name. Stopping or finishing a scenario discards its cursor. In Release, the emission macro expands to a no-op without evaluating the argument, and the service itself is not declared or compiled.
+
+The `gifshot-ui` command records the full widget tree, including menus and the debug console. `gifshot` continues to capture the world only. The demo scenarios use synthetic input to exercise the actual new-game form, console submission, and exploration across chunk boundaries. During asynchronous barriers, UI captures continue while simulation time is held for deterministic assertions. Synthetic console submissions are queued into the current scenario before the next macro line; ordinary live submissions remain rejected while a macro is running (except `/stop`).

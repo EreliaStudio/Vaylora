@@ -1,6 +1,6 @@
 #pragma once
 #include "world/voxel/chunk.hpp"
-#include "navigation/navigation_graph.hpp"
+#include "../navigation/navigation_graph.hpp"
 
 namespace vlr {
 class VLRChunk : public spk::World::Voxel::Chunk<16,16,16> {

@@ -18,7 +18,7 @@ protected:
         if(_progress>=1.f) return;
         _progress=std::min(1.f,_progress+std::chrono::duration<float>(context.deltaTime).count()/Duration);
         const float t=_progress*_progress*(3.f-2.f*_progress);
-        owner()->transform().place(_start+(_target-_start)*t);
+        owner()->transform().place(_start+spk::Vector3{(_target.x-_start.x)*t,(_target.y-_start.y)*t,(_target.z-_start.z)*t});
         if(_progress>=1.f) Services::EventCenter::PlayerMovementFinished.trigger(_target);
     }
 public:

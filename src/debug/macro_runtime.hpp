@@ -2,6 +2,7 @@
 
 #ifdef VLR_ENABLE_MACROS
 #	include "input/keyboard.hpp"
+#	include "services/macro_event_service.hpp"
 #	include "system/command_parser.hpp"
 #	include <chrono>
 #	include <deque>
@@ -35,6 +36,8 @@ namespace vlr::debug
 		std::deque<std::string> _commands;
 		Duration _wait{};
 		std::function<bool()> _condition;
+		std::string _conditionDescription;
+		Services::MacroEventService::Cursor _eventCursor;
 		std::chrono::steady_clock::time_point _deadline;
 		Output _output;
 		std::function<void()> _cancel;
@@ -54,7 +57,7 @@ namespace vlr::debug
 		void submit(std::string command);
 		void start(const std::filesystem::path &path);
 		void stop();
-		void waitUntil(std::function<bool()> condition);
+		void waitUntil(std::function<bool()> condition, std::string description = "game readiness");
 		void update(Duration elapsed);
 		[[nodiscard]] bool busy() const noexcept;
 		[[nodiscard]] bool awaitingCondition() const noexcept;

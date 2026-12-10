@@ -3,4 +3,4 @@
 /click-widget --widget=main-menu/new-game/name
 /type-text --text=MacroTest
 /click-widget --widget=main-menu/new-game/create
-/wait-world-ready
+/wait-event --name=world.ready --failure=world.load-failed

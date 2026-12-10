@@ -24,7 +24,6 @@ namespace vlr
 		debug::MacroRuntime::Duration _previousDelta{};
 		spk::Keyboard _neutralKeyboard;
 		bool _consoleKeyDown = false;
-		bool _loadFailed = false;
 		std::function<void(const std::string &)> _snapshot;
 		std::function<void(const std::string &, int)> _gifshot;
 

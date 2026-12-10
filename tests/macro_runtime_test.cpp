@@ -77,3 +77,63 @@ TEST_F(MacroRuntimeTest, WaitsForReadinessWithoutBlockingAndCanCancel)
 	EXPECT_FALSE(_runtime.busy());
 	EXPECT_EQ(_runtime.keyboard()[spk::Keyboard::E], spk::InputState::Up);
 }
+
+TEST_F(MacroRuntimeTest, WaitEventIgnoresEarlierScenariosAndUnrelatedEvents)
+{
+	VLR_MACRO_EVENT("test.ready");
+	std::ofstream(_directory / "event.macro") << "/wait-event --name=test.ready\n/pressKey D\n/wait 100\n";
+	_runtime.start(_directory / "event.macro");
+	_runtime.update(0ms);
+	ASSERT_TRUE(_runtime.awaitingCondition());
+	VLR_MACRO_EVENT("test.unrelated");
+	_runtime.update(0ms);
+	EXPECT_TRUE(_runtime.awaitingCondition());
+	EXPECT_EQ(_runtime.keyboard()[spk::Keyboard::D], spk::InputState::Up);
+	VLR_MACRO_EVENT("test.ready");
+	_runtime.update(0ms);
+	EXPECT_FALSE(_runtime.awaitingCondition());
+	EXPECT_EQ(_runtime.keyboard()[spk::Keyboard::D], spk::InputState::Down);
+}
+
+TEST_F(MacroRuntimeTest, WaitEventConsumesBufferedOccurrencesOnceAcrossNestedMacros)
+{
+	_runtime.parser().addCommand({"signal", "Emit test events", {}, [](const spk::CommandParser::Invocation &) {
+									VLR_MACRO_EVENT("test.buffered");
+									VLR_MACRO_EVENT("test.buffered");
+								}});
+	std::ofstream(_directory / "child.macro") << "/wait-event --name=test.buffered\n";
+	std::ofstream(_directory / "parent.macro") << "/signal\n/macro --file=child.macro\n/wait-event --name=test.buffered\n/wait-event --name=test.buffered\n";
+	_runtime.start(_directory / "parent.macro");
+	_runtime.update(0ms);
+	for (int step = 0; step < 3; ++step)
+	{
+		_runtime.update(0ms);
+	}
+	ASSERT_TRUE(_runtime.awaitingCondition());
+	VLR_MACRO_EVENT("test.buffered");
+	_runtime.update(0ms);
+	EXPECT_FALSE(_runtime.busy());
+	EXPECT_TRUE(_runtime.error().empty());
+}
+
+TEST_F(MacroRuntimeTest, FailureEventAbortsWaitAndCancellationDiscardsOldEvents)
+{
+	_runtime.submit("/wait-event --name=test.success --failure=test.failure");
+	_runtime.update(0ms);
+	VLR_MACRO_EVENT("test.failure");
+	_runtime.update(0ms);
+	EXPECT_FALSE(_runtime.busy());
+	EXPECT_NE(_runtime.error().find("test.failure"), std::string::npos);
+
+	_runtime.submit("/wait-event --name=test.success");
+	_runtime.update(0ms);
+	VLR_MACRO_EVENT("test.success");
+	_runtime.stop();
+	_runtime.submit("/wait-event --name=test.success");
+	_runtime.update(0ms);
+	EXPECT_TRUE(_runtime.awaitingCondition());
+	VLR_MACRO_EVENT("test.success");
+	_runtime.update(0ms);
+	EXPECT_FALSE(_runtime.busy());
+	EXPECT_TRUE(_runtime.error().empty());
+}

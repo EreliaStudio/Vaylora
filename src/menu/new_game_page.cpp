@@ -1,5 +1,6 @@
 #include "menu/new_game_page.hpp"
 #include "services/translator.hpp"
+#include "services/macro_event_service.hpp"
 #include <array>
 #include <exception>
 #include <utility>
@@ -30,6 +31,7 @@ namespace vlr
 					_depth.valueEdit().validationState() == spk::TextEdit::ValidationState::Invalid)
 				{
 					_status.setText(Services::Translator.translate("menu.invalid_configuration"));
+					VLR_MACRO_EVENT("world.load-failed");
 					return;
 				}
 				start(_saves.create(_name.textAsUTF8(), world));
@@ -37,6 +39,7 @@ namespace vlr
 			} catch (const std::exception &)
 			{
 				_status.setText(Services::Translator.translate("menu.create_failed"));
+				VLR_MACRO_EVENT("world.load-failed");
 			}
 		});
 		_backContract = _back.subscribeToClick(std::move(back));

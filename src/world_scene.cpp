@@ -1,4 +1,5 @@
 #include "world_scene.hpp"
+#include "services/macro_event_service.hpp"
 #include "collision/chunk_collider.hpp"
 #include "collision/mesh_collider.hpp"
 #include "container/json/object.hpp"
@@ -176,6 +177,7 @@ namespace vlr
 		}
 		_player->body().entity().activate();
 		_actorsReady = true;
+		VLR_MACRO_EVENT("world.ready");
 	}
 
 	void WorldScene::updateState(UpdateContext &context, const DeviceContext &device)

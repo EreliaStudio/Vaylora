@@ -132,6 +132,7 @@ jobs:
           $binary = [System.IO.File]::ReadAllBytes("build/Release/Vaylora.exe")
           $text = [System.Text.Encoding]::ASCII.GetString($binary)
           if ($text.Contains("Debug macro scenario file")) { throw "Release contains macro CLI" }
+          if ($text.Contains("world.ready") -or $text.Contains("world.load-failed") -or $text.Contains("Wait for a named debug event")) { throw "Release contains macro event instrumentation" }
           $PSNativeCommandUseErrorActionPreference = $false
           & build/Release/Vaylora.exe --help --macro-file forbidden.macro
           if ($LASTEXITCODE -eq 0) { throw "Release accepted a Debug-only option" }

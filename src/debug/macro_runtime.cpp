@@ -36,6 +36,22 @@ namespace vlr::debug
 		_parser.addCommand({"wait", "Wait for simulation time", {{"ms", "Milliseconds"}}, [this](const Invocation &invocation) {
 								_wait = milliseconds(invocation.get("ms").front());
 							}});
+		_parser.addCommand({"wait-event", "Wait for a named debug event", {{"name", "Event name"}, {"failure", "Optional failure event", 1, {}, true}}, [this](const Invocation &invocation) {
+								const auto name = invocation.get("name").front();
+								const auto failure = invocation.parameters.find("failure");
+								const auto failureName = failure == invocation.parameters.end() ? std::string{} : failure->second.front();
+								if (name.empty() || name == failureName)
+								{
+									throw std::runtime_error("Invalid event names");
+								}
+								waitUntil([this, name, failureName] {
+									if (!failureName.empty() && Services::MacroEventService::consume(_eventCursor, failureName))
+									{
+										throw std::runtime_error("Received failure event: " + failureName);
+									}
+									return Services::MacroEventService::consume(_eventCursor, name);
+								}, "event '" + name + "'");
+							}});
 		const auto keyCommand = [this](const Invocation &invocation, spk::InputState state) {
 			const auto &name = invocation.get("key").front();
 			const auto key = spk::fromString(std::string_view{name});
@@ -103,6 +119,8 @@ namespace vlr::debug
 		_commands.clear();
 		_wait = {};
 		_condition = {};
+		_conditionDescription.clear();
+		_eventCursor.clear();
 		_literalPath.reset();
 		_keyboard = spk::Keyboard{};
 		if (_cancel)
@@ -125,6 +143,7 @@ namespace vlr::debug
 			throw std::runtime_error("A macro is already running");
 		}
 		_error.clear();
+		_eventCursor = Services::MacroEventService::snapshot();
 		_open(path);
 	}
 
@@ -141,6 +160,7 @@ namespace vlr::debug
 			return;
 		}
 		_error.clear();
+		_eventCursor = Services::MacroEventService::snapshot();
 		_commands.push_back(std::move(command));
 	}
 
@@ -150,9 +170,10 @@ namespace vlr::debug
 		log("Macro stopped");
 	}
 
-	void MacroRuntime::waitUntil(std::function<bool()> condition)
+	void MacroRuntime::waitUntil(std::function<bool()> condition, std::string description)
 	{
 		_condition = std::move(condition);
+		_conditionDescription = std::move(description);
 		_deadline = std::chrono::steady_clock::now() + ConditionTimeout;
 	}
 
@@ -220,11 +241,12 @@ namespace vlr::debug
 				{
 					if (std::chrono::steady_clock::now() >= _deadline)
 					{
-						throw std::runtime_error("Timed out waiting for game readiness");
+						throw std::runtime_error("Timed out waiting for " + _conditionDescription);
 					}
 					return;
 				}
 				_condition = {};
+				_conditionDescription.clear();
 			}
 			for (std::size_t count = 0; count < CommandsPerUpdate && _wait == Duration::zero() && !_condition; ++count)
 			{
@@ -259,6 +281,7 @@ namespace vlr::debug
 			if (!busy())
 			{
 				_keyboard = spk::Keyboard{};
+				_eventCursor.clear();
 				log("Command sequence finished");
 			}
 		} catch (const std::exception &error)

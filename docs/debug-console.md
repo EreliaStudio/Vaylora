@@ -8,9 +8,25 @@ Open or close the HUD console with F8. Enter a command in the input field and pr
 - `/click-widget --widget=main-menu/home/new-game` clicks the visible center of a named widget, using the normal Sparkle mouse events.
 - `/click-at 480 270` clicks pixel coordinates relative to the game viewport.
 - `/type-text --text=MacroTest` sends text-input events to the focused widget (one parser token).
-- `/wait-world-ready` waits until the game requested through the UI is ready.
+- `/wait-event --name=world.ready --failure=world.load-failed` waits for a named debug event, optionally aborting on a failure event.
 - `/teleport 5.5 0 1.5` requests a teleport and waits for streaming without blocking updates.
 
 A macro may invoke another macro using the same /macro command. Relative paths in a macro are resolved relative to its containing file. Recursive calls are rejected. The caller resumes when the nested file completes. Legacy positional commands are accepted alongside slash-prefixed commands.
 
-Wait durations use elapsed simulation time, and world readiness is a condition evaluated on subsequent updates. The shared `common/enter-new-game.macro` clicks New game, clicks the name field, types a name, clicks Create, and waits for streaming. It starts from the main menu; it no longer bypasses the form. Named widget paths are independent of translations and window size. Automated runs use a temporary save directory, whereas the live game uses the regular save directory. Synthetic input is delivered to Sparkle widget dispatch, not to the operating system cursor. The automated runner drives the same GameWidget and command runtime with deterministic update intervals. Snapshot and GIF capture remain automated-runner-only; in the live console these commands report that capture is skipped. Console and macro runtime are compiled only in Debug.
+Wait durations use elapsed simulation time. Event waits yield to the game loop and time out after 30 seconds of real time. The shared `common/enter-new-game.macro` clicks New game, clicks the name field, types a name, clicks Create, and waits for streaming. It starts from the main menu; it no longer bypasses the form. Named widget paths are independent of translations and window size. Automated runs use a temporary save directory, whereas the live game uses the regular save directory. Synthetic input is delivered to Sparkle widget dispatch, not to the operating system cursor. The automated runner drives the same GameWidget and command runtime with deterministic update intervals. Snapshot and GIF capture remain automated-runner-only; in the live console these commands report that capture is skipped. Console and macro runtime are compiled only in Debug.
+
+## Instrumenting gameplay with debug events
+
+Include `services/macro_event_service.hpp` and emit an event after the relevant state has been committed:
+
+```cpp
+VLR_MACRO_EVENT("world.ready");
+```
+
+A scenario can consume that event with:
+
+```text
+/wait-event --name=world.ready
+```
+
+No event registration or game-specific parser command is required. Names are case-sensitive. Each root scenario starts with a snapshot of the event counters; events from before that snapshot are ignored. Events emitted during the scenario are buffered even if the wait has not been reached yet. Each wait consumes one occurrence of the specified event, and nested macros share the same cursor. The service uses Sparkle ProtectedData so worker threads can safely emit events. On a matching optional failure event the scenario aborts with the event name. Stopping or finishing a scenario discards its cursor. In Release, the emission macro expands to a no-op without evaluating the argument, and the service itself is not declared or compiled.

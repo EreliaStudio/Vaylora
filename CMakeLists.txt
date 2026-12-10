@@ -51,6 +51,7 @@ if(BUILD_TESTING)
     add_executable(VayloraUnitTests
         tests/world_test.cpp
         tests/save_repository_test.cpp
+        tests/macro_event_release_test.cpp
         src/save/save_repository.cpp
         src/movement/system.cpp
         tests/navigation_graph_test.cpp

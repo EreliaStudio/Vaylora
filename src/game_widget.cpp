@@ -2,6 +2,7 @@
 #include "core/context/update_context.hpp"
 #include "input/device_context.hpp"
 #include "services/action_mapper.hpp"
+#include "services/macro_event_service.hpp"
 #include <exception>
 #ifdef VLR_ENABLE_MACROS
 #	include <cmath>
@@ -54,17 +55,12 @@ namespace vlr
 		{
 			auto world = std::make_unique<WorldWidget>(this, *path);
 			_world = std::move(world);
-#ifdef VLR_ENABLE_MACROS
-			_loadFailed = false;
-#endif
 			_world->setGeometry(geometry().atOrigin());
 			_menu.deactivate();
 		} catch (const std::exception &)
 		{
 			_world.reset();
-#ifdef VLR_ENABLE_MACROS
-			_loadFailed = true;
-#endif
+			VLR_MACRO_EVENT("world.load-failed");
 			_menu.activate();
 			_menu.showLoadError();
 		}
@@ -129,19 +125,6 @@ namespace vlr
 		parser.addCommand({"type-text", "Send text input to the focused widget", {{"text", "Text"}}, [this](const Invocation &invocation) {
 								_console.deactivate();
 								_widgetInput.typeText(invocation.get("text").front(), _macro.keyboard());
-							}});
-		parser.addCommand({"wait-world-ready", "Wait for the requested world to finish loading", {}, [this](const Invocation &) {
-								if (!_pendingWorld && !_world)
-								{
-									throw std::runtime_error("No game load was requested");
-								}
-								_macro.waitUntil([this] {
-									if (_loadFailed)
-									{
-										throw std::runtime_error("Unable to load game");
-									}
-									return !_pendingWorld && _world && _world->ready();
-								});
 							}});
 		parser.addCommand({"teleport", "Move the player to a loaded surface", {{"position", "X Y Z", 3}}, [this](const Invocation &invocation) {
 								_requireWorld().requestTeleport(vector(invocation.get("position")));

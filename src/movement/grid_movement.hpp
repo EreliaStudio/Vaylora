@@ -2,7 +2,6 @@
 #include "math/vector3.hpp"
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <stdexcept>
 
 namespace vlr
@@ -54,8 +53,7 @@ namespace vlr
 		}
 		[[nodiscard]] spk::Vector3 position() const noexcept
 		{
-			const float t = progress();
-			return {std::lerp(_source.x, _target.x, t), std::lerp(_source.y, _target.y, t), std::lerp(_source.z, _target.z, t)};
+			return spk::Vector3::lerp(_source, _target, progress());
 		}
 		void start(const spk::Vector3 &source, const spk::Vector3 &target)
 		{

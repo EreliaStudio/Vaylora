@@ -91,3 +91,14 @@ the info attachment for placement and transitions. The movement component reads
 move speed at the beginning of each authorized transition. The flat-world generator currently
 only generates vertical chunk layers -1 and 0, so ungenerated space above them
 is treated as air. This is a sampled clearance test, not a full body sweep.
+
+## Player camera control
+
+PlayerController owns the camera turn state and first-person toggle. Its cardinal
+orientation (North, West, South, East) maps local movement input to world axes
+using sign changes and axis swaps; no trigonometry is needed for movement.
+During a 500 ms quarter-turn the input orientation changes at the halfway point,
+while camera rendering uses the smooth interpolated yaw. Holding a turn key
+only starts one turn until released. WorldWidget supplies the camera entity and
+handles player renderer visibility; the controller applies the camera pose.
+First-person and third-person views face the same cardinal direction.

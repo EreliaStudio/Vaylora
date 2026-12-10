@@ -71,14 +71,6 @@ namespace vlr
 		EngineWidget _viewport;
 		vlr::ShortcutCenter _shortcuts{this};
 		std::unique_ptr<vlr::WorldDebugScreen> _debug;
-		bool _previousF = false;
-		bool _firstPerson = false;
-		float _cameraYaw = 0.f;
-		float _cameraFrom = 0.f;
-		float _cameraTo = 0.f;
-		float _cameraProgress = 1.f;
-		bool _previousA = false;
-		bool _previousE = false;
 
 		template <typename TEntity>
 		TEntity &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color, Movement::Duration moveSpeed)
@@ -166,22 +158,30 @@ namespace vlr
 
 		void camera()
 		{
-			if (!_player)
+			if (_player)
 			{
-				return;
+				_player->controller().applyCamera(_camera);
 			}
-			const auto position = _player->transform().position();
-			const auto eye = position + (_firstPerson ? Vector3{0, 0.65f, 0} : Vector3{9.f * std::sin(_cameraYaw), 7.0f, 9.f * std::cos(_cameraYaw)});
-			const auto target = position + (_firstPerson ? Vector3{std::sin(_cameraYaw), 0.65f, -std::cos(_cameraYaw)} : Vector3{0, 0.4f, 0});
-			_camera.transform().place(eye);
-			_camera.transform().setRotation(Quaternion::lookAt(eye, target));
 		}
 
 		void updateWorld(UpdateContext &context, const DeviceContext &device)
 		{
 			if (_player)
 			{
-				_player->controller().sampleInput(device, _cameraYaw);
+				auto &controller = _player->controller();
+				const bool wasFirstPerson = controller.firstPerson();
+				controller.sampleInput(device, context.deltaTime);
+				if (controller.firstPerson() != wasFirstPerson)
+				{
+					if (controller.firstPerson())
+					{
+						_playerRenderer->deactivate();
+					}
+					else
+					{
+						_playerRenderer->activate();
+					}
+				}
 			}
 			const bool wasMoving = _player && _player->movement().moving();
 			_engine.updateState(context);
@@ -197,27 +197,6 @@ namespace vlr
 			_playerRenderer->setColor((wasMoving || _player->movement().moving()) ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
 		}
 
-		void requestCameraTurn(int direction)
-		{
-			if (_cameraProgress < 1.f)
-			{
-				return;
-			}
-			_cameraFrom = _cameraYaw;
-			_cameraTo = _cameraYaw + direction * std::numbers::pi_v<float> / 2.f;
-			_cameraProgress = 0.f;
-		}
-		void advanceCamera(float seconds)
-		{
-			if (_cameraProgress >= 1.f)
-			{
-				return;
-			}
-			_cameraProgress = std::min(1.f, _cameraProgress + seconds / .5f);
-			const float t = _cameraProgress * _cameraProgress * (3.f - 2.f * _cameraProgress);
-			_cameraYaw = std::lerp(_cameraFrom, _cameraTo, t);
-		}
-
 	protected:
 		void _onGeometryChange() override
 		{
@@ -230,33 +209,6 @@ namespace vlr
 
 		void _updateState(UpdateContext &context, DeviceContext &device) override
 		{
-			const bool a = vlr::Services::ActionMapper.control("RotateCameraLeft").matches(device);
-			const bool e = vlr::Services::ActionMapper.control("RotateCameraRight").matches(device);
-			if (a && !_previousA)
-			{
-				requestCameraTurn(-1);
-			}
-			else if (e && !_previousE)
-			{
-				requestCameraTurn(1);
-			}
-			_previousA = a;
-			_previousE = e;
-			advanceCamera(std::chrono::duration<float>(context.deltaTime).count());
-			const bool toggle = vlr::Services::ActionMapper.control("ToggleCameraMode").matches(device);
-			if (toggle && !_previousF)
-			{
-				_firstPerson = !_firstPerson;
-				if (_firstPerson)
-				{
-					_playerRenderer->deactivate();
-				}
-				else
-				{
-					_playerRenderer->activate();
-				}
-			}
-			_previousF = toggle;
 			updateWorld(context, device);
 			camera();
 		}
@@ -278,7 +230,7 @@ namespace vlr
 
 		float cameraYawDegrees() const
 		{
-			return _cameraYaw * 180.f / std::numbers::pi_v<float>;
+			return _player->controller().cameraYaw() * 180.f / std::numbers::pi_v<float>;
 		}
 		Vector3 playerPosition() const
 		{

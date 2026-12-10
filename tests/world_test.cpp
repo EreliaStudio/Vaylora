@@ -618,3 +618,73 @@ TEST(World, MeasuresHeadroomAndFiltersByEntityHeight)
 	EXPECT_EQ(small.transform().position(), (spk::Vector3{1.5f, 0.f, .5f}));
 	EXPECT_EQ(tall.transform().position(), (spk::Vector3{.5f, 0.f, 2.5f}));
 }
+
+TEST(PlayerController, CardinalCameraInputAndSmoothTurns)
+{
+	using namespace std::chrono_literals;
+	using Orientation = vlr::PlayerController::CameraOrientation;
+	vlr::Services::ActionMapper.load();
+	vlr::Player player("Player", 250ms);
+	auto &controller = player.controller();
+	spk::Keyboard keyboard;
+	spk::Mouse mouse;
+	spk::DeviceContext device{keyboard, mouse};
+	spk::Vector3 requested{};
+	auto contract = vlr::Services::EventCenter::EntityMovementRequested.subscribe([&](spk::Entity3D *entity, spk::Vector3 direction) {
+		EXPECT_EQ(entity, &player);
+		requested = direction;
+	});
+	const auto update = [&](std::chrono::steady_clock::duration delta) {
+		controller.sampleInput(device, delta);
+	};
+	keyboard[spk::Keyboard::Z] = spk::InputState::Down;
+	update(1ms);
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::North);
+	EXPECT_EQ(requested, (spk::Vector3{0, 0, -1}));
+	keyboard[spk::Keyboard::E] = spk::InputState::Down;
+	update(249ms);
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::North);
+	EXPECT_EQ(requested, (spk::Vector3{0, 0, -1}));
+	update(1ms);
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::West);
+	EXPECT_EQ(requested, (spk::Vector3{-1, 0, 0}));
+	EXPECT_NEAR(controller.cameraYaw(), std::numbers::pi_v<float> / 4.f, .000001f);
+	update(250ms);
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::West);
+	update(500ms);
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::West);
+	const auto turnRight = [&] {
+		keyboard[spk::Keyboard::E] = spk::InputState::Up;
+		update(1ms);
+		keyboard[spk::Keyboard::E] = spk::InputState::Down;
+		update(500ms);
+	};
+	turnRight();
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::South);
+	EXPECT_EQ(requested, (spk::Vector3{0, 0, 1}));
+	turnRight();
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::East);
+	EXPECT_EQ(requested, (spk::Vector3{1, 0, 0}));
+	turnRight();
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::North);
+	EXPECT_EQ(requested, (spk::Vector3{0, 0, -1}));
+	keyboard[spk::Keyboard::E] = spk::InputState::Up;
+	keyboard[spk::Keyboard::A] = spk::InputState::Down;
+	update(500ms);
+	EXPECT_EQ(controller.cameraOrientation(), Orientation::East);
+	EXPECT_EQ(requested, (spk::Vector3{1, 0, 0}));
+	keyboard[spk::Keyboard::A] = spk::InputState::Up;
+	keyboard[spk::Keyboard::D] = spk::InputState::Down;
+	update(1ms);
+	EXPECT_EQ(requested, (spk::Vector3{0, 0, 1}));
+	keyboard[spk::Keyboard::F] = spk::InputState::Down;
+	update(1ms);
+	EXPECT_TRUE(controller.firstPerson());
+	update(500ms);
+	EXPECT_TRUE(controller.firstPerson());
+	keyboard[spk::Keyboard::F] = spk::InputState::Up;
+	update(1ms);
+	keyboard[spk::Keyboard::F] = spk::InputState::Down;
+	update(1ms);
+	EXPECT_FALSE(controller.firstPerson());
+}

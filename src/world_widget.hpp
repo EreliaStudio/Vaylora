@@ -28,7 +28,6 @@
 #include "player.hpp"
 #include "primitive3d/mesh.hpp"
 #include "rendering/engine/camera_component3d.hpp"
-#include "rendering/engine/color_mesh_3d_renderer.hpp"
 #include "rendering/engine/engine.hpp"
 #include "rendering/engine/skybox.hpp"
 #include "services/translator.hpp"
@@ -66,7 +65,6 @@ namespace vlr
 		std::vector<std::unique_ptr<vlr::Entity>> _objects;
 		vlr::Player *_player = nullptr;
 		vlr::Movement::System *_movementSystem = nullptr;
-		ColorMesh3DRenderer *_playerRenderer = nullptr;
 		EngineWidget _viewport;
 		vlr::ShortcutCenter _shortcuts{this};
 		std::unique_ptr<vlr::WorldDebugScreen> _debug;
@@ -81,9 +79,8 @@ namespace vlr
 				return vertex.position;
 			}));
 			collider.setGroupMask(PhysicsComponent3D::PhysicsMask);
-			auto &renderer = object->body().template addComponent<ColorMesh3DRenderer>();
-			renderer.bind(mesh);
-			renderer.setColor(color);
+			object->body().bind(mesh);
+			object->body().setColor(color);
 			auto &result = *object;
 			_engine.addEntity(object.get());
 			_objects.push_back(std::move(object));
@@ -164,14 +161,7 @@ namespace vlr
 				controller.sampleInput(device, context.deltaTime);
 				if (controller.firstPerson() != wasFirstPerson)
 				{
-					if (controller.firstPerson())
-					{
-						_playerRenderer->deactivate();
-					}
-					else
-					{
-						_playerRenderer->activate();
-					}
+					_player->body().setVisible(!controller.firstPerson());
 				}
 			}
 			const bool wasMoving = _player && _player->movement().moving();
@@ -185,7 +175,7 @@ namespace vlr
 			{
 				bindChunks();
 			}
-			_playerRenderer->setColor((wasMoving || _player->movement().moving()) ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
+			_player->body().setColor((wasMoving || _player->movement().moving()) ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
 		}
 
 	protected:
@@ -263,7 +253,6 @@ namespace vlr
 			_movementSystem = &_engine.addSystem<vlr::Movement::System>(*_world);
 			const Vector3 spawn{Spawn.x, 0.f, std::min(Spawn.z, static_cast<float>(_world->configuration().size.y) - .5f)};
 			_player = &add<vlr::Player>("player", spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1}, std::chrono::milliseconds(250));
-			_playerRenderer = _player->body().getComponent<ColorMesh3DRenderer>();
 			if (!_movementSystem->place(*_player, spawn))
 			{
 				throw std::runtime_error("Invalid player spawn");

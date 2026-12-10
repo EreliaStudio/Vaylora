@@ -3,6 +3,7 @@
 #include "movement/system.hpp"
 #include "npc.hpp"
 #include "player.hpp"
+#include "primitive3d/mesh.hpp"
 #include "world/voxel_atlas.hpp"
 #include "world/world.hpp"
 #include <chrono>
@@ -104,8 +105,10 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_TRUE(npc.movementInfo().isActive());
 	EXPECT_EQ(&player.controller(), player.getBehaviour<vlr::PlayerController>());
 	EXPECT_EQ(player.controller().camera().owner()->parent()->parent(), &player);
-	EXPECT_EQ(player.body().parent(), &player);
-	EXPECT_EQ(npc.body().parent(), &npc);
+	EXPECT_EQ(&player.body(), player.getComponent<vlr::BodyComponent>());
+	EXPECT_EQ(&npc.body(), npc.getComponent<vlr::BodyComponent>());
+	EXPECT_EQ(player.body().entity().parent(), &player);
+	EXPECT_EQ(npc.body().entity().parent(), &npc);
 	EXPECT_TRUE(player.body().isActive());
 	EXPECT_TRUE(npc.body().isActive());
 	EXPECT_EQ(npc.getBehaviour<vlr::PlayerController>(), nullptr);
@@ -715,7 +718,7 @@ TEST(Player, BodyRotationIsIndependentOfCamera)
 	vlr::Player player("Player", 250ms);
 	engine.addEntity(&player);
 
-	auto &body = player.body();
+	auto &body = player.body().entity();
 	const auto &camera = *player.controller().camera().owner();
 	ASSERT_EQ(body.parent(), &player);
 	ASSERT_EQ(camera.parent()->parent(), &player);
@@ -739,4 +742,39 @@ TEST(Player, BodyRotationIsIndependentOfCamera)
 	player.transform().move({1.f, 0.f, 2.f});
 	EXPECT_EQ(body.transform().position(spk::ReferenceFrame::World), (spk::Vector3{5.f, 2.f, 10.f}));
 	EXPECT_EQ(camera.transform().position(spk::ReferenceFrame::World), (cameraPosition + spk::Vector3{1.f, 0.f, 2.f}));
+}
+
+TEST(BodyComponent, OwnsVisualMeshAndVisibility)
+{
+	using namespace std::chrono_literals;
+	spk::EngineHeadless engine;
+	vlr::Player player("Player", 250ms);
+	engine.addEntity(&player);
+	auto &body = player.body();
+	const auto &entity = body.entity();
+	const auto *renderer = entity.getComponent<spk::ColorMesh3DRenderer>();
+	ASSERT_NE(renderer, nullptr);
+	EXPECT_EQ(player.getComponent<spk::ColorMesh3DRenderer>(), nullptr);
+	EXPECT_EQ(renderer->owner(), &entity);
+	EXPECT_TRUE(body.visible());
+	EXPECT_TRUE(entity.isEffectivelyActive());
+
+	const auto mesh = spk::Primitive3D::capsuleMesh({0, 1, 0}, .35f, .65f);
+	body.bind(mesh);
+	body.setColor({.1f, .2f, .3f});
+	EXPECT_EQ(renderer->mesh().indexCount(), mesh.indexCount());
+	EXPECT_FLOAT_EQ(renderer->color().r, .1f);
+	EXPECT_FLOAT_EQ(renderer->color().g, .2f);
+	EXPECT_FLOAT_EQ(renderer->color().b, .3f);
+
+	body.setVisible(false);
+	EXPECT_FALSE(body.visible());
+	EXPECT_FALSE(entity.isEffectivelyActive());
+	EXPECT_TRUE(player.isEffectivelyActive());
+	EXPECT_TRUE(player.movement().isActive());
+	EXPECT_TRUE(player.controller().camera().owner()->isEffectivelyActive());
+
+	body.setVisible(true);
+	EXPECT_TRUE(body.visible());
+	EXPECT_TRUE(entity.isEffectivelyActive());
 }

@@ -144,8 +144,22 @@ namespace vlr
 		_player = player.get();
 		_player->worldObserver().setInterest(_world->interest());
 		_add(std::move(player), spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
-		_world->waitForInterest(*_streaming, _player->worldObserver());
-		if (!_movementSystem->place(*_player, spawn))
+		_player->body().entity().deactivate();
+		auto &cameraComponent = _player->camera();
+		cameraComponent.setPerspective(0.95f, static_cast<float>(Resolution.x) / Resolution.y, 0.1f, 80);
+		auto &view = _engine.addView("main", &cameraComponent, Resolution);
+		view.setBackgroundColor({0.06f, 0.09f, 0.14f});
+		view.ambientLight().setColor({1, 1, 1});
+		view.ambientLight().setIntensity(0.45f);
+	}
+
+	void WorldScene::_initializeActors()
+	{
+		if (_actorsReady)
+		{
+			return;
+		}
+		if (!_movementSystem->place(*_player, _player->transform().position()))
 		{
 			throw std::runtime_error("Invalid player spawn");
 		}
@@ -160,17 +174,21 @@ namespace vlr
 				throw std::runtime_error("Invalid NPC spawn");
 			}
 		}
-		auto &cameraComponent = _player->camera();
-		cameraComponent.setPerspective(0.95f, static_cast<float>(Resolution.x) / Resolution.y, 0.1f, 80);
-		auto &view = _engine.addView("main", &cameraComponent, Resolution);
-		view.setBackgroundColor({0.06f, 0.09f, 0.14f});
-		view.ambientLight().setColor({1, 1, 1});
-		view.ambientLight().setIntensity(0.45f);
+		_player->body().entity().activate();
+		_actorsReady = true;
 	}
 
 	void WorldScene::updateState(UpdateContext &context, const DeviceContext &device)
 	{
-		if (_player)
+		if (!_actorsReady)
+		{
+			_engine.updateState(context);
+			if (_world->isInterestLoaded(_player->worldObserver()))
+			{
+				_initializeActors();
+			}
+			return;
+		}
 		{
 			auto &controller = _player->controller();
 			const bool wasFirstPerson = controller.firstPerson();
@@ -187,12 +205,8 @@ namespace vlr
 				}
 			}
 		}
-		const bool wasMoving = _player && _player->movement().moving();
+		const bool wasMoving = _player->movement().moving();
 		_engine.updateState(context);
-		if (!_player)
-		{
-			return;
-		}
 		_player->body().setColor((wasMoving || _player->movement().moving()) ? RGB{0.12f, 0.84f, 0.24f} : RGB{0.05f, 0.4f, 1});
 	}
 
@@ -213,8 +227,15 @@ namespace vlr
 		return *_world;
 	}
 #ifdef VLR_ENABLE_MACROS
+	void WorldScene::waitForInitialWorld()
+	{
+		_world->waitForInterest(*_streaming, _player->worldObserver());
+		_initializeActors();
+	}
+
 	void WorldScene::placePlayer(const Vector3 &position)
 	{
+		waitForInitialWorld();
 		spk::Entity3D destination("Teleport destination");
 		destination.transform().place(position);
 		auto &observer = destination.addComponent<spk::World::WorldObserver>(_world->interest());

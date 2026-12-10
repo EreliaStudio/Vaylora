@@ -45,7 +45,8 @@ TEST(GridMovement, ConsecutiveStepsHaveConstantProgressPerTick)
 		{
 			const float previous = movement.progress();
 			movement.advance(vlr::GridMovement::TickDuration);
-			EXPECT_FLOAT_EQ(movement.progress() - previous, 1.f / vlr::GridMovement::TicksPerStep);
+			EXPECT_NEAR(movement.progress() - previous, 1.f / vlr::GridMovement::TicksPerStep, 0.000001f);
+			EXPECT_FLOAT_EQ(movement.progress(), static_cast<float>(tick) / vlr::GridMovement::TicksPerStep);
 			EXPECT_EQ(movement.isMoving(), tick < vlr::GridMovement::TicksPerStep);
 		}
 	}

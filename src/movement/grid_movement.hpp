@@ -32,7 +32,7 @@ namespace vlr
 		}
 		[[nodiscard]] float progress() const noexcept
 		{
-			return _moving ? std::clamp(std::chrono::duration<float>(_elapsed) / std::chrono::duration<float>(_duration), 0.f, 1.f) : 1.f;
+			return _moving ? static_cast<float>(std::clamp(static_cast<double>(_elapsed.count()) / static_cast<double>(_duration.count()), 0.0, 1.0)) : 1.f;
 		}
 		void start(spk::Vector3Int source, spk::Vector3Int target, Duration duration)
 		{

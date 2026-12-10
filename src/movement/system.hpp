@@ -24,8 +24,6 @@ namespace vlr::Movement
 		World &_world;
 		std::map<spk::Entity3D *, Entry> _entities;
 		Services::EventCenter::EntityMovementRequestedContract _requested;
-		Services::EventCenter::EntityMovementStartedContract _started;
-		Services::EventCenter::EntityMovementFinishedContract _finished;
 
 		bool _validateAndStart(spk::Entity3D &entity, Entry &entry);
 		void _releaseEntity(spk::Entity3D *entity);

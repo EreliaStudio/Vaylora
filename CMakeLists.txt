@@ -5,7 +5,11 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 find_package(sparkle 0.1.5 EXACT CONFIG REQUIRED COMPONENTS Core Graphics TestLibrary)
 add_subdirectory(sparkle_addon)
 
-add_executable(Vaylora src/main.cpp)
+add_executable(Vaylora
+    src/main.cpp
+    src/world_scene.cpp
+    src/world_widget.cpp
+)
 target_compile_features(Vaylora PRIVATE cxx_std_23)
 target_include_directories(Vaylora PRIVATE src)
 target_link_libraries(Vaylora PRIVATE Sparkle::Addon)

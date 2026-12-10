@@ -1,6 +1,12 @@
 #include "configuration.hpp"
+#include "core/application.hpp"
 #include "services.hpp"
+#include "system/argument_parser.hpp"
 #include "world_widget.hpp"
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
 #ifdef VLR_ENABLE_MACROS
 #	include "debug/macro_runner.hpp"
 #endif

@@ -3,3 +3,5 @@
 /.cache/
 /.vs/
 CMakeUserPresets.json
+
+/saves/

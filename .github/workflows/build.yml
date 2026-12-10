@@ -83,7 +83,7 @@ jobs:
       - name: Run all macro scenarios
         shell: pwsh
         run: |
-          $macros = @(Get-ChildItem -Path macros -Filter '*.macro' -Recurse -File | Sort-Object FullName)
+          $macros = @(Get-ChildItem -Path macros -Filter '*.macro' -File | Sort-Object FullName)
           if ($macros.Count -eq 0) { throw "No macro files found" }
           $failed = @()
           $captureDir = Join-Path $env:GITHUB_WORKSPACE 'build/gameplay-captures'
@@ -94,7 +94,7 @@ jobs:
             foreach ($macro in $macros) {
               Write-Host "Running macro: $($macro.FullName)"
               foreach ($line in Get-Content $macro.FullName) {
-                if ($line -match '^\s*(snapshot|gifshot)\s+(\S+)') {
+                if ($line -match '^\s*(snapshot-ui|snapshot|gifshot-ui|gifshot)\s+(\S+)') {
                   $name = $Matches[2]
                   if ($expected.ContainsKey($name)) { throw "Duplicate capture: $name" }
                   $expected[$name] = $Matches[1]
@@ -112,8 +112,8 @@ jobs:
             $bytes = [System.IO.File]::ReadAllBytes($path)
             if ($bytes.Length -lt 16) { throw "Empty or truncated capture: $name" }
             $header = [System.BitConverter]::ToString($bytes, 0, 8)
-            if ($expected[$name] -eq 'snapshot' -and $header -ne '89-50-4E-47-0D-0A-1A-0A') { throw "Invalid PNG: $name" }
-            if ($expected[$name] -eq 'gifshot' -and (!$header.StartsWith('47-49-46-38-39-61') -and !$header.StartsWith('47-49-46-38-37-61'))) { throw "Invalid GIF: $name" }
+            if ($expected[$name] -in @('snapshot','snapshot-ui') -and $header -ne '89-50-4E-47-0D-0A-1A-0A') { throw "Invalid PNG: $name" }
+            if ($expected[$name] -in @('gifshot','gifshot-ui') -and (!$header.StartsWith('47-49-46-38-39-61') -and !$header.StartsWith('47-49-46-38-37-61'))) { throw "Invalid GIF: $name" }
             Write-Host "Verified capture: $name ($($bytes.Length) bytes)"
           }
           Write-Host "Verified $($expected.Count) captures" 
@@ -132,6 +132,7 @@ jobs:
           $binary = [System.IO.File]::ReadAllBytes("build/Release/Vaylora.exe")
           $text = [System.Text.Encoding]::ASCII.GetString($binary)
           if ($text.Contains("Debug macro scenario file")) { throw "Release contains macro CLI" }
+          if ($text.Contains("world.ready") -or $text.Contains("world.load-failed") -or $text.Contains("Wait for a named debug event")) { throw "Release contains macro event instrumentation" }
           $PSNativeCommandUseErrorActionPreference = $false
           & build/Release/Vaylora.exe --help --macro-file forbidden.macro
           if ($LASTEXITCODE -eq 0) { throw "Release accepted a Debug-only option" }

@@ -1,11 +1,16 @@
 #pragma once
 #include "world/chunk_collection.hpp"
+#include "world/local_chunk_requester.hpp"
+#include "world/world_streaming_system.hpp"
+#include "exception.hpp"
 #include "world/occupancy_registry.hpp"
 #include "world/shape.hpp"
 #include "world/vlr_generator.hpp"
 #include "world/voxel.hpp"
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <thread>
 #include <map>
 #include <optional>
 #include <vector>
@@ -19,26 +24,20 @@ namespace vlr
 
 	class World
 	{
+	public:
+		using StreamingSystem = spk::World::WorldStreamingSystem<Chunk>;
+
+	private:
 		friend class Movement::System;
 		WorldConfiguration _configuration;
 		spk::Voxel::Definition::Registry _definitions;
 		Generator _generator;
+		spk::WorkerPool _generationWorkers{2};
+		spk::World::LocalChunkRequester<Chunk, VLRGenerationData> _requester;
 		spk::World::ChunkCollection<Chunk> _chunks;
+		spk::World::ChunkCollection<Chunk>::EditionContract _chunkEdition;
 		std::map<unsigned, Shape> _shapes;
 		OccupancyRegistry _occupancy;
-		std::optional<std::pair<int, int>> _loadedCenter;
-		static int divide(int value) noexcept
-		{
-			return value >= 0 ? value / 16 : (value + 1) / 16 - 1;
-		}
-		static unsigned local(int value) noexcept
-		{
-			return static_cast<unsigned>(value - divide(value) * 16);
-		}
-		static spk::World::ChunkCoordinate chunkOf(const spk::Vector3Int &c)
-		{
-			return {divide(c.x), divide(c.y), divide(c.z)};
-		}
 		const Shape &shape(unsigned id)
 		{
 			auto it = _shapes.find(id);
@@ -61,14 +60,18 @@ namespace vlr
 				   std::abs((from.y + a.heights[Navigation::Graph::Cell::Center]) - (to.y + b.heights[Navigation::Graph::Cell::Center])) <= 1.0001f;
 		}
 
-		// Conservatively measure from the highest sampled floor to the lowest
-		// sampled underside of the first overhead solid voxel.
 		float headroom(const spk::Vector3Int &coordinate, const Navigation::Graph::Cell &cell)
 		{
 			const float floor = coordinate.y + *std::max_element(cell.heights.begin(), cell.heights.end());
 			for (int dy = 1; dy <= static_cast<int>(Navigation::Graph::Cell::MaximumHeadroom); ++dy)
 			{
-				const auto overhead = voxel({coordinate.x, coordinate.y + dy, coordinate.z});
+				const spk::Vector3Int overheadCoordinate{coordinate.x, coordinate.y + dy, coordinate.z};
+				const auto overheadChunk = Chunk::worldToChunkCoordinate(overheadCoordinate);
+				if (Generator::contains(_configuration, overheadChunk) && !_chunks.contains(overheadChunk))
+				{
+					return 0.f;
+				}
+				const auto overhead = voxel(overheadCoordinate);
 				if (overhead.isAir())
 				{
 					continue;
@@ -93,6 +96,56 @@ namespace vlr
 			return Navigation::Graph::Cell::MaximumHeadroom;
 		}
 
+		void _rebuildChunk(const spk::World::ChunkCoordinate &coordinate, spk::World::ChunkCollection<Chunk>::ChunkEntry &entry)
+		{
+			auto &graph = entry.chunk().navigation();
+			graph.clear();
+			const auto &volume = entry.chunk().volume();
+			const auto origin = Chunk::chunkCoordinateToWorld(coordinate);
+			for (unsigned z = 0; z < 16; ++z)
+			{
+				for (unsigned y = 0; y < 16; ++y)
+				{
+					for (unsigned x = 0; x < 16; ++x)
+					{
+						const Voxel cell{volume.atRaw({x, y, z})};
+						if (cell.isAir())
+						{
+							continue;
+						}
+						const spk::Vector3Int c{static_cast<int>(origin.x + x), static_cast<int>(origin.y + y), static_cast<int>(origin.z + z)};
+						const auto &surface = shape(cell.id()).surfaces(cell.horizontal(), cell.vertical()).top;
+						if (!surface.center)
+						{
+							continue;
+						}
+						Navigation::Graph::Cell navigation;
+						for (std::size_t i = 0; i < Cardinal4::Directions.size(); ++i)
+						{
+							navigation.heights[i] = surface.edges[i].value_or(Navigation::Graph::Cell::MissingSurface);
+						}
+						navigation.heights[Navigation::Graph::Cell::Center] = *surface.center;
+						navigation.headroom = headroom(c, navigation);
+						if (navigation.headroom >= Navigation::Graph::Cell::MinimumHeadroom)
+						{
+							graph.add(c, navigation);
+						}
+					}
+				}
+			}
+		}
+
+		void _rebuildColumn(const spk::World::ChunkCoordinate &changed)
+		{
+			for (auto &[coordinate, entry] : _chunks)
+			{
+				if (coordinate.x == changed.x && coordinate.z == changed.z)
+				{
+					_rebuildChunk(coordinate, entry);
+				}
+			}
+		}
+
 	public:
 		struct Route
 		{
@@ -103,13 +156,27 @@ namespace vlr
 		explicit World(const spk::Voxel::Definition::Registry &definitions, WorldConfiguration configuration = {}) :
 			_configuration(configuration),
 			_definitions(definitions),
-			_generator(definitions, configuration)
+			_generator(definitions, configuration),
+			_requester(_generationWorkers, _generator)
 		{
+			_chunkEdition = _chunks.subscribeToChunkEdition([this](const spk::World::ChunkCoordinate &coordinate) {
+				_rebuildColumn(coordinate);
+			});
 		}
 		[[nodiscard]] const Navigation::Graph::Cell *navigationCell(const spk::Vector3Int &c) const
 		{
 			const Chunk *chunk = nullptr;
-			return _chunks.tryGet(chunkOf(c), chunk) ? chunk->navigation().find(c) : nullptr;
+			const auto coordinate = Chunk::worldToChunkCoordinate(c);
+			if (!_chunks.tryGet(coordinate, chunk))
+			{
+				return nullptr;
+			}
+			const auto upper = Chunk::worldToChunkCoordinate(c + spk::Vector3Int{0, static_cast<int>(Navigation::Graph::Cell::MaximumHeadroom), 0});
+			if (Generator::contains(_configuration, upper) && !_chunks.contains(upper))
+			{
+				return nullptr;
+			}
+			return chunk->navigation().find(c);
 		}
 		const OccupancyRegistry &occupancy() const noexcept
 		{
@@ -135,103 +202,70 @@ namespace vlr
 		[[nodiscard]] Voxel voxel(const spk::Vector3Int &c) const
 		{
 			const Chunk *chunk = nullptr;
-			if (!_chunks.tryGet(chunkOf(c), chunk))
+			if (!_chunks.tryGet(Chunk::worldToChunkCoordinate(c), chunk))
 			{
 				return Voxel{};
 			}
-			return Voxel{chunk->volume().atRaw({local(c.x), local(c.y), local(c.z)})};
+			return Voxel{chunk->volume().atRaw(spk::Vector3UInt(Chunk::worldToLocalCoordinate(c)))};
 		}
 
-		// Only the nearby chunk window is generated. The world size does not dictate memory usage.
-		bool loadAround(int x, int z)
+		[[nodiscard]] spk::World::ChunkInterest interest() const
 		{
-			const int cx = divide(x);
-			const int cz = divide(z);
-			const int radius = static_cast<int>(_configuration.loadRadius);
-			const std::pair center{cx, cz};
-			if (_loadedCenter && *_loadedCenter == center)
-			{
-				return false;
-			}
-			bool changed = false;
-			std::vector<spk::World::ChunkCoordinate> obsolete;
-			for (const auto &[coordinate, entry] : _chunks)
-			{
-				if (std::abs(coordinate.x - cx) > radius || std::abs(coordinate.z - cz) > radius)
-				{
-					obsolete.push_back(coordinate);
-				}
-			}
-			for (const auto &coordinate : obsolete)
-			{
-				changed = _chunks.removeChunk(coordinate) || changed;
-			}
-			for (int dz = -radius; dz <= radius; ++dz)
-			{
-				for (int dx = -radius; dx <= radius; ++dx)
-				{
-					for (int y = -1; y <= 0; ++y)
-					{
-						const spk::World::ChunkCoordinate coordinate{cx + dx, y, cz + dz};
-						if (_chunks.contains(coordinate))
-						{
-							continue;
-						}
-						if (auto chunk = _generator.generate(coordinate))
-						{
-							_chunks.addChunk(coordinate, std::move(*chunk));
-							changed = true;
-						}
-					}
-				}
-			}
-			if (changed)
-			{
-				rebuildNavigation();
-			}
-			_loadedCenter = center;
-			return changed;
+			const auto radius = static_cast<int>(_configuration.loadRadius);
+			return spk::World::ChunkInterest({radius, 1, radius});
 		}
 
-		// Rebuild topology after chunk replacement, loading or unloading.
+		StreamingSystem &attach(spk::EngineHeadless &engine)
+		{
+			if (_chunks.engine() != nullptr)
+			{
+				throw spk::Exception("World is already attached");
+			}
+			_chunks.attach(engine);
+			try
+			{
+				return engine.addSystem<StreamingSystem>(_chunks, _requester);
+			} catch (...)
+			{
+				_chunks.detach();
+				throw;
+			}
+		}
+
+		[[nodiscard]] bool isInterestLoaded(const spk::World::WorldObserver &observer) const
+		{
+			const auto center = Chunk::worldToChunkCoordinate(observer.worldPosition());
+			for (const auto &coordinate : observer.interest().coordinates(center))
+			{
+				if (Generator::contains(_configuration, coordinate) && !_chunks.contains(coordinate))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
+		void waitForInterest(StreamingSystem &streaming, const spk::World::WorldObserver &observer, std::chrono::steady_clock::duration timeout = std::chrono::seconds(10))
+		{
+			const auto deadline = std::chrono::steady_clock::now() + timeout;
+			spk::UpdateContext context{};
+			do
+			{
+				streaming.updateState(context);
+				if (isInterestLoaded(observer))
+				{
+					return;
+				}
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			} while (std::chrono::steady_clock::now() < deadline);
+			throw spk::Exception("Timed out waiting for world interest");
+		}
+
 		void rebuildNavigation()
 		{
 			for (auto &[coordinate, entry] : _chunks)
 			{
-				auto &graph = entry.chunk().navigation();
-				graph.clear();
-				const auto &volume = entry.chunk().volume();
-				for (unsigned z = 0; z < 16; ++z)
-				{
-					for (unsigned y = 0; y < 16; ++y)
-					{
-						for (unsigned x = 0; x < 16; ++x)
-						{
-							const Voxel cell{volume.atRaw({x, y, z})};
-							if (cell.isAir())
-							{
-								continue;
-							}
-							const spk::Vector3Int c{coordinate.x * 16 + int(x), coordinate.y * 16 + int(y), coordinate.z * 16 + int(z)};
-							const auto &surface = shape(cell.id()).surfaces(cell.horizontal(), cell.vertical()).top;
-							if (!surface.center)
-							{
-								continue;
-							}
-							Navigation::Graph::Cell navigation;
-							for (std::size_t i = 0; i < Cardinal4::Directions.size(); ++i)
-							{
-								navigation.heights[i] = surface.edges[i].value_or(Navigation::Graph::Cell::MissingSurface);
-							}
-							navigation.heights[Navigation::Graph::Cell::Center] = *surface.center;
-							navigation.headroom = headroom(c, navigation);
-							if (navigation.headroom >= Navigation::Graph::Cell::MinimumHeadroom)
-							{
-								graph.add(c, navigation);
-							}
-						}
-					}
-				}
+				_rebuildChunk(coordinate, entry);
 			}
 		}
 

@@ -1,6 +1,12 @@
 #include "configuration.hpp"
+#include "core/application.hpp"
 #include "services.hpp"
-#include "world_widget.hpp"
+#include "system/argument_parser.hpp"
+#include "game_widget.hpp"
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
 #ifdef VLR_ENABLE_MACROS
 #	include "debug/macro_runner.hpp"
 #endif
@@ -28,7 +34,7 @@ int main(int argc, char **argv)
 													 ? option.defaultValue.value_or("resources/config/config.json")
 													 : option.values.front();
 		vlr::Configuration::InitializeDefault(configPath);
-		const auto configuration = vlr::Configuration::load(configPath);
+		auto configuration = vlr::Configuration::load(configPath);
 		vlr::Services::load(configuration);
 #ifdef VLR_ENABLE_MACROS
 		if (arguments.has("macro-file"))
@@ -43,8 +49,8 @@ int main(int argc, char **argv)
 		}
 #endif
 		spk::Application application;
-		auto &window = application.createWindow("character movement", {.title = vlr::Services::Translator.translate("window.title"), .area = {.anchor = {100, 100}, .size = vlr::Resolution}});
-		vlr::WorldWidget showcase(&window.root(), configuration.world);
+		auto &window = application.createWindow("Vaylora", {.title = "Vaylora", .area = {.anchor = {100, 100}, .size = vlr::Resolution}});
+		vlr::GameWidget game(&window.root(), configuration, configPath, [&application] { application.quit(); });
 		return application.run();
 	} catch (const std::exception &error)
 	{

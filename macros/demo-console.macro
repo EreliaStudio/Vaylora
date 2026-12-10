@@ -1,0 +1,26 @@
+/macro --file=common/enter-new-game.macro
+wait 100
+snapshot-ui ConsoleTeleport/01-before-console.png
+pressKey F8
+wait 120
+releaseKey F8
+wait 100
+snapshot-ui ConsoleTeleport/02-console-open.png
+/click-widget --widget=debug-console/command
+/type-text --text=/teleport 20.5 0 5.5
+wait 100
+snapshot-ui ConsoleTeleport/03-command-entered.png
+/click-widget --widget=debug-console/execute
+wait 700
+assert player.position == 20.5 0 5.5
+snapshot-ui ConsoleTeleport/04-teleport-completed.png
+pressKey F8
+wait 120
+releaseKey F8
+wait 100
+snapshot-ui ConsoleTeleport/05-console-closed.png
+pressKey D
+wait 750
+releaseKey D
+wait 100
+snapshot-ui ConsoleTeleport/06-player-moved.png

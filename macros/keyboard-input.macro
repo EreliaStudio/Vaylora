@@ -1,3 +1,4 @@
+/macro --file=common/enter-new-game.macro
 # Multiple keys coexist; releasing one never clears another.
 teleport 20.5 0 5.5
 pressKey Z

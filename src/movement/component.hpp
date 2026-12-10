@@ -32,7 +32,6 @@ namespace vlr::Movement
 			_duration = _info.moveSpeed();
 			_elapsed = Duration::zero();
 			_event = {owner(), source, destination};
-			Services::EventCenter::EntityMovementStarted.triggerAll(_event);
 		}
 
 		void reset() noexcept
@@ -42,7 +41,6 @@ namespace vlr::Movement
 			_event = {};
 		}
 
-		// Return unconsumed time so the system can authorize another step.
 		Duration advance(Duration delta)
 		{
 			if (delta <= Duration::zero())
@@ -56,10 +54,6 @@ namespace vlr::Movement
 			const auto consumed = std::min(delta, _duration - _elapsed);
 			_elapsed += consumed;
 			owner()->transform().place(moving() ? spk::Vector3::lerp(_source, _target, progress()) : _target);
-			if (!moving())
-			{
-				Services::EventCenter::EntityMovementFinished.triggerAll(_event);
-			}
 			return delta - consumed;
 		}
 

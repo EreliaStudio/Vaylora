@@ -1,3 +1,4 @@
+/macro --file=common/enter-new-game.macro
 pressKey F7
 wait 16
 releaseKey F7

@@ -1,133 +1,41 @@
 #pragma once
-#include "core/context/update_context.hpp"
 #include "engine/system.hpp"
-#include "entity.hpp"
-#include "world/world.hpp"
-#include <cmath>
+#include "movement/component.hpp"
 #include <map>
-#include <stdexcept>
+
+namespace vlr
+{
+	class World;
+}
 
 namespace vlr::Movement
 {
-	// The system validates intent and owns all dynamic occupancy mutations.
 	class System final : public spk::System
 	{
 		struct Entry
 		{
-			Entity &entity;
+			Component &movement;
 			spk::Vector3 direction{};
 			spk::LifeCycle::DestructionContract destruction;
+			spk::Entity::OnComponentEditionContract removal;
+			spk::Entity::OnContextEditionContract context;
 		};
 
 		World &_world;
 		std::map<spk::Entity3D *, Entry> _entities;
 		Services::EventCenter::EntityMovementRequestedContract _requested;
-		Services::EventCenter::EntityMovementStartedContract _started;
-		Services::EventCenter::EntityMovementFinishedContract _finished;
 
-		bool validateAndStart(Entry &entry)
-		{
-			if (entry.direction == spk::Vector3{})
-			{
-				return false;
-			}
-			auto &entity = entry.entity;
-			const auto direction = entry.direction;
-			const auto position = entity.transform().position();
-			const bool cardinal = direction.y == 0.f && ((std::abs(direction.x) == 1.f && direction.z == 0.f) || (std::abs(direction.z) == 1.f && direction.x == 0.f));
-			if (cardinal)
-			{
-				const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), entity.movementInfo().height(), &entity);
-				if (route && _world.occupancy().occupant(route->from) == &entity)
-				{
-					entity.movement().start(route->from, route->to, route->destination);
-					return true;
-				}
-			}
-			Services::EventCenter::EntityMovementRejected.trigger(&entity, position + direction);
-			return false;
-		}
-
-		void releaseEntity(spk::Entity3D *entity)
-		{
-			_world._occupancy.releaseAll(entity);
-			_entities.erase(entity);
-		}
+		bool _validateAndStart(spk::Entity3D &entity, Entry &entry);
+		void _releaseEntity(spk::Entity3D *entity);
 
 	protected:
-		void _updateState(spk::UpdateContext &context) override
-		{
-			for (auto &[pointer, entry] : _entities)
-			{
-				auto &movement = entry.entity.movement();
-				if (!entry.entity.isEffectivelyActive() || !movement.isActive())
-				{
-					continue;
-				}
-				auto remaining = context.deltaTime;
-				while (remaining > Duration::zero())
-				{
-					if (!movement.moving() && !validateAndStart(entry))
-					{
-						break;
-					}
-					remaining = movement.advance(remaining);
-				}
-			}
-		}
+		void _updateState(spk::UpdateContext &context) override;
 
 	public:
-		explicit System(World &world) :
-			spk::System("Grid movement system"),
-			_world(world)
-		{
-			_requested = Services::EventCenter::EntityMovementRequested.subscribe([this](spk::Entity3D *entity, spk::Vector3 direction) {
-				if (const auto it = _entities.find(entity); it != _entities.end())
-				{
-					it->second.direction = direction;
-				}
-			});
-			_started = Services::EventCenter::EntityMovementStarted.subscribe([this](Event movement) {
-				if (_entities.contains(movement.entity))
-				{
-					if (_world.occupancy().occupant(movement.source) != movement.entity || !_world._occupancy.reserve(movement.destination, movement.entity))
-					{
-						throw std::logic_error("Invalid movement reservation");
-					}
-				}
-			});
-			_finished = Services::EventCenter::EntityMovementFinished.subscribe([this](Event movement) {
-				if (_entities.contains(movement.entity))
-				{
-					_world._occupancy.release(movement.source, movement.entity);
-				}
-			});
-		}
+		explicit System(World &world);
+		~System() override;
 
-		bool place(Entity &entity, const spk::Vector3 &position)
-		{
-			const auto cell = _world.surfaceAt(position, entity.movementInfo().height());
-			if (!cell || !_world._occupancy.relocate(*cell, &entity))
-			{
-				return false;
-			}
-			auto [it, inserted] = _entities.try_emplace(&entity, Entry{entity, {}, {}});
-			if (inserted)
-			{
-				it->second.destruction = entity.subscribeToDestruction([this, pointer = &entity] {
-					releaseEntity(pointer);
-				});
-			}
-			it->second.direction = {};
-			entity.movement().reset();
-			entity.transform().place(position);
-			return true;
-		}
-
-		void remove(Entity &entity)
-		{
-			entity.movement().reset();
-			releaseEntity(&entity);
-		}
+		bool place(spk::Entity3D &entity, const spk::Vector3 &position);
+		void remove(spk::Entity3D &entity);
 	};
 }

@@ -13,6 +13,8 @@
 #include "collision/mesh_collider.hpp"
 #include "collision/chunk_collider.hpp"
 #include "world/world.hpp"
+#include "world/voxel_atlas.hpp"
+#include <stdexcept>
 #include "world/voxel/chunk_mesher.hpp"
 #include "core/application.hpp"
 #include "core/context/update_context.hpp"
@@ -97,14 +99,16 @@ namespace vlr
         {
             _atlas = Image::open("resources/texture/atlas.png");
             spk::Voxel::Palette::Builder palette;
-            const auto addMaterial = [&](const std::string &name, unsigned x) {
-                Material::Builder material;
-                material.add("albedo", _atlas, Texture::Section::fromPixels(_atlas.size(), {x,0}, {16,16}));
-                palette.setMaterial(name, material.build());
-            };
-            addMaterial("grass",0);
-            addMaterial("stone",32);
-            addMaterial("wood",64);
+            if(_atlas.size().x!=VoxelAtlas::Width || _atlas.size().y!=VoxelAtlas::Height)
+                throw std::runtime_error("Unexpected voxel texture atlas dimensions");
+            for(unsigned row=0;row<VoxelAtlas::Materials.size();++row)
+                for(const auto& sprite:VoxelAtlas::Sprites) {
+                    const auto name=std::string(VoxelAtlas::Materials[row])+"."+std::string(sprite.slot);
+                    Material::Builder material;
+                    material.add("albedo",_atlas,Texture::Section::fromPixels(
+                        _atlas.size(),{sprite.x,row*VoxelAtlas::RowHeight+sprite.y},{sprite.width,sprite.height}));
+                    palette.setMaterial(name,material.build());
+                }
             _palette = palette.build();
             spk::Voxel::Definition::Registry::Builder registry;
             const auto addDefinition = [&](unsigned id, const std::string &name, const std::string &material) {
@@ -113,7 +117,7 @@ namespace vlr
                 const auto shape = shapes.build();
                 spk::Voxel::Definition::SlotMapping mapping;
                 for (const auto &slot : shape.slots())
-                    mapping.emplace(slot.name, spk::Voxel::Definition::Slot{material, 1.0f});
+                    mapping.emplace(slot.name, spk::Voxel::Definition::Slot{material+"."+slot.name, 1.0f});
                 registry.add(id, spk::Voxel::Definition(shape, std::move(mapping)));
             };
             addDefinition(1,"cube","grass");

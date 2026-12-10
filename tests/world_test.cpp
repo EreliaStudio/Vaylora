@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 #include "world/world.hpp"
+#include "world/voxel_atlas.hpp"
+#include <fstream>
 #include "container/json/object.hpp"
 
 namespace {
@@ -201,4 +203,48 @@ TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals) {
     for(int dx:{-1,1})
         for(int dz:{-1,1})
             EXPECT_FALSE(world.route(position,dx,dz));
+}
+
+TEST(VoxelAtlas, PackedSectionsAndShapeLocalUVs) {
+    using Atlas=vlr::VoxelAtlas;
+    for(std::size_t i=0;i<Atlas::Sprites.size();++i) {
+        const auto& a=Atlas::Sprites[i];
+        EXPECT_LE(a.x+a.width,Atlas::Width);
+        EXPECT_LE(a.y+a.height,Atlas::RowHeight);
+        for(std::size_t j=i+1;j<Atlas::Sprites.size();++j) {
+            const auto& b=Atlas::Sprites[j];
+            EXPECT_TRUE(a.x+a.width<=b.x || b.x+b.width<=a.x ||
+                        a.y+a.height<=b.y || b.y+b.height<=a.y);
+        }
+    }
+    const auto defs=definitions();
+    for(unsigned id=1;id<=5;++id) {
+        const auto& shape=defs.at(id).shape();
+        for(const auto& slot:shape.slots()) {
+            EXPECT_TRUE(std::any_of(Atlas::Sprites.begin(),Atlas::Sprites.end(),
+                [&](const auto& sprite){return sprite.slot==slot.name;}));
+        }
+        for(const auto& triangle:shape.instance().triangles())
+            for(const auto& vertex:triangle.vertices) {
+                EXPECT_GE(vertex.uv.x,0.f);
+                EXPECT_LE(vertex.uv.x,1.f);
+                EXPECT_GE(vertex.uv.y,0.f);
+                EXPECT_LE(vertex.uv.y,1.f);
+            }
+    }
+    const auto& stair=defs.at(4).shape();
+    for(const auto* slot:{"A","D1","D2","D3","D4"})
+        EXPECT_TRUE(std::any_of(stair.slots().begin(),stair.slots().end(),
+            [&](const auto& s){return s.name==slot;}));
+    const auto path=std::filesystem::path(VLR_TEST_ASSETS).parent_path()/"resources/texture/atlas.png";
+    std::ifstream input(path,std::ios::binary);
+    ASSERT_TRUE(input);
+    std::array<unsigned char,24> header{};
+    ASSERT_TRUE(input.read(reinterpret_cast<char*>(header.data()),header.size()));
+    const auto read=[&](unsigned offset){
+        return (unsigned(header[offset])<<24)|(unsigned(header[offset+1])<<16)|
+               (unsigned(header[offset+2])<<8)|unsigned(header[offset+3]);
+    };
+    EXPECT_EQ(read(16),Atlas::Width);
+    EXPECT_EQ(read(20),Atlas::Height);
 }

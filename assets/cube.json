@@ -1,134 +1,300 @@
 {
   "id": "cube",
   "slots": {
-    "side": 1,
-    "top": 1,
-    "bottom": 1
+    "A": 1
   },
   "polygons": [
     {
-      "slot": "side",
+      "slot": "A",
       "vertices": [
         {
-          "position": [0, 0, 1],
-          "uv": [1, 0]
+          "position": [
+            0,
+            0,
+            1
+          ],
+          "uv": [
+            1,
+            0
+          ]
         },
         {
-          "position": [0, 1, 1],
-          "uv": [1, 1]
+          "position": [
+            0,
+            1,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [0, 1, 0],
-          "uv": [0, 1]
+          "position": [
+            0,
+            1,
+            0
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [0, 0, 0],
-          "uv": [0, 0]
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "uv": [
+            0,
+            0
+          ]
         }
       ]
     },
     {
-      "slot": "side",
+      "slot": "A",
       "vertices": [
         {
-          "position": [1, 0, 0],
-          "uv": [0, 0]
+          "position": [
+            1,
+            0,
+            0
+          ],
+          "uv": [
+            0,
+            0
+          ]
         },
         {
-          "position": [1, 1, 0],
-          "uv": [0, 1]
+          "position": [
+            1,
+            1,
+            0
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [1, 1, 1],
-          "uv": [1, 1]
+          "position": [
+            1,
+            1,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [1, 0, 1],
-          "uv": [1, 0]
+          "position": [
+            1,
+            0,
+            1
+          ],
+          "uv": [
+            1,
+            0
+          ]
         }
       ]
     },
     {
-      "slot": "bottom",
+      "slot": "A",
       "vertices": [
         {
-          "position": [0, 0, 0],
-          "uv": [0, 0]
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "uv": [
+            0,
+            0
+          ]
         },
         {
-          "position": [1, 0, 0],
-          "uv": [1, 0]
+          "position": [
+            1,
+            0,
+            0
+          ],
+          "uv": [
+            1,
+            0
+          ]
         },
         {
-          "position": [1, 0, 1],
-          "uv": [1, 1]
+          "position": [
+            1,
+            0,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [0, 0, 1],
-          "uv": [0, 1]
+          "position": [
+            0,
+            0,
+            1
+          ],
+          "uv": [
+            0,
+            1
+          ]
         }
       ]
     },
     {
-      "slot": "top",
+      "slot": "A",
       "vertices": [
         {
-          "position": [0, 1, 1],
-          "uv": [0, 1]
+          "position": [
+            0,
+            1,
+            1
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [1, 1, 1],
-          "uv": [1, 1]
+          "position": [
+            1,
+            1,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [1, 1, 0],
-          "uv": [1, 0]
+          "position": [
+            1,
+            1,
+            0
+          ],
+          "uv": [
+            1,
+            0
+          ]
         },
         {
-          "position": [0, 1, 0],
-          "uv": [0, 0]
+          "position": [
+            0,
+            1,
+            0
+          ],
+          "uv": [
+            0,
+            0
+          ]
         }
       ]
     },
     {
-      "slot": "side",
+      "slot": "A",
       "vertices": [
         {
-          "position": [0, 0, 0],
-          "uv": [0, 0]
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "uv": [
+            0,
+            0
+          ]
         },
         {
-          "position": [0, 1, 0],
-          "uv": [0, 1]
+          "position": [
+            0,
+            1,
+            0
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [1, 1, 0],
-          "uv": [1, 1]
+          "position": [
+            1,
+            1,
+            0
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [1, 0, 0],
-          "uv": [1, 0]
+          "position": [
+            1,
+            0,
+            0
+          ],
+          "uv": [
+            1,
+            0
+          ]
         }
       ]
     },
     {
-      "slot": "side",
+      "slot": "A",
       "vertices": [
         {
-          "position": [1, 0, 1],
-          "uv": [1, 0]
+          "position": [
+            1,
+            0,
+            1
+          ],
+          "uv": [
+            1,
+            0
+          ]
         },
         {
-          "position": [1, 1, 1],
-          "uv": [1, 1]
+          "position": [
+            1,
+            1,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [0, 1, 1],
-          "uv": [0, 1]
+          "position": [
+            0,
+            1,
+            1
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [0, 0, 1],
-          "uv": [0, 0]
+          "position": [
+            0,
+            0,
+            1
+          ],
+          "uv": [
+            0,
+            0
+          ]
         }
       ]
     }

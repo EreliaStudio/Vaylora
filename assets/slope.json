@@ -1,106 +1,231 @@
 {
   "id": "slope",
   "slots": {
-    "side": 1,
-    "top": 1,
-    "bottom": 1,
-    "profile": 1
+    "C1": 1,
+    "C2": 1,
+    "C3": 1
   },
   "polygons": [
     {
-      "slot": "profile",
+      "slot": "C1",
       "vertices": [
         {
-          "position": [0, 0, 1],
-          "uv": [0, 0]
+          "position": [
+            0,
+            0,
+            1
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [1, 0, 1],
-          "uv": [1, 0]
+          "position": [
+            1,
+            0,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [1, 1, 1],
-          "uv": [1, 1]
+          "position": [
+            1,
+            1,
+            1
+          ],
+          "uv": [
+            1,
+            0
+          ]
         }
       ]
     },
     {
-      "slot": "profile",
+      "slot": "C1",
       "vertices": [
         {
-          "position": [1, 0, 0],
-          "uv": [1, 0]
+          "position": [
+            1,
+            0,
+            0
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [0, 0, 0],
-          "uv": [0, 0]
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [1, 1, 0],
-          "uv": [1, 1]
+          "position": [
+            1,
+            1,
+            0
+          ],
+          "uv": [
+            1,
+            0
+          ]
         }
       ]
     },
     {
-      "slot": "bottom",
+      "slot": "C3",
       "vertices": [
         {
-          "position": [0, 0, 1],
-          "uv": [0, 1]
+          "position": [
+            0,
+            0,
+            1
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [0, 0, 0],
-          "uv": [0, 0]
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "uv": [
+            0,
+            0
+          ]
         },
         {
-          "position": [1, 0, 0],
-          "uv": [1, 0]
+          "position": [
+            1,
+            0,
+            0
+          ],
+          "uv": [
+            1,
+            0
+          ]
         },
         {
-          "position": [1, 0, 1],
-          "uv": [1, 1]
+          "position": [
+            1,
+            0,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         }
       ]
     },
     {
-      "slot": "top",
+      "slot": "C2",
       "vertices": [
         {
-          "position": [0, 0, 1],
-          "uv": [1, 0]
+          "position": [
+            0,
+            0,
+            1
+          ],
+          "uv": [
+            1,
+            0
+          ]
         },
         {
-          "position": [1, 1, 1],
-          "uv": [1, 1]
+          "position": [
+            1,
+            1,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         },
         {
-          "position": [1, 1, 0],
-          "uv": [0, 1]
+          "position": [
+            1,
+            1,
+            0
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [0, 0, 0],
-          "uv": [0, 0]
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "uv": [
+            0,
+            0
+          ]
         }
       ]
     },
     {
-      "slot": "side",
+      "slot": "C3",
       "vertices": [
         {
-          "position": [1, 0, 1],
-          "uv": [1, 0]
+          "position": [
+            1,
+            0,
+            1
+          ],
+          "uv": [
+            1,
+            0
+          ]
         },
         {
-          "position": [1, 0, 0],
-          "uv": [0, 0]
+          "position": [
+            1,
+            0,
+            0
+          ],
+          "uv": [
+            0,
+            0
+          ]
         },
         {
-          "position": [1, 1, 0],
-          "uv": [0, 1]
+          "position": [
+            1,
+            1,
+            0
+          ],
+          "uv": [
+            0,
+            1
+          ]
         },
         {
-          "position": [1, 1, 1],
-          "uv": [1, 1]
+          "position": [
+            1,
+            1,
+            1
+          ],
+          "uv": [
+            1,
+            1
+          ]
         }
       ]
     }

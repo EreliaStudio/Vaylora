@@ -57,19 +57,21 @@ Mouse input and configurable playback speed remain outside this phase.
 ## Movement ownership
 
 Player and NPC controllers publish EntityMovementRequested with the entity pointer
-and desired cardinal direction (zero stops further steps). MovementSystem stores
+and desired cardinal direction (zero stops further steps). Movement::System stores
 that intent, validates terrain and occupancy before each transition, and advances
-the MovementComponent using the original update deltaTime. MovementComponent has
+the Movement::Component using the original update deltaTime. Movement::Component has
 no world or registry reference. It stores the start and target world-space
 positions, linearly interpolates using Sparkle's Vector3::lerp, applies the
 resulting position and publishes EntityMovementStarted
 and EntityMovementFinished with the entity pointer and source/destination navigation
-cell coordinates. MovementSystem reserves the destination at start and releases
+cell coordinates. Movement::System reserves the destination at start and releases
 the source on completion; both cells remain occupied during traversal. Residual
 update time can be consumed by additional validated transitions in the same update.
-Spawn, teleport and removal also pass through MovementSystem. Entity destruction
+Spawn, teleport and removal also pass through Movement::System. Entity destruction
 releases its reservations. Entity derives from spk::Entity3D and automatically
-owns a MovementComponent via addComponent. Player and NPC derive from Entity.
+owns a Movement::Info and a Movement::Component via addComponent. The component
+holds a const reference to the info attachment. Entity stores references only.
+Player and NPC derive from Entity.
 Player additionally owns a PlayerController behaviour via addBehaviour.
 Both attachments are exposed through reference getters. NPCs use the same
 component and request channel; no NPC AI is introduced by this change.
@@ -84,7 +86,8 @@ sampled underside of the first overhead voxel; cells below one unit are omitted.
 Cardinal connections are computed on demand from adjacent cells rather than
 stored as neighbor lists. Queries check the requested height on both endpoints.
 Entity height is configurable at construction (default two units) and is owned
-by MovementComponent alongside move speed. The movement system reads it from
-the component for placement and transitions. The flat-world generator currently
+by Movement::Info alongside move speed. The movement system reads it from
+the info attachment for placement and transitions. The movement component reads
+move speed at the beginning of each authorized transition. The flat-world generator currently
 only generates vertical chunk layers -1 and 0, so ungenerated space above them
 is treated as air. This is a sampled clearance test, not a full body sweep.

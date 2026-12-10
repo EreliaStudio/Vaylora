@@ -1,31 +1,25 @@
 #pragma once
 #include "engine/component3d.hpp"
 #include "engine/transform3d.hpp"
+#include "movement/info.hpp"
 #include "services/event_center.hpp"
 #include <algorithm>
-#include <chrono>
-#include <cmath>
 #include <stdexcept>
 
-namespace vlr
+namespace vlr::Movement
 {
-	class MovementSystem;
+	class System;
 
-	class MovementComponent final : public spk::Component3D
+	class Component final : public spk::Component3D
 	{
-		friend class MovementSystem;
+		friend class System;
 
-	public:
-		using Duration = std::chrono::steady_clock::duration;
-
-	private:
+		const Info &_info;
 		spk::Vector3 _source{};
 		spk::Vector3 _target{};
-		Duration _moveSpeed{};
-		const float _height;
 		Duration _duration{};
 		Duration _elapsed{};
-		EntityMovement _event{};
+		Event _event{};
 
 		void start(const spk::Vector3Int &source, const spk::Vector3Int &destination, const spk::Vector3 &target)
 		{
@@ -35,7 +29,7 @@ namespace vlr
 			}
 			_source = owner()->transform().position();
 			_target = target;
-			_duration = _moveSpeed;
+			_duration = _info.moveSpeed();
 			_elapsed = Duration::zero();
 			_event = {owner(), source, destination};
 			Services::EventCenter::EntityMovementStarted.triggerAll(_event);
@@ -70,15 +64,14 @@ namespace vlr
 		}
 
 	public:
-		explicit MovementComponent(Duration moveSpeed, float height = 2.f) :
+		explicit Component(const Info &info) :
 			spk::Component3D("Movement component"),
-			_height(height)
+			_info(info)
 		{
-			if (!std::isfinite(_height) || _height <= 0.f)
-			{
-				throw std::invalid_argument("Entity height must be positive and finite");
-			}
-			setMoveSpeed(moveSpeed);
+		}
+		[[nodiscard]] const Info &info() const noexcept
+		{
+			return _info;
 		}
 		[[nodiscard]] bool moving() const noexcept
 		{
@@ -87,23 +80,6 @@ namespace vlr
 		[[nodiscard]] float progress() const noexcept
 		{
 			return moving() ? static_cast<float>(static_cast<double>(_elapsed.count()) / static_cast<double>(_duration.count())) : 1.f;
-		}
-		[[nodiscard]] float height() const noexcept
-		{
-			return _height;
-		}
-		[[nodiscard]] Duration moveSpeed() const noexcept
-		{
-			return _moveSpeed;
-		}
-		// Duration of one cell transition; changes apply to the next step.
-		void setMoveSpeed(Duration moveSpeed)
-		{
-			if (moveSpeed <= Duration::zero())
-			{
-				throw std::invalid_argument("Move speed must be positive");
-			}
-			_moveSpeed = moveSpeed;
 		}
 	};
 }

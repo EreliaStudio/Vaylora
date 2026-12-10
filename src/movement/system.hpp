@@ -7,10 +7,10 @@
 #include <map>
 #include <stdexcept>
 
-namespace vlr
+namespace vlr::Movement
 {
 	// The system validates intent and owns all dynamic occupancy mutations.
-	class MovementSystem final : public spk::System
+	class System final : public spk::System
 	{
 		struct Entry
 		{
@@ -37,7 +37,7 @@ namespace vlr
 			const bool cardinal = direction.y == 0.f && ((std::abs(direction.x) == 1.f && direction.z == 0.f) || (std::abs(direction.z) == 1.f && direction.x == 0.f));
 			if (cardinal)
 			{
-				const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), entity.movement().height(), &entity);
+				const auto route = _world.route(position, static_cast<int>(direction.x), static_cast<int>(direction.z), entity.movementInfo().height(), &entity);
 				if (route && _world.occupancy().occupant(route->from) == &entity)
 				{
 					entity.movement().start(route->from, route->to, route->destination);
@@ -65,7 +65,7 @@ namespace vlr
 					continue;
 				}
 				auto remaining = context.deltaTime;
-				while (remaining > MovementComponent::Duration::zero())
+				while (remaining > Duration::zero())
 				{
 					if (!movement.moving() && !validateAndStart(entry))
 					{
@@ -77,7 +77,7 @@ namespace vlr
 		}
 
 	public:
-		explicit MovementSystem(World &world) :
+		explicit System(World &world) :
 			spk::System("Grid movement system"),
 			_world(world)
 		{
@@ -87,7 +87,7 @@ namespace vlr
 					it->second.direction = direction;
 				}
 			});
-			_started = Services::EventCenter::EntityMovementStarted.subscribe([this](EntityMovement movement) {
+			_started = Services::EventCenter::EntityMovementStarted.subscribe([this](Event movement) {
 				if (_entities.contains(movement.entity))
 				{
 					if (_world.occupancy().occupant(movement.source) != movement.entity || !_world._occupancy.reserve(movement.destination, movement.entity))
@@ -96,7 +96,7 @@ namespace vlr
 					}
 				}
 			});
-			_finished = Services::EventCenter::EntityMovementFinished.subscribe([this](EntityMovement movement) {
+			_finished = Services::EventCenter::EntityMovementFinished.subscribe([this](Event movement) {
 				if (_entities.contains(movement.entity))
 				{
 					_world._occupancy.release(movement.source, movement.entity);
@@ -106,7 +106,7 @@ namespace vlr
 
 		bool place(Entity &entity, const spk::Vector3 &position)
 		{
-			const auto cell = _world.surfaceAt(position, entity.movement().height());
+			const auto cell = _world.surfaceAt(position, entity.movementInfo().height());
 			if (!cell || !_world._occupancy.relocate(*cell, &entity))
 			{
 				return false;

@@ -12,11 +12,14 @@
 
 namespace vlr
 {
-	class MovementSystem;
+	namespace Movement
+	{
+		class System;
+	}
 
 	class World
 	{
-		friend class MovementSystem;
+		friend class Movement::System;
 		WorldConfiguration _configuration;
 		spk::Voxel::Definition::Registry _definitions;
 		Generator _generator;

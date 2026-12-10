@@ -1,26 +1,37 @@
 #pragma once
 #include "engine/entity3d.hpp"
-#include "movement/movement_component.hpp"
+#include "movement/component.hpp"
 #include <string>
 
 namespace vlr
 {
 	class Entity : public spk::Entity3D
 	{
-		MovementComponent &_movement;
+		Movement::Info &_movementInfo;
+		Movement::Component &_movement;
 
 	public:
-		Entity(const std::string &name, MovementComponent::Duration moveSpeed, float height = 2.f) :
+		Entity(const std::string &name, Movement::Duration moveSpeed, float height = 2.f) :
 			spk::Entity3D(name),
-			_movement(addComponent<MovementComponent>(moveSpeed, height))
+			_movementInfo(addComponent<Movement::Info>(moveSpeed, height)),
+			_movement(addComponent<Movement::Component>(_movementInfo))
 		{
+			_movementInfo.activate();
 			_movement.activate();
 		}
-		[[nodiscard]] MovementComponent &movement() noexcept
+		[[nodiscard]] Movement::Info &movementInfo() noexcept
+		{
+			return _movementInfo;
+		}
+		[[nodiscard]] const Movement::Info &movementInfo() const noexcept
+		{
+			return _movementInfo;
+		}
+		[[nodiscard]] Movement::Component &movement() noexcept
 		{
 			return _movement;
 		}
-		[[nodiscard]] const MovementComponent &movement() const noexcept
+		[[nodiscard]] const Movement::Component &movement() const noexcept
 		{
 			return _movement;
 		}

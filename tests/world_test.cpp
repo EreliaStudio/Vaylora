@@ -1,6 +1,6 @@
 #include "container/json/object.hpp"
 #include "engine/engine_headless.hpp"
-#include "movement/movement_system.hpp"
+#include "movement/system.hpp"
 #include "npc.hpp"
 #include "player.hpp"
 #include "world/voxel_atlas.hpp"
@@ -94,19 +94,26 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	using namespace std::chrono_literals;
 	vlr::Player player("Player", 250ms);
 	vlr::NPC npc("NPC", 500ms);
-	EXPECT_EQ(&player.movement(), player.getComponent<vlr::MovementComponent>());
-	EXPECT_EQ(&npc.movement(), npc.getComponent<vlr::MovementComponent>());
+	EXPECT_EQ(&player.movement(), player.getComponent<vlr::Movement::Component>());
+	EXPECT_EQ(&npc.movement(), npc.getComponent<vlr::Movement::Component>());
+	EXPECT_EQ(&player.movementInfo(), player.getComponent<vlr::Movement::Info>());
+	EXPECT_EQ(&npc.movementInfo(), npc.getComponent<vlr::Movement::Info>());
+	EXPECT_EQ(&player.movement().info(), &player.movementInfo());
+	EXPECT_EQ(&npc.movement().info(), &npc.movementInfo());
+	EXPECT_TRUE(player.movementInfo().isActive());
+	EXPECT_TRUE(npc.movementInfo().isActive());
 	EXPECT_EQ(&player.controller(), player.getBehaviour<vlr::PlayerController>());
 	EXPECT_EQ(npc.getBehaviour<vlr::PlayerController>(), nullptr);
 	EXPECT_TRUE(player.movement().isActive());
 	EXPECT_TRUE(npc.movement().isActive());
 	EXPECT_TRUE(player.controller().isActive());
-	EXPECT_EQ(player.movement().moveSpeed(), 250ms);
-	EXPECT_EQ(npc.movement().moveSpeed(), 500ms);
-	EXPECT_FLOAT_EQ(player.movement().height(), 2.f);
-	EXPECT_FLOAT_EQ(npc.movement().height(), 2.f);
+	EXPECT_EQ(player.movementInfo().moveSpeed(), 250ms);
+	EXPECT_EQ(npc.movementInfo().moveSpeed(), 500ms);
+	EXPECT_FLOAT_EQ(player.movementInfo().height(), 2.f);
+	EXPECT_FLOAT_EQ(npc.movementInfo().height(), 2.f);
 	const vlr::Player &view = player;
 	EXPECT_EQ(&view.movement(), &player.movement());
+	EXPECT_EQ(&view.movementInfo(), &player.movementInfo());
 	EXPECT_EQ(&view.controller(), &player.controller());
 }
 
@@ -115,8 +122,8 @@ TEST(MovementComponent, RejectsInvalidSpeed)
 	using namespace std::chrono_literals;
 	EXPECT_THROW(vlr::NPC("Invalid", 0ms), std::invalid_argument);
 	vlr::NPC npc("NPC", 250ms);
-	EXPECT_THROW(npc.movement().setMoveSpeed(-1ms), std::invalid_argument);
-	EXPECT_EQ(npc.movement().moveSpeed(), 250ms);
+	EXPECT_THROW(npc.movementInfo().setMoveSpeed(-1ms), std::invalid_argument);
+	EXPECT_EQ(npc.movementInfo().moveSpeed(), 250ms);
 	EXPECT_FALSE(npc.movement().moving());
 }
 
@@ -128,14 +135,14 @@ TEST(MovementComponent, IndependentSpeedsAndChangesApplyToNextStep)
 	vlr::World world(definitions(), config);
 	world.loadAround(0, 0);
 	spk::EngineHeadless engine;
-	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::Player player("Player", 125ms);
 	vlr::NPC npc("NPC", 500ms);
 	engine.addEntity(&player);
 	engine.addEntity(&npc);
 	ASSERT_TRUE(system.place(player, {.5f, 0, .5f}));
 	ASSERT_TRUE(system.place(npc, {.5f, 0, 2.5f}));
-	auto update = [&](vlr::MovementComponent::Duration delta) {
+	auto update = [&](vlr::Movement::Duration delta) {
 		spk::UpdateContext context{delta, delta};
 		engine.updateState(context);
 	};
@@ -144,7 +151,7 @@ TEST(MovementComponent, IndependentSpeedsAndChangesApplyToNextStep)
 	update(100ms);
 	EXPECT_FLOAT_EQ(player.movement().progress(), .8f);
 	EXPECT_FLOAT_EQ(npc.movement().progress(), .2f);
-	player.movement().setMoveSpeed(400ms);
+	player.movementInfo().setMoveSpeed(400ms);
 	update(25ms);
 	EXPECT_FALSE(player.movement().moving());
 	EXPECT_FLOAT_EQ(player.transform().position().x, 1.5f);
@@ -161,11 +168,11 @@ TEST(MovementComponent, IrregularUpdatesAndStopAtDestination)
 	vlr::World world(definitions(), config);
 	world.loadAround(0, 0);
 	spk::EngineHeadless engine;
-	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::NPC npc("NPC", 250ms);
 	engine.addEntity(&npc);
 	ASSERT_TRUE(system.place(npc, {.5f, 0, .5f}));
-	auto update = [&](vlr::MovementComponent::Duration delta) {
+	auto update = [&](vlr::Movement::Duration delta) {
 		spk::UpdateContext context{delta, delta};
 		engine.updateState(context);
 	};
@@ -192,7 +199,7 @@ TEST(MovementComponent, InterpolatesAllAxesOnRealTerrain)
 	vlr::World world(definitions());
 	world.loadAround(0, 0);
 	spk::EngineHeadless engine;
-	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::NPC npc("NPC", 250ms);
 	engine.addEntity(&npc);
 	const spk::Vector3 source{10.5f, 0, 2.5f};
@@ -218,7 +225,7 @@ TEST(MovementSystem, ReservesBothCellsAndRejectsCompetingEntities)
 	vlr::World world(definitions(), config);
 	world.loadAround(0, 0);
 	spk::EngineHeadless engine;
-	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::Player player("Player", 250ms);
 	vlr::NPC npc("NPC", 500ms);
 	engine.addEntity(&player);
@@ -261,16 +268,16 @@ TEST(MovementSystem, PublishesCoordinatesAndPreservesRemainingTime)
 	vlr::World world(definitions(), config);
 	world.loadAround(0, 0);
 	spk::EngineHeadless engine;
-	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::NPC entity("Moving NPC", 250ms);
 	engine.addEntity(&entity);
 	ASSERT_TRUE(system.place(entity, {.5f, 0, .5f}));
-	std::vector<vlr::EntityMovement> starts;
-	std::vector<vlr::EntityMovement> finishes;
-	auto started = vlr::Services::EventCenter::EntityMovementStarted.subscribe([&](vlr::EntityMovement movement) {
+	std::vector<vlr::Movement::Event> starts;
+	std::vector<vlr::Movement::Event> finishes;
+	auto started = vlr::Services::EventCenter::EntityMovementStarted.subscribe([&](vlr::Movement::Event movement) {
 		starts.push_back(movement);
 	});
-	auto finished = vlr::Services::EventCenter::EntityMovementFinished.subscribe([&](vlr::EntityMovement movement) {
+	auto finished = vlr::Services::EventCenter::EntityMovementFinished.subscribe([&](vlr::Movement::Event movement) {
 		finishes.push_back(movement);
 	});
 	vlr::Services::EventCenter::EntityMovementRequested.trigger(&entity, {1, 0, 0});
@@ -593,11 +600,11 @@ TEST(World, MeasuresHeadroomAndFiltersByEntityHeight)
 	EXPECT_FALSE(world.destination({.5f, 0.f, 2.5f}, 1, 0, 4.f));
 
 	spk::EngineHeadless engine;
-	auto &system = engine.addSystem<vlr::MovementSystem>(world);
+	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::NPC small("Small", 250ms, 1.f);
 	vlr::NPC tall("Tall", 250ms, 4.f);
-	EXPECT_FLOAT_EQ(small.movement().height(), 1.f);
-	EXPECT_FLOAT_EQ(tall.movement().height(), 4.f);
+	EXPECT_FLOAT_EQ(small.movementInfo().height(), 1.f);
+	EXPECT_FLOAT_EQ(tall.movementInfo().height(), 4.f);
 	EXPECT_THROW((vlr::NPC{"Invalid height", 250ms, 0.f}), std::invalid_argument);
 	engine.addEntity(&small);
 	engine.addEntity(&tall);

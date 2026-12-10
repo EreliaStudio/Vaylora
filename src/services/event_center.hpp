@@ -1,21 +1,9 @@
 #pragma once
 #include "design_pattern/contract_provider.hpp"
-#include "math/vector3.hpp"
-
-namespace spk
-{
-	class Entity3D;
-}
+#include "movement/event.hpp"
 
 namespace vlr
 {
-	struct EntityMovement
-	{
-		spk::Entity3D *entity;
-		spk::Vector3Int source;
-		spk::Vector3Int destination;
-	};
-
 	namespace Services
 	{
 		class EventCenter final
@@ -23,7 +11,7 @@ namespace vlr
 		public:
 			using SignalProvider = spk::ContractProvider<>;
 			using MovementRequestProvider = spk::ContractProvider<spk::Entity3D *, spk::Vector3>;
-			using MovementProvider = spk::ContractProvider<EntityMovement>;
+			using MovementProvider = spk::ContractProvider<Movement::Event>;
 
 			using ToggleDebugModeContract = SignalProvider::Contract;
 			using ToggleCameraModeContract = SignalProvider::Contract;

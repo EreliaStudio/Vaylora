@@ -93,13 +93,13 @@ namespace vlr
 			const auto showMovement = [this](const char *status, const spk::Vector3Int &cell) {
 				setEntry(3, 2, std::string("Deplacement ") + status + " : (" + std::to_string(cell.x) + ", " + std::to_string(cell.y) + ", " + std::to_string(cell.z) + ")");
 			};
-			_movementStarted = Services::EventCenter::EntityMovementStarted.subscribe([this, showMovement](EntityMovement movement) {
+			_movementStarted = Services::EventCenter::EntityMovementStarted.subscribe([this, showMovement](Movement::Event movement) {
 				if (movement.entity == &_player)
 				{
 					showMovement("en cours", movement.destination);
 				}
 			});
-			_movementFinished = Services::EventCenter::EntityMovementFinished.subscribe([this, showMovement](EntityMovement movement) {
+			_movementFinished = Services::EventCenter::EntityMovementFinished.subscribe([this, showMovement](Movement::Event movement) {
 				if (movement.entity == &_player)
 				{
 					showMovement("fini", movement.destination);

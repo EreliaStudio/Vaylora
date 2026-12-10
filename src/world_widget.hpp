@@ -23,7 +23,7 @@
 #include "graphics/sprite_sheet.hpp"
 #include "input/device_context.hpp"
 #include "light/directional.hpp"
-#include "movement/movement_system.hpp"
+#include "movement/system.hpp"
 #include "npc.hpp"
 #include "player.hpp"
 #include "primitive3d/mesh.hpp"
@@ -66,7 +66,7 @@ namespace vlr
 		Entity3D _skyEntity{"sky"};
 		std::vector<std::unique_ptr<vlr::Entity>> _objects;
 		vlr::Player *_player = nullptr;
-		vlr::MovementSystem *_movementSystem = nullptr;
+		vlr::Movement::System *_movementSystem = nullptr;
 		ColorMesh3DRenderer *_playerRenderer = nullptr;
 		EngineWidget _viewport;
 		vlr::ShortcutCenter _shortcuts{this};
@@ -81,7 +81,7 @@ namespace vlr
 		bool _previousE = false;
 
 		template <typename TEntity>
-		TEntity &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color, MovementComponent::Duration moveSpeed)
+		TEntity &add(const std::string &name, const Vector3 &position, const Mesh3D &mesh, const RGB &color, Movement::Duration moveSpeed)
 		{
 			auto object = std::make_unique<TEntity>(name, moveSpeed);
 			object->transform().place(position);
@@ -326,7 +326,7 @@ namespace vlr
 			}
 			_engine.addEntity(&_skyEntity);
 			terrain(worldConfig);
-			_movementSystem = &_engine.addSystem<vlr::MovementSystem>(*_world);
+			_movementSystem = &_engine.addSystem<vlr::Movement::System>(*_world);
 			const Vector3 spawn{Spawn.x, 0.f, std::min(Spawn.z, static_cast<float>(_world->configuration().size.y) - .5f)};
 			_player = &add<vlr::Player>("player", spawn, Primitive3D::capsuleMesh({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1}, std::chrono::milliseconds(250));
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();

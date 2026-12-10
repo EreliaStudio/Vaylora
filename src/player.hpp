@@ -9,7 +9,7 @@ namespace vlr
 		PlayerController &_controller;
 
 	public:
-		Player(const std::string &name, MovementComponent::Duration moveSpeed, float height = 2.f) :
+		Player(const std::string &name, Movement::Duration moveSpeed, float height = 2.f) :
 			Entity(name, moveSpeed, height),
 			_controller(addBehaviour<PlayerController>())
 		{

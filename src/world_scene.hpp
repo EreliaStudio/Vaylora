@@ -27,10 +27,12 @@ namespace vlr
 		Player *_player = nullptr;
 		Movement::System *_movementSystem = nullptr;
 		World::StreamingSystem *_streaming = nullptr;
+		bool _actorsReady = false;
 		spk::World::ChunkCollection<Chunk>::EditionContract _chunkEdition;
 
 		void _add(std::unique_ptr<Entity> object, const spk::Vector3 &position, const spk::Mesh3D &mesh, const spk::RGB &color);
 		void _loadTerrain(const std::filesystem::path &worldConfig);
+		void _initializeActors();
 		void _bindChunk(const spk::World::ChunkCoordinate &coordinate);
 
 	public:
@@ -41,6 +43,7 @@ namespace vlr
 		[[nodiscard]] const Player &player() const noexcept;
 		[[nodiscard]] const World &world() const noexcept;
 #ifdef VLR_ENABLE_MACROS
+		void waitForInitialWorld();
 		void placePlayer(const spk::Vector3 &position);
 #endif
 	};

@@ -293,9 +293,13 @@ TEST(MovementSystem, PublishesCoordinatesAndPreservesRemainingTime)
 	std::vector<vlr::Movement::Event> starts;
 	std::vector<vlr::Movement::Event> finishes;
 	auto started = vlr::Services::EventCenter::EntityMovementStarted.subscribe([&](vlr::Movement::Event movement) {
+		EXPECT_EQ(world.occupancy().occupant(movement.source), movement.entity);
+		EXPECT_EQ(world.occupancy().occupant(movement.destination), movement.entity);
 		starts.push_back(movement);
 	});
 	auto finished = vlr::Services::EventCenter::EntityMovementFinished.subscribe([&](vlr::Movement::Event movement) {
+		EXPECT_EQ(world.occupancy().occupant(movement.source), nullptr);
+		EXPECT_EQ(world.occupancy().occupant(movement.destination), movement.entity);
 		finishes.push_back(movement);
 	});
 	vlr::Services::EventCenter::EntityMovementRequested.trigger(&entity, {1, 0, 0});

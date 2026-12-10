@@ -37,22 +37,24 @@ jobs:
         shell: pwsh
         run: |
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DVCPKG_TARGET_TRIPLET=x64-windows-static -Dsparkle_DIR="$env:SPARKLE_DIR" -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
-      - name: Build
+      - name: Build Debug
+        run: cmake --build build --config Debug --parallel 2
+      - name: Build Release
         id: build
         run: cmake --build build --config Release --parallel 2
       - name: Install software OpenGL for macro tests
         shell: pwsh
-        run: ./tools/ci/install-mesa.ps1 -Destination build/Release
+        run: ./tools/ci/install-mesa.ps1 -Destination build/Debug
       - name: Run all macro scenarios
         shell: pwsh
         run: |
           $macros = @(Get-ChildItem -Path macros -Filter '*.macro' -Recurse -File | Sort-Object FullName)
           if ($macros.Count -eq 0) { throw "No macro files found" }
-          Push-Location build/Release
+          Push-Location build/Debug
           try {
             foreach ($macro in $macros) {
               Write-Host "Running macro: $($macro.FullName)"
-              & ./WorldGoldenTest.exe $macro.FullName (Join-Path $env:GITHUB_WORKSPACE 'build/gameplay-captures')
+              & ./Vaylora.exe --macro-file $macro.FullName --macro-output (Join-Path $env:GITHUB_WORKSPACE 'build/gameplay-captures')
               if ($LASTEXITCODE -ne 0) { throw "Macro failed: $($macro.Name)" }
             }
           } finally { Pop-Location }
@@ -63,6 +65,12 @@ jobs:
           name: Gameplay-Captures
           path: build/gameplay-captures/**
           if-no-files-found: error
+      - name: Verify Release rejects macro option
+        shell: pwsh
+        run: |
+          $binary = [System.IO.File]::ReadAllBytes("build/Release/Vaylora.exe")
+          $text = [System.Text.Encoding]::ASCII.GetString($binary)
+          if ($text.Contains("Debug macro scenario file")) { throw "Release contains macro CLI" }
       - name: Package Windows executable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh

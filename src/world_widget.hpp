@@ -132,7 +132,7 @@ namespace vlr
                     }
             for (auto &[coordinate, entry] : _chunks)
             {
-                const auto geometry = vlr::VLRChunk::Mesher(_chunks, coordinate).bake(entry.chunk().volume(), definitions);
+                const auto geometry = Voxel::Mesher().bake(entry.chunk().volume(), definitions);
                 auto &renderer = entry.entity().addComponent<Voxel::Renderer>();
                 renderer.bind(geometry);
                 renderer.bind(_palette);
@@ -205,6 +205,7 @@ namespace vlr
 		}
 
 	public:
+#ifdef VLR_ENABLE_MACROS
         void advanceForTest(Profiler &profiler, const Vector3 &direction, bool jump = false)
         {
             vlr::Services::EventCenter::RequestPlayerMovement.trigger(direction);
@@ -227,6 +228,7 @@ namespace vlr
             _camera.transform().setRotation(Quaternion::lookAt(eye, target));
         }
         void refreshScene() { _engine.refreshRenderSnapshot(); }
+#endif
 
 		explicit WorldWidget(Widget *parent, const std::string &isolatedShape = {}) :
 			Widget("Traversal showcase", parent),

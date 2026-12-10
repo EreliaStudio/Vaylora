@@ -3,9 +3,14 @@ teleport 14.5 0 20.5
 pressKey F7
 wait 120
 releaseKey F7
-gifshot-ui ChunkStreaming.gif 7200
-wait 500
+wait 100
+snapshot-ui ChunkStreaming/01-start.png
 pressKey D
-wait 6000
+wait 1000
+snapshot-ui ChunkStreaming/02-first-crossing.png
+wait 2000
+snapshot-ui ChunkStreaming/03-during-traversal.png
+wait 3000
 releaseKey D
 wait 700
+snapshot-ui ChunkStreaming/04-after-traversal.png

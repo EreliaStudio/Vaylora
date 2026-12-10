@@ -73,8 +73,8 @@ namespace vlr::debug
 				builder.build().execute(gl.renderContext());
 				gl.requireNoErrors();
 			};
-			game.setCaptureHandlers([&](const std::string &name) {
-				render(false);
+			game.setCaptureHandlers([&](const std::string &name, bool wholeGame) {
+				render(wholeGame);
 				const auto path = output / name;
 				std::filesystem::create_directories(path.parent_path());
 				gl.save(path);

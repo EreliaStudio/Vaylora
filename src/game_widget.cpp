@@ -182,15 +182,21 @@ namespace vlr
 									throw std::runtime_error("Unknown inspectable property: " + property);
 								}
 							}});
-		parser.addCommand({"snapshot", "Capture a PNG during automated testing", {{"file", "Capture path"}}, [this](const Invocation &invocation) {
-								if (_snapshot)
-								{
-									_snapshot(invocation.get("file").front());
-								}
-								else
-								{
-									_macro.log("Snapshot skipped: capture is available in the automated test runner only");
-								}
+		const auto captureSnapshot = [this](const Invocation &invocation, bool wholeGame) {
+			if (_snapshot)
+			{
+				_snapshot(invocation.get("file").front(), wholeGame);
+			}
+			else
+			{
+				_macro.log("Snapshot skipped: capture is available in the automated test runner only");
+			}
+		};
+		parser.addCommand({"snapshot", "Capture the world as a PNG", {{"file", "Capture path"}}, [captureSnapshot](const Invocation &invocation) {
+								captureSnapshot(invocation, false);
+							}});
+		parser.addCommand({"snapshot-ui", "Capture the entire game including menus and HUD", {{"file", "Capture path"}}, [captureSnapshot](const Invocation &invocation) {
+								captureSnapshot(invocation, true);
 							}});
 		const auto captureGif = [this](const Invocation &invocation, bool wholeGame) {
 			const auto duration = number(invocation.get("ms").front());
@@ -245,7 +251,7 @@ namespace vlr
 		return _world.get();
 	}
 
-	void GameWidget::setCaptureHandlers(std::function<void(const std::string &)> snapshot, std::function<void(const std::string &, int, bool)> gifshot)
+	void GameWidget::setCaptureHandlers(std::function<void(const std::string &, bool)> snapshot, std::function<void(const std::string &, int, bool)> gifshot)
 	{
 		_snapshot = std::move(snapshot);
 		_gifshot = std::move(gifshot);

@@ -1,15 +1,21 @@
-# Capture the actual menu, form, loading and first steps.
-gifshot-ui NewGame.gif 5000
-wait 600
+# Capture the actual interface at each meaningful interaction.
+wait 100
+snapshot-ui NewGame/01-main-menu.png
 /click-widget --widget=main-menu/home/new-game
-wait 600
+wait 100
+snapshot-ui NewGame/02-new-game-form.png
 /click-widget --widget=main-menu/new-game/name
 /type-text --text=Vaylora Demo
-wait 600
+wait 100
+snapshot-ui NewGame/03-configuration-filled.png
 /click-widget --widget=main-menu/new-game/create
+wait 16
+snapshot-ui NewGame/04-after-create-click.png
 /wait-event --name=world.ready --failure=world.load-failed
-wait 500
+wait 100
+snapshot-ui NewGame/05-world-ready.png
 pressKey S
 wait 750
 releaseKey S
-wait 500
+wait 100
+snapshot-ui NewGame/06-player-moved.png

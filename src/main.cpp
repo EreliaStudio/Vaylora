@@ -45,7 +45,7 @@ int main(int argc, char** argv)
 #endif
         spk::Application application;
 		auto &window = application.createWindow("character movement", {.title = vlr::Services::Translator.translate("window.title"), .area = {.anchor = {100, 100}, .size = vlr::Resolution}});
-		vlr::WorldWidget showcase(&window.root(),{},configuration.world);
+		vlr::WorldWidget showcase(&window.root(),configuration.world);
 		return application.run();
 	} catch (const std::exception &error)
 	{

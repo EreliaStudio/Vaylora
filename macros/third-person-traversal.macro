@@ -1,9 +1,22 @@
 debug
-gifshot ThirdPersonTraversal.gif 4800
+teleport 8.5 0 5.5
+snapshot ThirdPersonStart.png
+gifshot ThirdPersonTraversal.gif 4352
 move Z
-wait 1600
-move Q
-wait 1600
-move S
-wait 1600
+wait 1024
 keyup Z
+assert player.position == 8.5 0 1.5
+move Q
+wait 1024
+keyup Q
+assert player.position == 4.5 0 1.5
+move S
+wait 1024
+keyup S
+assert player.position == 4.5 0 5.5
+move D
+wait 1024
+keyup D
+assert player.position == 8.5 0 5.5
+wait 256
+snapshot ThirdPersonFinish.png

@@ -7,7 +7,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -26,14 +25,7 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
         if (!input) throw std::runtime_error("Cannot open macro: "+macroFile.string());
         std::vector<std::string> lines;
         for(std::string line;std::getline(input,line);) lines.push_back(line);
-        std::string shape;
-        for(const auto& line:lines) {
-            std::istringstream parser(line);
-            std::string command;
-            parser>>command;
-            if(command=="shape") {parser>>shape;break;}
-        }
-        vlr::WorldWidget world(nullptr,shape,worldConfig);
+        vlr::WorldWidget world(nullptr,worldConfig);
         auto& profiler=spk::Profiler::defaultProfiler();
         const auto render=[&] {
             gl.reset(vlr::Resolution);
@@ -45,29 +37,29 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
         };
         struct Recording {
             std::filesystem::path path;
-            int remaining=0;
+            int duration=0;
+            int elapsed=0;
+            int nextFrame=40;
             std::vector<sparkle_test::FramebufferImage> frames;
         };
         std::vector<Recording> recordings;
         spk::Vector3 held{};
-        bool orbit=false;
-        float orbitRadius=3.f,orbitHeight=1.6f,orbitAngle=0.f;
         constexpr int tickMs=16;
-        const auto frame=[&] {
-            if(orbit) {
-                world.setCaptureCamera({orbitRadius*std::cos(orbitAngle),orbitHeight,orbitRadius*std::sin(orbitAngle)},{});
-                orbitAngle+=2.f*std::numbers::pi_v<float>/72.f;
-            }
-            render();
-        };
+        // GIF delays are in centiseconds. Sample at 25 FPS independently of simulation ticks.
+        constexpr int gifFrameMs=40;
+        const auto frame=[&] {render();};
         const auto advance=[&](int milliseconds) {
             if(milliseconds<0) throw std::runtime_error("Negative wait duration");
             for(int t=0;t<milliseconds;t+=tickMs) {
                 world.advanceForTest(profiler,held);
-                for(auto& recording:recordings) if(recording.remaining>0) {
-                    frame();
-                    recording.frames.push_back(gl.capture());
-                    recording.remaining-=tickMs;
+                bool rendered=false;
+                for(auto& recording:recordings) if(recording.elapsed<recording.duration) {
+                    recording.elapsed+=tickMs;
+                    if(recording.elapsed>=recording.nextFrame && recording.nextFrame<recording.duration) {
+                        if(!rendered) {frame();rendered=true;}
+                        recording.frames.push_back(gl.capture());
+                        recording.nextFrame+=gifFrameMs;
+                    }
                 }
             }
         };
@@ -75,7 +67,7 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
             std::istringstream parser(lines[i]);
             std::string command;
             parser>>command;
-            if(command.empty() || command[0]=='#' || command=="shape") continue;
+            if(command.empty() || command[0]=='#') continue;
             if(command=="wait") {
                 int ms; if(!(parser>>ms)) throw std::runtime_error("wait requires milliseconds");
                 advance(ms);
@@ -102,14 +94,9 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
             } else if(command=="camera-turn") {
                 std::string direction; if(!(parser>>direction) || (direction!="A" && direction!="E")) throw std::runtime_error("camera-turn requires A or E");
                 world.turnCameraForTest(direction=="A"?-1:1);
-            } else if(command=="orbit") {
-                std::string value; parser>>value;
-                orbit=(value=="on");
-                if(orbit) parser>>orbitRadius>>orbitHeight;
             } else if(command=="camera") {
                 float x,y,z,tx,ty,tz;
                 if(!(parser>>x>>y>>z>>tx>>ty>>tz)) throw std::runtime_error("camera requires eye and target");
-                orbit=false;
                 world.setCaptureCamera({x,y,z},{tx,ty,tz});
             } else if(command=="snapshot") {
                 std::string name; if(!(parser>>name)) throw std::runtime_error("snapshot requires path");
@@ -120,7 +107,8 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
             } else if(command=="gifshot") {
                 std::string name;int ms;
                 if(!(parser>>name>>ms) || ms<=0) throw std::runtime_error("gifshot requires path and positive duration");
-                recordings.push_back({output/name,ms,{}});
+                frame();
+                recordings.push_back({output/name,ms,0,gifFrameMs,{gl.capture()}});
             } else if(command=="assert") {
                 std::string property,comparison;
                 if(!(parser>>property>>comparison)) throw std::runtime_error("assert requires property and comparison");
@@ -142,12 +130,12 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
             }
         }
         int trailing=0;
-        for(const auto& recording:recordings) trailing=std::max(trailing,recording.remaining);
+        for(const auto& recording:recordings) trailing=std::max(trailing,recording.duration-recording.elapsed);
         if(trailing>0) advance(trailing);
         for(auto& recording:recordings) {
             if(recording.frames.empty()) throw std::runtime_error("Empty GIF: "+recording.path.string());
             std::filesystem::create_directories(recording.path.parent_path());
-            sparkle_test::saveAnimationGif(recording.frames,recording.path,tickMs);
+            sparkle_test::saveAnimationGif(recording.frames,recording.path,gifFrameMs);
         }
         return 0;
     } catch(const std::exception& error) {

@@ -238,7 +238,7 @@ namespace vlr
         void refreshScene() { _engine.refreshRenderSnapshot(); }
 #endif
 
-		explicit WorldWidget(Widget *parent, const std::string &isolatedShape = {}, const std::filesystem::path& worldConfig="resources/config/world.json") :
+		explicit WorldWidget(Widget *parent, const std::filesystem::path& worldConfig="resources/config/world.json") :
 			Widget("Traversal showcase", parent),
 			_viewport("World", this, EngineWidget::Type::Render | EngineWidget::Type::Draw)
 		{
@@ -258,40 +258,6 @@ namespace vlr
 			light.setIntensity(0.85f);
 			_engine.addEntity(&_light);
 
-            if (!isolatedShape.empty())
-            {
-                _atlas = Image::open("resources/texture/atlas.png");
-                Material::Builder material;
-                material.add("albedo", _atlas, Texture::Section::fromPixels(_atlas.size(), {0, 0}, {16, 16}));
-                spk::Voxel::Palette::Builder palette;
-                palette.setMaterial("grass", material.build());
-                _palette = palette.build();
-                spk::Voxel::Shape::Builder shapes;
-                shapes.addFromJSON(JSON::Value::loadFromFile("assets/" + isolatedShape + ".json"));
-                const auto shape = shapes.build();
-                spk::Voxel::Definition::SlotMapping mapping;
-                for (const auto &slot : shape.slots())
-                    mapping.emplace(slot.name, spk::Voxel::Definition::Slot{"grass", 1.0f});
-                spk::Voxel::Definition::Registry::Builder registry;
-                registry.add(1, spk::Voxel::Definition(shape, std::move(mapping)));
-                const auto definitions = registry.build();
-                spk::Voxel::Volume::Builder volume({1,1,1});
-                volume.bind(definitions);
-                volume.set({0,0,0}, 1);
-                auto voxel = std::make_unique<Entity3D>("isolated voxel");
-                voxel->transform().place({-0.5f,-0.5f,-0.5f});
-                auto &renderer = voxel->addComponent<spk::Voxel::Renderer>();
-                renderer.bind(spk::Voxel::Mesher().bake(volume.build(), definitions));
-                renderer.bind(_palette);
-                _engine.addEntity(voxel.get());
-                _objects.push_back(std::move(voxel));
-                setGeometry(parent ? parent->geometry() : Rect2D{.anchor = {0,0}, .size = Resolution});
-                _viewport.setGeometry(geometry().atOrigin());
-                _viewport.setEngine(&_engine);
-                _viewport.activate();
-                activate();
-                return;
-            }
             _skyTexture=std::make_unique<DaylightSky>();
             auto& sky=_skyEntity.addComponent<spk::Skybox>();
             _skyTexture->bind(sky);

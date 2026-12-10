@@ -8,16 +8,19 @@ Individual voxel geometry is tested in Release GoogleTest, not in isolated visua
 Example:
 
 ```text
-debug
+pressKey F7
+wait 16
+releaseKey F7
+wait 16
 teleport 2.5 0 2.5
 gifshot stairs.gif 5632
-move S
+pressKey S
 wait 2816
-keyup S
+releaseKey S
 assert player.position == 2.5 0 13.5
-move Z
+pressKey Z
 wait 2816
-keyup Z
+releaseKey Z
 assert player.position == 2.5 0 2.5
 snapshot final.png
 ```
@@ -28,12 +31,12 @@ The recording includes the initial state. CI verifies that each declared capture
 exists, is nonempty and has the expected PNG/GIF signature, then publishes
 the Gameplay-Captures artifact. These checks do not replace visual review.
 
-Commands: `move Z|Q|S|D` (also `keydown`), `keyup <key>`,
+Commands: `pressKey <key>`, `releaseKey <key>`,
 `wait <ms>`, `teleport <x> <y> <z>`,
 `camera <eyeX> <eyeY> <eyeZ> <targetX> <targetY> <targetZ>`,
-`camera-turn A|E`, `debug`, `snapshot <relative.png>`,
+`snapshot <relative.png>`,
 `gifshot <relative.gif> <duration-ms>`.
-Camera turns rotate 90 degrees over 500 ms. Assertions support
+Key names are Sparkle Keyboard names (e.g. Z, A, E, F7, Space). Keys remain held until released; simultaneous keys are independent. Input is sampled on simulation ticks, so allow at least one tick between a press and its release. The macro runner builds a DeviceContext and invokes the same widget update and ActionMapper as real input. Camera turns rotate 90 degrees over 500 ms via the normal key binding. Assertions support
 `assert camera.yaw == degrees` and `assert player.position == x y z`
 (position tolerance 0.001). Failed assertions fail the macro and CI.
 

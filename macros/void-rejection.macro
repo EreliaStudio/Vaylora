@@ -1,7 +1,10 @@
-debug
+pressKey F7
+wait 16
+releaseKey F7
+wait 16
 teleport 0.5 0 0.5
 gifshot VoidRejection.gif 1600
-move Q
+pressKey Q
 wait 1600
-keyup Q
+releaseKey Q
 assert player.position == 0.5 0 0.5

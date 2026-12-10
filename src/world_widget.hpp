@@ -210,14 +210,6 @@ namespace vlr
 
 	public:
 #ifdef VLR_ENABLE_MACROS
-        void advanceForTest(Profiler &profiler, const Vector3 &direction)
-        {
-            advanceCamera(std::chrono::duration<float>(FixedTick).count());
-            if(_controller) _controller->requestMovement(direction,_cameraYaw);
-            tick(profiler);
-            camera();
-        }
-
         void placePlayer(const Vector3 &position)
         {
             _locomotion->reset();
@@ -227,7 +219,6 @@ namespace vlr
             camera();
         }
 
-        void turnCameraForTest(int direction) {requestCameraTurn(direction);}
         float cameraYawDegrees() const {return _cameraYaw*180.f/std::numbers::pi_v<float>;}
         Vector3 playerPosition() const { return _player->transform().position(); }
         void setCaptureCamera(const Vector3 &eye, const Vector3 &target)

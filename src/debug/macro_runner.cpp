@@ -3,6 +3,9 @@
 #include "sparkle_test/gif_comparison.hpp"
 #include "world_widget.hpp"
 #include <algorithm>
+#include <chrono>
+#include <string_view>
+#include "input/device_context.hpp"
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -43,7 +46,10 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
             std::vector<sparkle_test::FramebufferImage> frames;
         };
         std::vector<Recording> recordings;
-        spk::Vector3 held{};
+        spk::Keyboard keyboard;
+        spk::Mouse mouse;
+        spk::DeviceContext device{keyboard,mouse};
+        std::chrono::steady_clock::duration simulatedTime{};
         constexpr int tickMs=16;
         // GIF delays are in centiseconds. Sample at 25 FPS independently of simulation ticks.
         constexpr int gifFrameMs=40;
@@ -51,7 +57,9 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
         const auto advance=[&](int milliseconds) {
             if(milliseconds<0) throw std::runtime_error("Negative wait duration");
             for(int t=0;t<milliseconds;t+=tickMs) {
-                world.advanceForTest(profiler,held);
+                simulatedTime+=std::chrono::milliseconds(tickMs);
+                spk::UpdateContext context{simulatedTime,std::chrono::milliseconds(tickMs),profiler};
+                world.updateState(context,device);
                 bool rendered=false;
                 for(auto& recording:recordings) if(recording.elapsed<recording.duration) {
                     recording.elapsed+=tickMs;
@@ -71,16 +79,12 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
             if(command=="wait") {
                 int ms; if(!(parser>>ms)) throw std::runtime_error("wait requires milliseconds");
                 advance(ms);
-            } else if(command=="move" || command=="keydown" || command=="keypress") {
-                std::string direction;
-                if(!(parser>>direction)) throw std::runtime_error("move requires direction");
-                if(direction=="Z" || direction=="north") held={0,0,-1};
-                else if(direction=="S" || direction=="south") held={0,0,1};
-                else if(direction=="Q" || direction=="west") held={-1,0,0};
-                else if(direction=="D" || direction=="east") held={1,0,0};
-                else throw std::runtime_error("Unsupported direction: "+direction);
-            } else if(command=="keyup" || command=="key up") {
-                held={};
+            } else if(command=="pressKey" || command=="releaseKey") {
+                std::string name;
+                if(!(parser>>name)) throw std::runtime_error(command+" requires a key name");
+                const auto key=spk::fromString(std::string_view{name});
+                if(!key || *key==spk::Keyboard::Unknown) throw std::runtime_error("Unknown keyboard key: "+name);
+                keyboard[*key]=command=="pressKey"?spk::InputState::Down:spk::InputState::Up;
             } else if(command=="command") {
                 std::string subcommand; parser>>subcommand;
                 if(subcommand!="teleport") throw std::runtime_error("Unsupported command: "+subcommand);
@@ -91,9 +95,6 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
                 float x,y,z;
                 if(!(parser>>x>>y>>z)) throw std::runtime_error("teleport requires x y z");
                 world.placePlayer({x,y,z});
-            } else if(command=="camera-turn") {
-                std::string direction; if(!(parser>>direction) || (direction!="A" && direction!="E")) throw std::runtime_error("camera-turn requires A or E");
-                world.turnCameraForTest(direction=="A"?-1:1);
             } else if(command=="camera") {
                 float x,y,z,tx,ty,tz;
                 if(!(parser>>x>>y>>z>>tx>>ty>>tz)) throw std::runtime_error("camera requires eye and target");
@@ -123,8 +124,6 @@ int runMacro(const std::filesystem::path& macroFile,const std::filesystem::path&
                     if(comparison!="==" || !(parser>>yaw)) throw std::runtime_error("assert camera.yaw == degrees");
                     if(std::abs(world.cameraYawDegrees()-yaw)>.01f) throw std::runtime_error("assert camera.yaw failed at line "+std::to_string(i+1));
                 } else throw std::runtime_error("Unknown inspectable property: "+property);
-            } else if(command=="debug") {
-                vlr::Services::EventCenter::ToggleDebugMode.trigger();
             } else {
                 throw std::runtime_error("Unknown command at line "+std::to_string(i+1)+": "+command);
             }

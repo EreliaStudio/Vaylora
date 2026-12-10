@@ -1,22 +1,25 @@
-debug
+pressKey F7
+wait 16
+releaseKey F7
+wait 16
 teleport 8.5 0 5.5
 snapshot ThirdPersonStart.png
 gifshot ThirdPersonTraversal.gif 4352
-move Z
+pressKey Z
 wait 1024
-keyup Z
+releaseKey Z
 assert player.position == 8.5 0 1.5
-move Q
+pressKey Q
 wait 1024
-keyup Q
+releaseKey Q
 assert player.position == 4.5 0 1.5
-move S
+pressKey S
 wait 1024
-keyup S
+releaseKey S
 assert player.position == 4.5 0 5.5
-move D
+pressKey D
 wait 1024
-keyup D
+releaseKey D
 assert player.position == 8.5 0 5.5
 wait 256
 snapshot ThirdPersonFinish.png

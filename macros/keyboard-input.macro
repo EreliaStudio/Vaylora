@@ -1,0 +1,12 @@
+# Multiple keys coexist; releasing one never clears another.
+teleport 20.5 0 5.5
+pressKey Z
+pressKey D
+wait 256
+assert player.position == 21.5 0 5.5
+releaseKey D
+wait 256
+assert player.position == 21.5 0 4.5
+releaseKey Z
+wait 256
+assert player.position == 21.5 0 4.5

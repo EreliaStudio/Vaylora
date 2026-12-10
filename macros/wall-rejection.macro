@@ -1,7 +1,10 @@
-debug
+pressKey F7
+wait 16
+releaseKey F7
+wait 16
 teleport 13.5 0 6.5
 gifshot WallRejection.gif 1600
-move D
+pressKey D
 wait 1600
-keyup D
+releaseKey D
 assert player.position == 13.5 0 6.5

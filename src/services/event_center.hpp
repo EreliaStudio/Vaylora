@@ -21,22 +21,27 @@ namespace vlr
 		class EventCenter final
 		{
 		public:
-			EventCenter() = delete;
-			inline static spk::ContractProvider<> ToggleDebugMode;
-			inline static spk::ContractProvider<> ToggleCameraMode;
-			inline static spk::ContractProvider<> RequestPlayerJump;
-			inline static spk::ContractProvider<spk::Entity3D *, spk::Vector3> EntityMovementRequested;
-			inline static spk::ContractProvider<spk::Entity3D *, spk::Vector3> EntityMovementRejected;
-			inline static spk::ContractProvider<EntityMovement> EntityMovementStarted;
-			inline static spk::ContractProvider<EntityMovement> EntityMovementFinished;
+			using SignalProvider = spk::ContractProvider<>;
+			using MovementRequestProvider = spk::ContractProvider<spk::Entity3D *, spk::Vector3>;
+			using MovementProvider = spk::ContractProvider<EntityMovement>;
 
-			using ToggleDebugModeContract = decltype(ToggleDebugMode)::Contract;
-			using ToggleCameraModeContract = decltype(ToggleCameraMode)::Contract;
-			using RequestPlayerJumpContract = decltype(RequestPlayerJump)::Contract;
-			using EntityMovementRequestedContract = decltype(EntityMovementRequested)::Contract;
-			using EntityMovementRejectedContract = decltype(EntityMovementRejected)::Contract;
-			using EntityMovementStartedContract = decltype(EntityMovementStarted)::Contract;
-			using EntityMovementFinishedContract = decltype(EntityMovementFinished)::Contract;
+			using ToggleDebugModeContract = SignalProvider::Contract;
+			using ToggleCameraModeContract = SignalProvider::Contract;
+			using RequestPlayerJumpContract = SignalProvider::Contract;
+			using EntityMovementRequestedContract = MovementRequestProvider::Contract;
+			using EntityMovementRejectedContract = MovementRequestProvider::Contract;
+			using EntityMovementStartedContract = MovementProvider::Contract;
+			using EntityMovementFinishedContract = MovementProvider::Contract;
+
+			EventCenter() = delete;
+
+			inline static SignalProvider ToggleDebugMode;
+			inline static SignalProvider ToggleCameraMode;
+			inline static SignalProvider RequestPlayerJump;
+			inline static MovementRequestProvider EntityMovementRequested;
+			inline static MovementRequestProvider EntityMovementRejected;
+			inline static MovementProvider EntityMovementStarted;
+			inline static MovementProvider EntityMovementFinished;
 		};
 	}
 }

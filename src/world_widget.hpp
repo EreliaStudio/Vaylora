@@ -48,9 +48,6 @@
 namespace vlr
 {
 	using namespace spk;
-	using Clock = std::chrono::steady_clock;
-	constexpr auto FixedTick = GridMovement::TickDuration;
-	constexpr auto MaximumFrame = std::chrono::milliseconds(250);
 	constexpr Vector3 Spawn{0.5f, 0, 6.5f};
 	constexpr Vector2UInt Resolution{960, 540};
 
@@ -74,8 +71,6 @@ namespace vlr
 		EngineWidget _viewport;
 		vlr::ShortcutCenter _shortcuts{this};
 		std::unique_ptr<vlr::WorldDebugScreen> _debug;
-		Clock::duration _accumulator{};
-		Clock::duration _simulationTime{};
 		bool _previousF = false;
 		bool _firstPerson = false;
 		float _cameraYaw = 0.f, _cameraFrom = 0.f, _cameraTo = 0.f, _cameraProgress = 1.f;
@@ -174,16 +169,14 @@ namespace vlr
 			_camera.transform().setRotation(Quaternion::lookAt(eye, target));
 		}
 
-		void tick(Profiler &profiler, const DeviceContext &device)
+		void updateWorld(UpdateContext &context, const DeviceContext &device)
 		{
 			if (_controller)
 			{
 				_controller->sampleInput(device, _cameraYaw);
 			}
 			const bool wasMoving = _locomotion && _locomotion->moving();
-			_simulationTime += FixedTick;
-			UpdateContext fixed{_simulationTime, FixedTick, profiler};
-			_engine.updateState(fixed);
+			_engine.updateState(context);
 			if (!_player)
 			{
 				return;
@@ -256,12 +249,7 @@ namespace vlr
 				}
 			}
 			_previousF = toggle;
-			_accumulator += (std::min)(context.deltaTime, std::chrono::duration_cast<Clock::duration>(MaximumFrame));
-			while (_accumulator >= FixedTick)
-			{
-				tick(context.profiler, device);
-				_accumulator -= FixedTick;
-			}
+			updateWorld(context, device);
 			camera();
 		}
 
@@ -336,7 +324,7 @@ namespace vlr
 			_player = &add("player", spawn, Geometry::Primitives::capsule({0, 1, 0}, 0.35f, 0.65f), {0.05f, 0.4f, 1});
 			_controller = &_player->addBehaviour<vlr::PlayerController>();
 			_controller->activate();
-			_locomotion = &_player->addBehaviour<vlr::PlayerLocomotion>(*_world);
+			_locomotion = &_player->addBehaviour<vlr::PlayerLocomotion>(*_world, std::chrono::milliseconds(250));
 			_locomotion->activate();
 			_playerRenderer = _player->getComponent<ColorMesh3DRenderer>();
 			if (!_locomotion->occupy(spawn))

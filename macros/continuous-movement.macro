@@ -1,21 +1,17 @@
-# Hold the same key across two cell boundaries and assert constant per-tick displacement.
+# Irregular update intervals cross cell boundaries without dropping elapsed time.
 teleport 20.5 0 5.5
-gifshot ContinuousMovement.gif 1024
+gifshot ContinuousMovement.gif 1000
 pressKey D
-wait 16
-assert player.position == 20.5625 0 5.5
-wait 224
-assert player.position == 21.4375 0 5.5
-wait 16
-assert player.position == 21.5 0 5.5
-wait 16
-assert player.position == 21.5625 0 5.5
-wait 224
-assert player.position == 22.4375 0 5.5
-wait 16
+wait 17
+assert player.position == 20.568 0 5.5
+wait 220
+assert player.position == 21.448 0 5.5
+wait 20
+assert player.position == 21.528 0 5.5
+wait 243
 assert player.position == 22.5 0 5.5
-wait 256
+wait 250
 assert player.position == 23.5 0 5.5
 releaseKey D
-wait 256
+wait 250
 assert player.position == 23.5 0 5.5

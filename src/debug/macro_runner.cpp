@@ -15,7 +15,7 @@
 #	include <string_view>
 #	include <vector>
 
-// Macro time is simulated time. Every step advances the engine by one fixed tick.
+// Macro time is simulated time. Updates are at most 16 ms, including partial intervals.
 namespace vlr::debug
 {
 	int runMacro(const std::filesystem::path &macroFile, const std::filesystem::path &output, const std::filesystem::path &worldConfig)
@@ -59,7 +59,7 @@ namespace vlr::debug
 			spk::Mouse mouse;
 			spk::DeviceContext device{keyboard, mouse};
 			std::chrono::steady_clock::duration simulatedTime{};
-			constexpr int tickMs = 16;
+			constexpr int maximumUpdateMs = 16;
 			// GIF delays are in centiseconds. Sample at 25 FPS independently of simulation ticks.
 			constexpr int gifFrameMs = 40;
 			const auto frame = [&] {
@@ -70,17 +70,19 @@ namespace vlr::debug
 				{
 					throw std::runtime_error("Negative wait duration");
 				}
-				for (int t = 0; t < milliseconds; t += tickMs)
+				for (int elapsed = 0; elapsed < milliseconds;)
 				{
-					simulatedTime += std::chrono::milliseconds(tickMs);
-					spk::UpdateContext context{simulatedTime, std::chrono::milliseconds(tickMs), profiler};
+					const int delta = std::min(maximumUpdateMs, milliseconds - elapsed);
+					elapsed += delta;
+					simulatedTime += std::chrono::milliseconds(delta);
+					spk::UpdateContext context{simulatedTime, std::chrono::milliseconds(delta), profiler};
 					world.updateState(context, device);
 					bool rendered = false;
 					for (auto &recording : recordings)
 					{
 						if (recording.elapsed < recording.duration)
 						{
-							recording.elapsed += tickMs;
+							recording.elapsed += delta;
 							if (recording.elapsed >= recording.nextFrame && recording.nextFrame < recording.duration)
 							{
 								if (!rendered)

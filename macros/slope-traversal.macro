@@ -3,12 +3,12 @@ wait 16
 releaseKey F7
 wait 16
 teleport 6.5 0 2.5
-gifshot SlopeTraversal.gif 5632
+gifshot SlopeTraversal.gif 5500
 pressKey S
-wait 2816
+wait 2750
 releaseKey S
 assert player.position == 6.5 0 13.5
 pressKey Z
-wait 2816
+wait 2750
 releaseKey Z
 assert player.position == 6.5 0 2.5

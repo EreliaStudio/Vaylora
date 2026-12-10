@@ -13,19 +13,20 @@ wait 16
 releaseKey F7
 wait 16
 teleport 2.5 0 2.5
-gifshot stairs.gif 5632
+gifshot stairs.gif 5500
 pressKey S
-wait 2816
+wait 2750
 releaseKey S
 assert player.position == 2.5 0 13.5
 pressKey Z
-wait 2816
+wait 2750
 releaseKey Z
 assert player.position == 2.5 0 2.5
 snapshot final.png
 ```
 
-All durations are simulated milliseconds. Simulation uses fixed 16 ms ticks;
+All durations are simulated milliseconds. The macro runner supplies updates of at most 16 ms, including shorter
+updates to honor the exact requested elapsed time;
 GIF capture samples at 25 FPS (40 ms per frame, supported by GIF encoding).
 The recording includes the initial state. CI verifies that each declared capture
 exists, is nonempty and has the expected PNG/GIF signature, then publishes
@@ -36,7 +37,7 @@ Commands: `pressKey <key>`, `releaseKey <key>`,
 `camera <eyeX> <eyeY> <eyeZ> <targetX> <targetY> <targetZ>`,
 `snapshot <relative.png>`,
 `gifshot <relative.gif> <duration-ms>`.
-Key names are Sparkle Keyboard names (e.g. Z, A, E, F7, Space). Keys remain held until released; simultaneous keys are independent. Input is sampled on simulation ticks, so allow at least one tick between a press and its release. The macro runner builds a DeviceContext and invokes the same widget update and ActionMapper as real input. Camera turns rotate 90 degrees over 500 ms via the normal key binding. Assertions support
+Key names are Sparkle Keyboard names (e.g. Z, A, E, F7, Space). Keys remain held until released; simultaneous keys are independent. Input is sampled on updates, so allow a positive wait between a press and its release. The macro runner builds a DeviceContext and invokes the same widget update and ActionMapper as real input. Camera turns rotate 90 degrees over 500 ms via the normal key binding. Assertions support
 `assert camera.yaw == degrees` and `assert player.position == x y z`
 (position tolerance 0.001). Failed assertions fail the macro and CI.
 
@@ -45,9 +46,10 @@ world boundaries, chunk transitions, NPC occupation and camera-relative movement
 The macro runner and its CLI are Debug-only (VLR_ENABLE_MACROS); Release builds
 and runs GoogleTest independently and rejects macro options.
 Movement uses the same controller and world navigation as interactive play.
-Grid steps use linear interpolation and take exactly 16 simulation ticks
-(256 ms). Held keys are sampled before each tick, allowing consecutive
-steps without a slowdown or idle tick. Releasing a key completes the
-current step but does not start another. The continuous-movement scenario
-checks positions on the ticks before, at and after cell boundaries.
+Grid movement uses linear interpolation and each object has its own move speed,
+expressed as the duration of a cell transition (250 ms for the player).
+The original UpdateContext deltaTime drives movement, including any time remaining
+after a cell transition. Held keys allow continuous movement without an idle
+update. Releasing a key completes the current step but does not start another.
+The continuous-movement scenario checks irregular intervals and cell boundaries.
 Mouse input and configurable playback speed remain outside this phase.

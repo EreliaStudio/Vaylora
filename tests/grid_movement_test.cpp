@@ -5,16 +5,16 @@
 
 using namespace std::chrono_literals;
 
-TEST(GridMovement, StartsAndCompletesAtFixedDuration)
+TEST(GridMovement, StartsAndCompletesAtConfiguredDuration)
 {
-	vlr::GridMovement movement;
+	vlr::GridMovement movement(250ms);
 	EXPECT_FALSE(movement.isMoving());
-	movement.start({0, 0, 0}, {1, 0, 0}, 250ms);
+	movement.start({0, 0, 0}, {1, 0, 0});
 	EXPECT_TRUE(movement.isMoving());
 	EXPECT_FLOAT_EQ(movement.progress(), 0.f);
-	movement.advance(100ms);
+	EXPECT_EQ(movement.advance(100ms), 0ms);
 	EXPECT_NEAR(movement.progress(), 0.4f, 0.0001f);
-	movement.advance(150ms);
+	EXPECT_EQ(movement.advance(150ms), 0ms);
 	EXPECT_FALSE(movement.isMoving());
 	EXPECT_FLOAT_EQ(movement.progress(), 1.f);
 	EXPECT_EQ(movement.sourceCell().x, 0);
@@ -23,31 +23,55 @@ TEST(GridMovement, StartsAndCompletesAtFixedDuration)
 
 TEST(GridMovement, RejectsInvalidAndConcurrentMovement)
 {
-	vlr::GridMovement movement;
-	EXPECT_THROW(movement.start({}, {}, 0ms), std::invalid_argument);
-	movement.start({0, 0, 0}, {0, 0, 1}, 100ms);
-	EXPECT_THROW(movement.start({}, {}, 100ms), std::invalid_argument);
-	movement.advance(-50ms);
+	EXPECT_THROW(vlr::GridMovement(0ms), std::invalid_argument);
+	vlr::GridMovement movement(100ms);
+	EXPECT_THROW(movement.setMoveSpeed(-1ms), std::invalid_argument);
+	movement.start({0, 0, 0}, {0, 0, 1});
+	EXPECT_THROW(movement.start({}, {}), std::invalid_argument);
+	EXPECT_EQ(movement.advance(-50ms), 0ms);
 	EXPECT_FLOAT_EQ(movement.progress(), 0.f);
-	movement.advance(200ms);
+	EXPECT_EQ(movement.advance(200ms), 100ms);
 	EXPECT_FALSE(movement.isMoving());
-	movement.start({0, 0, 1}, {0, 0, 2}, 100ms);
+	movement.start({0, 0, 1}, {0, 0, 2});
 	EXPECT_TRUE(movement.isMoving());
 }
 
-TEST(GridMovement, ConsecutiveStepsHaveConstantProgressPerTick)
+TEST(GridMovement, DifferentObjectsHaveIndependentMoveSpeeds)
 {
-	vlr::GridMovement movement;
-	for (int cell = 0; cell < 3; ++cell)
-	{
-		movement.start({cell, 0, 0}, {cell + 1, 0, 0}, vlr::GridMovement::StepDuration);
-		for (unsigned tick = 1; tick <= vlr::GridMovement::TicksPerStep; ++tick)
-		{
-			const float previous = movement.progress();
-			movement.advance(vlr::GridMovement::TickDuration);
-			EXPECT_NEAR(movement.progress() - previous, 1.f / vlr::GridMovement::TicksPerStep, 0.000001f);
-			EXPECT_FLOAT_EQ(movement.progress(), static_cast<float>(tick) / vlr::GridMovement::TicksPerStep);
-			EXPECT_EQ(movement.isMoving(), tick < vlr::GridMovement::TicksPerStep);
-		}
-	}
+	vlr::GridMovement fast(125ms), slow(500ms);
+	fast.start({}, {1, 0, 0});
+	slow.start({}, {1, 0, 0});
+	fast.advance(100ms);
+	slow.advance(100ms);
+	EXPECT_FLOAT_EQ(fast.progress(), 0.8f);
+	EXPECT_FLOAT_EQ(slow.progress(), 0.2f);
+	fast.setMoveSpeed(400ms);
+	EXPECT_EQ(fast.moveSpeed(), 400ms);
+	EXPECT_EQ(fast.advance(25ms), 0ms);
+	EXPECT_FALSE(fast.isMoving());
+	fast.start({1, 0, 0}, {2, 0, 0});
+	fast.advance(100ms);
+	EXPECT_FLOAT_EQ(fast.progress(), 0.25f);
+}
+
+TEST(GridMovement, IrregularUpdatesPreserveTimeAcrossCellBoundaries)
+{
+	vlr::GridMovement movement(250ms);
+	movement.start({}, {1, 0, 0});
+	EXPECT_EQ(movement.advance(17ms), 0ms);
+	EXPECT_FLOAT_EQ(movement.progress(), 0.068f);
+	EXPECT_EQ(movement.advance(220ms), 0ms);
+	EXPECT_FLOAT_EQ(movement.progress(), 0.948f);
+	auto remaining = movement.advance(20ms);
+	EXPECT_EQ(remaining, 7ms);
+	EXPECT_FALSE(movement.isMoving());
+	movement.start({1, 0, 0}, {2, 0, 0});
+	EXPECT_EQ(movement.advance(remaining), 0ms);
+	EXPECT_FLOAT_EQ(movement.progress(), 0.028f);
+	remaining = movement.advance(493ms);
+	EXPECT_EQ(remaining, 250ms);
+	movement.start({2, 0, 0}, {3, 0, 0});
+	EXPECT_EQ(movement.advance(remaining), 0ms);
+	EXPECT_FALSE(movement.isMoving());
+	EXPECT_FLOAT_EQ(movement.progress(), 1.f);
 }

@@ -29,6 +29,6 @@ wait 512
 releaseKey E
 wait 16
 pressKey Z
-wait 256
+wait 250
 releaseKey Z
 assert player.position == 4.5 0 1.5

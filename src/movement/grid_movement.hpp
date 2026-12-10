@@ -8,15 +8,32 @@ namespace vlr
 {
 	class GridMovement
 	{
-		spk::Vector3Int _source{}, _target{};
+	public:
 		using Duration = std::chrono::steady_clock::duration;
-		Duration _duration{}, _elapsed{};
+
+	private:
+		spk::Vector3Int _source{}, _target{};
+		Duration _moveSpeed{}, _duration{}, _elapsed{};
 		bool _moving = false;
 
 	public:
-		static constexpr auto TickDuration = std::chrono::milliseconds(16);
-		static constexpr unsigned TicksPerStep = 16;
-		static constexpr auto StepDuration = TickDuration * TicksPerStep;
+		explicit GridMovement(Duration moveSpeed)
+		{
+			setMoveSpeed(moveSpeed);
+		}
+		// Duration of one cell transition; changes apply to the next step.
+		void setMoveSpeed(Duration moveSpeed)
+		{
+			if (moveSpeed <= Duration::zero())
+			{
+				throw std::invalid_argument("Move speed must be positive");
+			}
+			_moveSpeed = moveSpeed;
+		}
+		[[nodiscard]] Duration moveSpeed() const noexcept
+		{
+			return _moveSpeed;
+		}
 
 		[[nodiscard]] bool isMoving() const noexcept
 		{
@@ -34,15 +51,15 @@ namespace vlr
 		{
 			return _moving ? static_cast<float>(std::clamp(static_cast<double>(_elapsed.count()) / static_cast<double>(_duration.count()), 0.0, 1.0)) : 1.f;
 		}
-		void start(spk::Vector3Int source, spk::Vector3Int target, Duration duration)
+		void start(spk::Vector3Int source, spk::Vector3Int target)
 		{
-			if (_moving || duration <= Duration::zero())
+			if (_moving)
 			{
 				throw std::invalid_argument("Invalid grid movement");
 			}
 			_source = source;
 			_target = target;
-			_duration = duration;
+			_duration = _moveSpeed;
 			_elapsed = Duration::zero();
 			_moving = true;
 		}
@@ -51,21 +68,21 @@ namespace vlr
 			_moving = false;
 			_elapsed = _duration;
 		}
-		void advance(Duration delta) noexcept
+		// Return the unconsumed portion so the caller can continue into the next cell.
+		Duration advance(Duration delta) noexcept
 		{
-			if (!_moving || delta <= Duration::zero())
+			if (delta <= Duration::zero())
 			{
-				return;
+				return Duration::zero();
 			}
-			if (delta >= _duration - _elapsed)
+			if (!_moving)
 			{
-				_elapsed = _duration;
-				_moving = false;
+				return delta;
 			}
-			else
-			{
-				_elapsed += delta;
-			}
+			const auto consumed = std::min(delta, _duration - _elapsed);
+			_elapsed += consumed;
+			_moving = _elapsed < _duration;
+			return delta - consumed;
 		}
 	};
 }

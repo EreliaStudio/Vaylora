@@ -23,7 +23,11 @@ target_compile_features(Vaylora PRIVATE cxx_std_23)
 target_include_directories(Vaylora PRIVATE src)
 target_link_libraries(Vaylora PRIVATE Sparkle::Addon)
 target_compile_definitions(Vaylora PRIVATE $<$<CONFIG:Debug>:VLR_ENABLE_MACROS>)
-target_sources(Vaylora PRIVATE $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/src/debug/macro_runner.cpp>)
+target_sources(Vaylora PRIVATE
+    $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/src/debug/macro_runner.cpp>
+    $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/src/debug/macro_runtime.cpp>
+    $<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/src/debug/console_widget.cpp>
+)
 target_link_libraries(Vaylora PRIVATE $<$<CONFIG:Debug>:Sparkle::TestLibrary>)
 
 function(copy_runtime_resources target)

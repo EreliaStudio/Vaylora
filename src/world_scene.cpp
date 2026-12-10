@@ -189,6 +189,14 @@ namespace vlr
 			}
 			return;
 		}
+#ifdef VLR_ENABLE_MACROS
+		if (_teleportObserver)
+		{
+			_player->controller().requestMovement({});
+			_engine.updateState(context);
+			return;
+		}
+#endif
 		{
 			auto &controller = _player->controller();
 			const bool wasFirstPerson = controller.firstPerson();
@@ -227,6 +235,50 @@ namespace vlr
 		return *_world;
 	}
 #ifdef VLR_ENABLE_MACROS
+	bool WorldScene::ready() const noexcept
+	{
+		return _actorsReady;
+	}
+
+	void WorldScene::requestTeleport(const Vector3 &position)
+	{
+		if (!_actorsReady || _teleportObserver)
+		{
+			throw std::runtime_error("World is not ready for teleportation");
+		}
+		auto destination = std::make_unique<spk::Entity3D>("Teleport destination");
+		destination->transform().place(position);
+		auto &observer = destination->addComponent<spk::World::WorldObserver>(_world->interest());
+		observer.activate();
+		_engine.addEntity(destination.get());
+		_teleportObserver = std::move(destination);
+	}
+
+	bool WorldScene::completeTeleport()
+	{
+		if (!_teleportObserver)
+		{
+			return true;
+		}
+		if (!_world->isInterestLoaded(*_teleportObserver->getComponent<spk::World::WorldObserver>()))
+		{
+			return false;
+		}
+		const auto position = _teleportObserver->transform().position();
+		if (!_movementSystem->place(*_player, position))
+		{
+			throw std::runtime_error("Teleport target is not a free navigation surface");
+		}
+		_player->cameraHolder().restoreCaptureCamera();
+		cancelTeleport();
+		return true;
+	}
+
+	void WorldScene::cancelTeleport()
+	{
+		_teleportObserver.reset();
+	}
+
 	void WorldScene::waitForInitialWorld()
 	{
 		_world->waitForInterest(*_streaming, _player->worldObserver());

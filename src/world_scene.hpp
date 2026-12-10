@@ -28,6 +28,9 @@ namespace vlr
 		Movement::System *_movementSystem = nullptr;
 		World::StreamingSystem *_streaming = nullptr;
 		bool _actorsReady = false;
+#ifdef VLR_ENABLE_MACROS
+		std::unique_ptr<spk::Entity3D> _teleportObserver;
+#endif
 		spk::World::ChunkCollection<Chunk>::EditionContract _chunkEdition;
 
 		void _add(std::unique_ptr<Entity> object, const spk::Vector3 &position, const spk::Mesh3D &mesh, const spk::RGB &color);
@@ -43,6 +46,10 @@ namespace vlr
 		[[nodiscard]] const Player &player() const noexcept;
 		[[nodiscard]] const World &world() const noexcept;
 #ifdef VLR_ENABLE_MACROS
+		[[nodiscard]] bool ready() const noexcept;
+		void requestTeleport(const spk::Vector3 &position);
+		[[nodiscard]] bool completeTeleport();
+		void cancelTeleport();
 		void waitForInitialWorld();
 		void placePlayer(const spk::Vector3 &position);
 #endif

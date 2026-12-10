@@ -15,6 +15,14 @@ namespace vlr
 
 	void WorldWidget::_updateState(spk::UpdateContext &context, spk::DeviceContext &device)
 	{
+#ifdef VLR_ENABLE_MACROS
+		if (_inputOverride != nullptr)
+		{
+			const spk::DeviceContext input{*_inputOverride, _neutralMouse};
+			_scene.updateState(context, input);
+			return;
+		}
+#endif
 		_scene.updateState(context, device);
 	}
 
@@ -35,6 +43,32 @@ namespace vlr
 		activate();
 	}
 #ifdef VLR_ENABLE_MACROS
+	bool WorldWidget::ready() const noexcept
+	{
+		return _scene.ready();
+	}
+
+	void WorldWidget::requestTeleport(const spk::Vector3 &position)
+	{
+		_scene.requestTeleport(position);
+	}
+
+	bool WorldWidget::completeTeleport()
+	{
+		return _scene.completeTeleport();
+	}
+
+	void WorldWidget::cancelTeleport()
+	{
+		_scene.cancelTeleport();
+	}
+
+	void WorldWidget::setInputOverride(const spk::Keyboard *keyboard)
+	{
+		_inputOverride = keyboard;
+		_shortcuts.setInputOverride(keyboard);
+	}
+
 	void WorldWidget::waitForInitialWorld()
 	{
 		_scene.waitForInitialWorld();

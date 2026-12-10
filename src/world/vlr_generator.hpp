@@ -57,7 +57,6 @@ namespace vlr
 
 	using GeneratorBase = spk::World::Generator<Chunk, VLRGenerationData>;
 
-	// All Vaylora passes are real Sparkle generation stages.
 	class GenerationPass : public GeneratorBase::Pass
 	{
 	protected:
@@ -169,9 +168,7 @@ namespace vlr
 		bool _prepareGenerationData(const spk::World::ChunkCoordinate &c, VLRGenerationData &data) override
 		{
 			const auto &config = data.configuration;
-			if ((c.y != -1 && c.y != 0) || c.x < 0 || c.z < 0 ||
-				static_cast<std::int64_t>(c.x) * 16 >= config.size.x ||
-				static_cast<std::int64_t>(c.z) * 16 >= config.size.y)
+			if (!contains(config, c))
 			{
 				return false;
 			}
@@ -190,6 +187,13 @@ namespace vlr
 		}
 
 	public:
+		static bool contains(const WorldConfiguration &config, const spk::World::ChunkCoordinate &coordinate)
+		{
+			return (coordinate.y == -1 || coordinate.y == 0) && coordinate.x >= 0 && coordinate.z >= 0 &&
+				   static_cast<std::int64_t>(coordinate.x) * Chunk::Size.x < config.size.x &&
+				   static_cast<std::int64_t>(coordinate.z) * Chunk::Size.z < config.size.y;
+		}
+
 		explicit Generator(const spk::Voxel::Definition::Registry &definitions, WorldConfiguration config = {}) :
 			GeneratorBase(definitions, config)
 		{

@@ -816,3 +816,32 @@ TEST(BodyComponent, RemovesOwnedChildWithComponent)
 	EXPECT_EQ(owner.children().size(), initialChildren);
 	EXPECT_EQ(owner.getComponent<vlr::BodyComponent>(), nullptr);
 }
+
+TEST(MovementSystem, MovesComposedSparkleEntityAndReleasesRemovedComponent)
+{
+	using namespace std::chrono_literals;
+	vlr::WorldConfiguration config;
+	config.flatShowcase = false;
+	vlr::World world(definitions(), config);
+	world.loadAround(0, 0);
+	spk::EngineHeadless engine;
+	auto &system = engine.addSystem<vlr::Movement::System>(world);
+	spk::Entity3D actor("Composed actor");
+	engine.addEntity(&actor);
+	ASSERT_FALSE(system.place(actor, {.5f, 0, .5f}));
+	auto &info = actor.addComponent<vlr::Movement::Info>(250ms);
+	auto &movement = actor.addComponent<vlr::Movement::Component>(info);
+	info.activate();
+	movement.activate();
+	ASSERT_TRUE(system.place(actor, {.5f, 0, .5f}));
+	vlr::Services::EventCenter::EntityMovementRequested.trigger(&actor, {1, 0, 0});
+	spk::UpdateContext context{125ms, 125ms};
+	engine.updateState(context);
+	EXPECT_FLOAT_EQ(actor.transform().position().x, 1.f);
+	EXPECT_EQ(world.occupancy().occupant({0, -1, 0}), &actor);
+	EXPECT_EQ(world.occupancy().occupant({1, -1, 0}), &actor);
+	actor.removeComponent(movement);
+	EXPECT_TRUE(world.occupancy().available({0, -1, 0}));
+	EXPECT_TRUE(world.occupancy().available({1, -1, 0}));
+	EXPECT_FALSE(system.place(actor, {.5f, 0, .5f}));
+}

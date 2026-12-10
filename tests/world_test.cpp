@@ -10,6 +10,7 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <stdexcept>
+#include <set>
 
 namespace
 {
@@ -34,6 +35,29 @@ namespace
 		add(5, "slab");
 		return registry.build();
 	}
+	bool loadAround(vlr::World &world, int x, int z)
+	{
+		std::set<spk::World::ChunkCoordinate> before;
+		for (const auto &[coordinate, entry] : world.chunks())
+		{
+			before.insert(coordinate);
+		}
+		spk::EngineHeadless engine;
+		auto &streaming = world.attach(engine);
+		spk::Entity3D observerEntity("Test observer");
+		observerEntity.transform().place({static_cast<float>(x), 0.f, static_cast<float>(z)});
+		auto &observer = observerEntity.addComponent<spk::World::WorldObserver>(world.interest());
+		observer.activate();
+		engine.addEntity(&observerEntity);
+		world.waitForInterest(streaming, observer);
+		world.chunks().detach();
+		std::set<spk::World::ChunkCoordinate> after;
+		for (const auto &[coordinate, entry] : world.chunks())
+		{
+			after.insert(coordinate);
+		}
+		return before != after;
+	}
 }
 TEST(World, FlatTerrainAndCrossChunkNavigation)
 {
@@ -41,7 +65,7 @@ TEST(World, FlatTerrainAndCrossChunkNavigation)
 	config.flatShowcase = false;
 	config.size = {32, 32};
 	vlr::World world(definitions(), config);
-	ASSERT_TRUE(world.loadAround(0, 0));
+	ASSERT_TRUE(loadAround(world, 0, 0));
 	EXPECT_EQ(world.voxel({15, -1, 0}).id(), 1u);
 	EXPECT_EQ(world.voxel({16, -1, 0}).id(), 1u);
 	auto target = world.destination({15.5f, 0, .5f}, 1, 0);
@@ -57,19 +81,18 @@ TEST(World, NavigationReflectsActualVoxelEdits)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	auto &chunk = world.chunks().at({0, -1, 0});
 	spk::Voxel::Volume::Builder volume({16, 16, 16});
 	volume.load(chunk.volume());
 	volume.erase({1, 15, 0});
 	chunk.setVolume(volume.build());
-	world.rebuildNavigation();
 	EXPECT_FALSE(world.destination({.5f, 0, .5f}, 1, 0));
 }
 TEST(World, ShowcaseWallRejectsAndSlabAllows)
 {
 	vlr::World world(definitions());
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	EXPECT_EQ(world.voxel({14, 2, 6}).id(), 2u);
 	EXPECT_FALSE(world.destination({13.5f, 0, 6.5f}, 1, 0));
 	const auto slab = world.destination({10.5f, 0, 2.5f}, 0, 1);
@@ -122,6 +145,8 @@ TEST(Entity, MandatoryComponentAndPlayerControllerAreConstructedAutomatically)
 	EXPECT_TRUE(player.movement().isActive());
 	EXPECT_TRUE(npc.movement().isActive());
 	EXPECT_TRUE(player.controller().isActive());
+	EXPECT_EQ(&player.worldObserver(), player.getComponent<spk::World::WorldObserver>());
+	EXPECT_TRUE(player.worldObserver().isActive());
 	EXPECT_EQ(player.movementInfo().moveSpeed(), 250ms);
 	EXPECT_EQ(npc.movementInfo().moveSpeed(), 500ms);
 	EXPECT_FLOAT_EQ(player.movementInfo().height(), 2.f);
@@ -151,7 +176,7 @@ TEST(MovementComponent, IndependentSpeedsAndChangesApplyToNextStep)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	spk::EngineHeadless engine;
 	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::Player player("Player", 125ms);
@@ -184,7 +209,7 @@ TEST(MovementComponent, IrregularUpdatesAndStopAtDestination)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	spk::EngineHeadless engine;
 	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::NPC npc("NPC", 250ms);
@@ -215,7 +240,7 @@ TEST(MovementComponent, InterpolatesAllAxesOnRealTerrain)
 {
 	using namespace std::chrono_literals;
 	vlr::World world(definitions());
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	spk::EngineHeadless engine;
 	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::NPC npc("NPC", 250ms);
@@ -241,7 +266,7 @@ TEST(MovementSystem, ReservesBothCellsAndRejectsCompetingEntities)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	spk::EngineHeadless engine;
 	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::Player player("Player", 250ms);
@@ -284,7 +309,7 @@ TEST(MovementSystem, PublishesCoordinatesAndPreservesRemainingTime)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	spk::EngineHeadless engine;
 	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	vlr::NPC entity("Moving NPC", 250ms);
@@ -319,9 +344,9 @@ TEST(World, StreamsAroundChunkBoundaries)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	ASSERT_TRUE(world.loadAround(0, 0));
-	EXPECT_FALSE(world.loadAround(1, 1));
-	ASSERT_TRUE(world.loadAround(64, 0));
+	ASSERT_TRUE(loadAround(world, 0, 0));
+	EXPECT_FALSE(loadAround(world, 1, 1));
+	ASSERT_TRUE(loadAround(world, 64, 0));
 	EXPECT_FALSE(world.chunks().contains({0, -1, 0}));
 	EXPECT_TRUE(world.chunks().contains({4, -1, 0}));
 	EXPECT_TRUE(world.destination({64.5f, 0, .5f}, 1, 0));
@@ -329,7 +354,7 @@ TEST(World, StreamsAroundChunkBoundaries)
 TEST(World, AscendsSlopeAndReturnsThroughRealGeometry)
 {
 	vlr::World world(definitions());
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	spk::Vector3 position{6.5f, 0, 2.5f};
 	for (int z = 3; z <= 12; ++z)
 	{
@@ -346,7 +371,7 @@ TEST(World, AscendsSlopeAndReturnsThroughRealGeometry)
 TEST(World, AscendsStairsAndSlabsFromActualVoxels)
 {
 	vlr::World world(definitions());
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	for (const float x : {2.5f, 10.5f})
 	{
 		spk::Vector3 position{x, 0, 2.5f};
@@ -368,7 +393,7 @@ TEST(World, ConfigurationClipsPartialChunk)
 	config.size = {17, 5};
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	EXPECT_EQ(world.voxel({16, -1, 4}).id(), 1u);
 	EXPECT_TRUE(world.voxel({17, -1, 4}).isAir());
 	EXPECT_TRUE(world.voxel({16, -1, 5}).isAir());
@@ -429,7 +454,7 @@ TEST(World, ConnectsAllCardinalDirectionsAndRejectsAllDiagonals)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(16, 16);
+	loadAround(world, 16, 16);
 	const spk::Vector3 position{16.5f, 0.f, 16.5f};
 	const auto coordinate = world.surfaceAt(position);
 	ASSERT_TRUE(coordinate);
@@ -595,7 +620,7 @@ TEST(World, MeasuresHeadroomAndFiltersByEntityHeight)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	auto &chunk = world.chunks().at({0, 0, 0});
 	spk::Voxel::Volume::Builder volume({16, 16, 16});
 	volume.load(chunk.volume());
@@ -827,7 +852,7 @@ TEST(MovementSystem, MovesComposedSparkleEntityAndReleasesRemovedComponent)
 	vlr::WorldConfiguration config;
 	config.flatShowcase = false;
 	vlr::World world(definitions(), config);
-	world.loadAround(0, 0);
+	loadAround(world, 0, 0);
 	spk::EngineHeadless engine;
 	auto &system = engine.addSystem<vlr::Movement::System>(world);
 	spk::Entity3D actor("Composed actor");

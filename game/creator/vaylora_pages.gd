@@ -50,10 +50,10 @@ static func _wrap(page_id: String, title: String, tooltip: String, order: int, c
 
 static func ability_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_ABILITY, "Nouvelle attaque", "ability", "Attaques")
-	config["hint"] = "Créez une attaque : type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown, liste d'effets configurables et effets visuels par emplacement. La description est générée automatiquement à partir des effets."
+	config["hint"] = "Créez une attaque : type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown, liste d'effets configurables et effets visuels par emplacement. Les attaques touchent toujours ; la description est générée automatiquement à partir des effets."
 	config["new_defaults"] = {
 		"effects": [
-			{"timing": "on_hit", "type": "damage", "power": 25, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 100, "crit_allowed": true, "hits": 1},
+			{"timing": "on_hit", "type": "damage", "power": 25, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1},
 		],
 	}
 	config["fields"] = [
@@ -137,17 +137,20 @@ static func ability_page_spec() -> Dictionary:
 
 static func visual_effect_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_VISUAL_EFFECT, "Nouvel effet visuel", "vfx", "Effets visuels")
-	config["hint"] = "Définissez un effet visuel réutilisable (modèle et/ou animation optionnels, teinte, échelle, durée, boucle), puis associez-le aux emplacements visuels des attaques et des passifs."
+	config["hint"] = "Définissez un effet visuel à base de flipbook : planche PNG stockée dans le pack, grille colonnes × lignes, frames, cadence, boucle, échelle, fusion et billboard. Associez-le ensuite aux emplacements visuels des attaques et passifs."
 	config["fields"] = [
 		{"key": "description", "label": "Description", "type": "text", "default": "", "section": "Définition"},
-		{"key": "model", "label": "Modèle (optionnel)", "type": "content_ref", "content": "model", "default": "", "empty_label": "(aucun modèle)", "section": "Apparence", "hint": "Modèle 3D joué par l'effet (projectile, éclat, aura...). Peut rester vide pour un effet de teinte/particules sans modèle."},
-		{"key": "animation", "label": "Animation (optionnelle)", "type": "content_ref", "content": "animation", "default": "", "empty_label": "(aucune animation)"},
-		{"key": "tint", "label": "Teinte", "type": "color", "alpha": true, "default": [1.0, 1.0, 1.0, 1.0]},
-		{"key": "scale", "label": "Échelle", "type": "float", "min": 0.05, "max": 20.0, "step": 0.05, "default": 1.0},
-		{"key": "duration_seconds", "label": "Durée de lecture", "type": "float", "min": 0.05, "max": 30.0, "step": 0.05, "default": 0.6, "suffix": " s"},
+		{"key": "texture", "label": "Planche flipbook (PNG)", "type": "flipbook_texture", "default": "", "section": "Flipbook", "hint": "Chemin PNG dans le pack (ex. textures/effects/ember_spark.png). Utilisez le bouton d'import pour copier une planche PNG dans textures/effects/."},
+		{"key": "columns", "label": "Colonnes de la grille", "type": "int", "min": 1, "max": 64, "default": 4},
+		{"key": "rows", "label": "Lignes de la grille", "type": "int", "min": 1, "max": 64, "default": 4},
+		{"key": "frames", "label": "Nombre de frames", "type": "int", "min": 1, "max": 1024, "default": 16, "hint": "Frames lues de gauche à droite puis de haut en bas, dans la limite de colonnes × lignes."},
+		{"key": "fps", "label": "Cadence", "type": "float", "min": 0.1, "max": 120.0, "step": 0.1, "default": 12.0, "suffix": " i/s"},
 		{"key": "loop", "label": "Lecture en boucle", "type": "bool", "default": false},
+		{"key": "scale", "label": "Échelle", "type": "float", "min": 0.05, "max": 20.0, "step": 0.05, "default": 1.0},
+		{"key": "blend", "label": "Mode de fusion", "type": "option", "choices": D.VISUAL_EFFECT_BLEND_CHOICES, "default": "additive", "section": "Rendu"},
+		{"key": "billboard", "label": "Billboard (face à la caméra)", "type": "bool", "default": true},
 	]
-	return _wrap(D.PAGE_VISUAL_EFFECT, "Effets visuels", "Effets visuels : modèle/animation, teinte, échelle, durée et boucle", 12, config, 420)
+	return _wrap(D.PAGE_VISUAL_EFFECT, "Effets visuels", "Effets visuels flipbook : planche PNG, grille, frames, cadence, boucle et fusion", 12, config, 420)
 
 
 static func passive_page_spec() -> Dictionary:

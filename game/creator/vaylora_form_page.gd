@@ -7,7 +7,7 @@ extends VoxelCreatorSchemaPage
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
-const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description"]
+const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description", "flipbook_texture"]
 
 var _feat_selected_node_id := ""
 var _active_feat_graph = null
@@ -21,6 +21,7 @@ var _section_cards: Dictionary = {}
 var _section_order: Array = []
 var _section_nav_bar: PanelContainer = null
 var _section_nav_buttons: Dictionary = {}
+var _texture_dialog: FileDialog = null
 
 
 func prepare_pack(p_pack: VoxelContentPack) -> void:
@@ -443,7 +444,7 @@ func _refresh_props() -> void:
 func _default_for_field(field: Dictionary) -> Variant:
 	var field_type := str(field.get("type", "string"))
 	match field_type:
-		"auto_description":
+		"auto_description", "flipbook_texture":
 			return ""
 		"content_ref_list", "string_list":
 			var raw = field.get("default", [])
@@ -508,6 +509,31 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 				"locale_option": locale_option,
 			}
 			return auto_box
+		"flipbook_texture":
+			var texture_row := Ui.hbox(4)
+			texture_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var texture_line := Ui.line_edit("", "textures/effects/planche.png")
+			texture_line.name = "TexturePath_%s" % key
+			texture_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			texture_line.text_changed.connect(func(text: String) -> void:
+				_store_field_value(key, text.strip_edges(), false)
+			)
+			texture_row.add_child(texture_line)
+			var import_button := Ui.button("", false, false, true)
+			import_button.custom_minimum_size = Vector2(32, 30)
+			import_button.name = "ImportTexture_%s" % key
+			Icons.apply_icon(import_button, "import", "Importer une planche flipbook PNG dans le pack", 16)
+			import_button.pressed.connect(func() -> void:
+				_open_flipbook_texture_dialog(key)
+			)
+			texture_row.add_child(import_button)
+			entry["custom"] = {
+				"type": "flipbook_texture",
+				"root": texture_row,
+				"line": texture_line,
+				"import": import_button,
+			}
+			return texture_row
 		"prefab_ref":
 			var prefab_row := Ui.hbox(4)
 			prefab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -566,6 +592,12 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 	if field_type == "prefab_ref":
 		_populate_prefab_option(entry, str(value) if value != null else "")
 		return
+	if field_type == "flipbook_texture":
+		var texture_custom: Dictionary = entry.get("custom", {})
+		var texture_line: LineEdit = texture_custom.get("line")
+		if texture_line != null:
+			texture_line.text = str(value) if value != null else ""
+		return
 	if field_type == "auto_description":
 		_refresh_auto_description(entry)
 		return
@@ -588,6 +620,10 @@ func _set_control_enabled(entry: Dictionary, enabled: bool) -> void:
 		super._set_control_enabled(entry, enabled)
 		return
 	if field_type == "auto_description":
+		return
+	if field_type == "flipbook_texture":
+		if entry.has("custom") and entry["custom"].get("root") != null:
+			_set_enabled_recursive(entry["custom"]["root"], enabled)
 		return
 	if not entry.has("custom"):
 		return
@@ -613,6 +649,8 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 			return str(value).strip_edges() if value != null else ""
 		"auto_description":
 			return str(value) if value != null else ""
+		"flipbook_texture":
+			return str(value).strip_edges() if value != null else ""
 	return super._coerce_value(entry, value)
 
 
@@ -627,6 +665,52 @@ func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool
 	if stored and key == "effects" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
 		_sync_auto_description_data()
 		_refresh_all_auto_descriptions()
+	return stored
+
+
+func _ensure_flipbook_texture_dialog() -> void:
+	if _texture_dialog != null:
+		return
+	_texture_dialog = FileDialog.new()
+	_texture_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_texture_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_texture_dialog.filters = PackedStringArray(["*.png ; Image PNG"])
+	_texture_dialog.title = "Importer une planche flipbook PNG"
+	_texture_dialog.file_selected.connect(_on_flipbook_texture_file_selected)
+	add_child(_texture_dialog)
+
+
+func _open_flipbook_texture_dialog(key: String) -> void:
+	if pack == null or _selected_id == "":
+		return
+	_ensure_flipbook_texture_dialog()
+	_texture_dialog.set_meta("field_key", key)
+	_texture_dialog.popup_centered_ratio(0.6)
+
+
+func _on_flipbook_texture_file_selected(source_path: String) -> void:
+	var field_key := "texture"
+	if _texture_dialog != null:
+		field_key = str(_texture_dialog.get_meta("field_key", "texture"))
+	import_flipbook_texture(source_path, field_key)
+
+
+## Copies a PNG sprite sheet into the pack under textures/effects/<id>.png and selects it
+## in the flipbook texture field of the current entry.
+func import_flipbook_texture(source_path: String, field_key: String = "texture") -> bool:
+	if pack == null or _selected_id == "":
+		return false
+	var image := Image.load_from_file(source_path)
+	if image == null:
+		image = Image.load_from_file(ProjectSettings.globalize_path(source_path))
+	if image == null:
+		return false
+	var relative_path := "textures/effects/%s.png" % VoxelContentPack.slug(_selected_id, "effect")
+	if not pack.write_png_file(relative_path, image):
+		return false
+	var stored := set_field_value(field_key, relative_path)
+	if stored:
+		notify_changed("Planche flipbook importée : %s" % relative_path, true)
 	return stored
 
 
@@ -752,7 +836,7 @@ func _default_effect(effect_type: String = "damage", timing: String = "on_hit") 
 		"cleanse":
 			effect["count"] = 1
 		_:
-			effect.merge({"power": 20, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 100, "crit_allowed": true, "hits": 1}, true)
+			effect.merge({"power": 20, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}, true)
 	return effect
 
 
@@ -863,15 +947,6 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 					effect["damage_type"] = value
 					_commit_custom(entry)
 				))
-				var accuracy_row := _effect_row(card_box, "Précision (%)")
-				var accuracy_spin := Ui.spin(0.0, 100.0, 1.0, float(effect.get("accuracy", 100)), 0)
-				accuracy_spin.name = "EffectAccuracy_%d" % index
-				accuracy_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				accuracy_spin.value_changed.connect(func(value: float) -> void:
-					effect["accuracy"] = int(round(value))
-					_commit_custom(entry)
-				)
-				accuracy_row.add_child(accuracy_spin)
 				var hits_row := _effect_row(card_box, "Nombre de coups")
 				var hits_spin := Ui.spin(1.0, 10.0, 1.0, float(effect.get("hits", 1)), 0)
 				hits_spin.name = "EffectHits_%d" % index

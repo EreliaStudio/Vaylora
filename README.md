@@ -1,6 +1,6 @@
 # Vaylora
 
-**v0.1.5 — content creator foundation.** Vaylora is a single-player creature-collection tactical
+**v0.1.6 — content creator foundation.** Vaylora is a single-player creature-collection tactical
 RPG built on [Godot Voxel Framework](https://github.com/EreliaStudio/GodotVoxelFramework)
 (addon v0.50.1). The repository contains the Godot 4.8 project, the generic framework addon
 under `addons/voxel_framework/`, and the Vaylora game/content-creator layer under `game/`.
@@ -23,7 +23,7 @@ the gameplay runtime (region generation, tile exploration, combat loop, saves) c
 # Run the content creator (Godot 4.8; opens the Voxel Studio directly, F7 toggles it)
 /home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 --path .
 
-# Full headless validation (import, 432 assertions, starter pack validation, main smoke)
+# Full headless validation (import, 446 assertions, starter pack validation, main smoke)
 GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh
 ```
 
@@ -44,8 +44,8 @@ Forme inspectors.
 
 | Page (Studio tab) | Content type / folder | What it defines |
 | --- | --- | --- |
-| **Attaques** | `ability` / `abilities/` | Attack design: element, target type, **range shape** (single/line/diagonal/circle/cone/cross), range min/max, **LoS required**, **area shape** (none/circle/line/diagonal/cone/cross) + radius/size, AP cost, cooldown and an ordered **effects list** (each effect has a **timing** + type + values). Effect types: damage (power, scaling, damage type, accuracy, crit, hits), heal, status (status id, duration, chance), gauge readiness (seconds/percent), shield, buff/debuff (stat, modifier, duration, chance), push/pull, swap, cleanse. Five optional **visual effect slots**: *pendant le casting* (caster, while aiming before choosing targets), *lors du casting* (caster, once targets are chosen and the attack starts), *sur le projectile* (projectile travelling to the targets), *sur la cible — touché* (impact of the projectile) and *sur la cible — instantané* (directly on the target, no projectile). The description is generated automatically by iterating the effects list into natural French and English sentences grouped by timing, with a FR/EN language selector on the read-only auto description card. Everything is edited in one full-width form (spinboxes, combo boxes, lists), with no preview or side inspector. |
-| **Effets visuels** | `visual_effect` / `visual_effects/` | Reusable visual effect definition referenced by attack/passive visual slots: optional 3D model and animation, tint color, scale, playback duration and loop flag. New page (tab **Effets visuels**). |
+| **Attaques** | `ability` / `abilities/` | Attack design: element, target type, **range shape** (single/line/diagonal/circle/cone/cross), range min/max, **LoS required**, **area shape** (none/circle/line/diagonal/cone/cross) + radius/size, AP cost, cooldown and an ordered **effects list** (each effect has a **timing** + type + values). Effect types: damage (power, scaling, damage type, crit, hits), heal, status (status id, duration, chance), gauge readiness (seconds/percent), shield, buff/debuff (stat, modifier, duration, chance), push/pull, swap, cleanse. Five optional **visual effect slots**: *pendant le casting* (caster, while aiming before choosing targets), *lors du casting* (caster, once targets are chosen and the attack starts), *sur le projectile* (projectile travelling to the targets), *sur la cible — touché* (impact of the projectile) and *sur la cible — instantané* (directly on the target, no projectile). **Attacks always hit** (no accuracy or hit-chance percentage; legacy accuracy fields are ignored and stripped). The description is generated automatically by iterating the effects list into natural French and English sentences grouped by timing, with a FR/EN language selector on the read-only auto description card. Everything is edited in one full-width form (spinboxes, combo boxes, lists), with no preview or side inspector. |
+| **Effets visuels** | `visual_effect` / `visual_effects/` | **Flipbook** visual effect definition referenced by attack/passive visual slots: PNG sprite sheet stored in the pack (`textures/effects/`, import button available), grid `columns` × `rows` (1–64), `frames` (≤ cells), `fps` (0.1–120), `loop`, `scale` (0.05–20), `blend` (`additive` / `alpha` / `mix`) and `billboard` flag. Builder computes `duration_seconds = frames / fps`. No tint/colorization or model/animation fields. |
 | **Passifs** | `passive` / `passives/` | Passive = a list of **application moment (timing) + effect** pairs: cooldown, effects list and two optional **visual effect slots**: *sur le caster* and *sur la cible* (empty = no visual effect). Timings include turn start/end, AP/MP spend, attack cast/received, cast/hit, damage dealt/taken, heal, status, enemy KO, ally damaged, low HP and capture ready. The description is generated automatically by iterating the timing + effect pairs into natural French and English sentences. Edited in the same single full-width form, with no preview or side inspector. Reusable as Feat Board passive rewards. |
 | **Espèces** | `species` / `species/` | Species identity, base stats (HP/AP/MP/readiness seconds/attack/defense/crit), visual entity + tint, base attack, **capture conditions** (all listed conditions must hold), and the full **Feat Board embedded directly in the species** (acyclic Path-of-Exile-style graph with clickable/draggable nodes, prerequisite links, cycle checks, radial auto-layout/manual positions). Selecting a node switches the right inspector to **node mode**: name text input, **4-type combo** (Passif / Capacité / Statistique / Nouvelle forme, cosmetic graph display type), form **tier** (unlocking a form tier locks all form nodes with tier ≤), prerequisite rows, **unlock conditions** and a **rewards list** (multiple rewards per node: passive ref, attack, stat + modifier one per stat, or new form species). |
 | **Créatures** | `creature` / `creatures/` | One **unique creature individual**: species, AI profile, unlocked Feat Board node ids, stat modifiers (HP/attack/defense/AP/MP/readiness), visual scale and tint, combat role (wild/trainer/champion/league/ace). Encounter teams reference these unique creatures. |
@@ -91,7 +91,7 @@ Every encounter (wild, trainer, champion, League) has exactly 9 team tiers:
 
 ### Starter content
 
-A fresh pack is seeded with 11 visual effects (ember/tide projectiles, impacts, auras, leaf/stone/umbra/radiant sparks with tint, scale, duration and loop), 10 attacks (multi-effect lists with timings, varied range/area shapes and visual effect slots; automatic descriptions), 2 passives (timing + effect pairs, caster/target visual slots; automatic descriptions), 4 species with Feat Board graphs (nodes with rewards, including one new form), 4 AI profiles, 10 unique creatures, 7 encounters (3 wild, 1 trainer, 1 champion,
+A fresh pack is seeded with 11 flipbook visual effects (ember/tide projectiles, impacts, auras, leaf/stone/umbra/radiant sparks, each with a bundled 4×4 16-frame PNG sheet, fps, loop, scale, blend and billboard), 10 attacks (multi-effect lists with timings, varied range/area shapes and visual effect slots; automatic descriptions), 2 passives (timing + effect pairs, caster/target visual slots; automatic descriptions), 4 species with Feat Board graphs (nodes with rewards, including one new form), 4 AI profiles, 10 unique creatures, 7 encounters (3 wild, 1 trainer, 1 champion,
 1 League elite, 1 League champion — all 9-team ready where required), 1 arena, 1 town,
 2 biomes with 4 sub-biomes (geological strata, Perlin height layers, 5-voxel tiers,
 stairs/slopes, weighted road blocks, wild tables and wild-bush prefab lists), 1 region,
@@ -106,7 +106,8 @@ stairs/slopes, weighted road blocks, wild tables and wild-bush prefab lists), 1 
   dictionaries (attack/passive builders normalize timing + effects pairs, copy the 5/2 visual
   effect slot refs and regenerate `description` + localized `descriptions` `{fr, en}` from the
   effects; visual effect builder
-  normalizes model/animation, RGBA tint, scale, duration and loop; creature builder
+  normalizes flipbook texture/grid/frames/fps, computes `duration_seconds = frames / fps`,
+  scale, blend and billboard; creature builder
   merges species stats + modifiers + unlocked feat rewards (multiple stat/ability/passive/form
   rewards) and exposes passives/forms; encounter builder exposes per-badge resolved teams;
   arena builder embeds prefab summary/bounds/markers; biome builder aggregates sub-biome wild
@@ -152,7 +153,7 @@ game/
     vaylora_creator.gd       installs all pages on VoxelStudio + visual entity page
   seed_prefabs/              bundled arena/town prefab JSON copied to user://prefabs
 starter_pack/                framework sample assets + Vaylora starter pack manifest
-tests/                       content_test.gd (132), creator_test.gd (300)
+tests/                       content_test.gd (136), creator_test.gd (310)
 tools/                       validate.gd, capture.gd
 scripts/test.sh              full headless validation
 docs/                        screenshots + CONTENT_CREATOR.md field reference
@@ -167,39 +168,39 @@ and validation reference.
 
 ## Screenshots
 
-Fresh captures are stored in `docs/screenshots/vaylora_creator_v07/` (never overwritten; older `v02/`–`v06/` are kept as previous milestones):
+Fresh captures are stored in `docs/screenshots/vaylora_creator_v08/` (never overwritten; older `v02/`–`v07/` are kept as previous milestones):
 
 | | |
 | --- | --- |
-| ![Launcher](docs/screenshots/vaylora_creator_v07/01_launcher.png) | ![Espèces — Feat Board en graphe (arbre de déblocage)](docs/screenshots/vaylora_creator_v07/02_especes.png) |
+| ![Launcher](docs/screenshots/vaylora_creator_v08/01_launcher.png) | ![Espèces — Feat Board en graphe (arbre de déblocage)](docs/screenshots/vaylora_creator_v08/02_especes.png) |
 | Launcher | Espèces — Feat Board en graphe (arbre de déblocage) |
-| ![Espèces — mode nœud (nom, type, prérequis, conditions)](docs/screenshots/vaylora_creator_v07/13_especes_node_mode.png) | ![Espèces — liste de récompenses multiples du nœud](docs/screenshots/vaylora_creator_v07/13b_especes_node_rewards.png) |
+| ![Espèces — mode nœud (nom, type, prérequis, conditions)](docs/screenshots/vaylora_creator_v08/13_especes_node_mode.png) | ![Espèces — liste de récompenses multiples du nœud](docs/screenshots/vaylora_creator_v08/13b_especes_node_rewards.png) |
 | Espèces — mode nœud (nom, type, prérequis, conditions) | Espèces — liste de récompenses multiples du nœud |
-| ![Attaques — formulaire unique : définition, portée/LoS/zone](docs/screenshots/vaylora_creator_v07/10_attaques.png) | ![Attaques — effets dans la vue principale (timing, type, valeurs)](docs/screenshots/vaylora_creator_v07/10b_attaques_effets.png) |
+| ![Attaques — formulaire unique : définition, portée/LoS/zone](docs/screenshots/vaylora_creator_v08/10_attaques.png) | ![Attaques — effets dans la vue principale (timing, type, valeurs)](docs/screenshots/vaylora_creator_v08/10b_attaques_effets.png) |
 | Attaques — formulaire unique : définition, portée/LoS/zone | Attaques — effets dans la vue principale (timing, type, valeurs) |
-| ![Attaques — description naturelle localisée FR/EN et sections repliables](docs/screenshots/vaylora_creator_v07/10c_attaques_description.png) | ![Attaques — 5 emplacements d’effets visuels et ergonomie compacte](docs/screenshots/vaylora_creator_v07/10d_attaques_effets_visuels.png) |
+| ![Attaques — description naturelle localisée FR/EN et sections repliables](docs/screenshots/vaylora_creator_v08/10c_attaques_description.png) | ![Attaques — 5 emplacements d’effets visuels et ergonomie compacte](docs/screenshots/vaylora_creator_v08/10d_attaques_effets_visuels.png) |
 | Attaques — description naturelle localisée FR/EN et sections repliables | Attaques — 5 emplacements d’effets visuels et ergonomie compacte |
-| ![Passifs — définition et effets dans la vue principale](docs/screenshots/vaylora_creator_v07/14_passifs.png) | ![Passifs — couples moment d'application + effet](docs/screenshots/vaylora_creator_v07/14b_passifs_effets.png) |
+| ![Passifs — définition et effets dans la vue principale](docs/screenshots/vaylora_creator_v08/14_passifs.png) | ![Passifs — couples moment d'application + effet](docs/screenshots/vaylora_creator_v08/14b_passifs_effets.png) |
 | Passifs — définition et effets dans la vue principale | Passifs — couples moment d'application + effet |
-| ![Passifs — description localisée et effets visuels caster/cible](docs/screenshots/vaylora_creator_v07/14c_passifs_effets_visuels.png) | ![Effets visuels — modèle/animation, teinte, échelle, durée, boucle](docs/screenshots/vaylora_creator_v07/15_effets_visuels.png) |
-| Passifs — description localisée et effets visuels caster/cible | Effets visuels — modèle/animation, teinte, échelle, durée, boucle |
-| ![Biomes — strates géologiques](docs/screenshots/vaylora_creator_v07/08_biomes_strates.png) | ![Biomes — couches Perlin et paliers de 5 voxels](docs/screenshots/vaylora_creator_v07/08c_biomes_perlin_5voxels.png) |
+| ![Passifs — description localisée et effets visuels caster/cible](docs/screenshots/vaylora_creator_v08/14c_passifs_effets_visuels.png) | ![Effets visuels — planche flipbook, grille, frames, cadence, boucle](docs/screenshots/vaylora_creator_v08/15_effets_visuels.png) |
+| Passifs — description localisée et effets visuels caster/cible | Effets visuels — planche flipbook PNG, grille, frames, cadence, boucle, fusion |
+| ![Biomes — strates géologiques](docs/screenshots/vaylora_creator_v08/08_biomes_strates.png) | ![Biomes — couches Perlin et paliers de 5 voxels](docs/screenshots/vaylora_creator_v08/08c_biomes_perlin_5voxels.png) |
 | Biomes — strates géologiques | Biomes — couches Perlin et paliers de 5 voxels |
-| ![Biomes — sous-biomes, combats sauvages et prefabs](docs/screenshots/vaylora_creator_v07/08b_biomes_sous_biomes.png) | ![Combats — fiche du champion](docs/screenshots/vaylora_creator_v07/05_combats.png) |
+| ![Biomes — sous-biomes, combats sauvages et prefabs](docs/screenshots/vaylora_creator_v08/08b_biomes_sous_biomes.png) | ![Combats — fiche du champion](docs/screenshots/vaylora_creator_v08/05_combats.png) |
 | Biomes — sous-biomes, combats sauvages et prefabs | Combats — fiche du champion |
-| ![Combats — éditeur des 9 équipes](docs/screenshots/vaylora_creator_v07/11_combats_equipes.png) | ![Arènes — prefab intérieur (sélecteur, créer, actualiser)](docs/screenshots/vaylora_creator_v07/12_arenes_prefab.png) |
+| ![Combats — éditeur des 9 équipes](docs/screenshots/vaylora_creator_v08/11_combats_equipes.png) | ![Arènes — prefab intérieur (sélecteur, créer, actualiser)](docs/screenshots/vaylora_creator_v08/12_arenes_prefab.png) |
 | Combats — éditeur des 9 équipes | Arènes — prefab intérieur (sélecteur, créer, actualiser) |
-| ![Arènes — badge, champion, ville, prefab](docs/screenshots/vaylora_creator_v07/06_arenes.png) | ![Villes — services, prefab, connexions](docs/screenshots/vaylora_creator_v07/07_villes.png) |
+| ![Arènes — badge, champion, ville, prefab](docs/screenshots/vaylora_creator_v08/06_arenes.png) | ![Villes — services, prefab, connexions](docs/screenshots/vaylora_creator_v08/07_villes.png) |
 | Arènes — badge, champion, ville, prefab | Villes — services, prefab, connexions |
-| ![Créatures uniques — espèce, IA, Feat Board débloqué](docs/screenshots/vaylora_creator_v07/03_creatures.png) | ![IA — politiques et règles d'attaque](docs/screenshots/vaylora_creator_v07/04_ia.png) |
+| ![Créatures uniques — espèce, IA, Feat Board débloqué](docs/screenshots/vaylora_creator_v08/03_creatures.png) | ![IA — politiques et règles d'attaque](docs/screenshots/vaylora_creator_v08/04_ia.png) |
 | Créatures uniques — espèce, IA, Feat Board débloqué | IA — politiques et règles d'attaque |
-| ![Régions — ville de départ, villes, biomes, arènes](docs/screenshots/vaylora_creator_v07/09_regions.png) |  |
+| ![Régions — ville de départ, villes, biomes, arènes](docs/screenshots/vaylora_creator_v08/09_regions.png) |  |
 | Régions — ville de départ, villes, biomes, arènes |  |
 
 ## Validation
 
-- `scripts/test.sh` — addon generic check, import, `tests/content_test.gd` (**132** assertions),
-  `tests/creator_test.gd` (**300** assertions), starter pack validation JSON, main scene smoke.
+- `scripts/test.sh` — addon generic check, import, `tests/content_test.gd` (**136** assertions),
+  `tests/creator_test.gd` (**310** assertions), starter pack validation JSON, main scene smoke.
 - `tools/capture.gd` — reproducible windowed/Xvfb capture helper used for the screenshots:
   `godot --path . -s tools/capture.gd -- --page encounters --item champion_ignis --out <png>`.
 - Framework source: `EreliaStudio/GodotVoxelFramework` @ `8f834ec` (v0.50.1, scrollable creator

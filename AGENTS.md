@@ -54,8 +54,12 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   rewards (stats, attacks, passives, forms); two unlocked form nodes of the same tier are
   rejected as mutually exclusive.
 - **Visual effects** (`visual_effect` / `visual_effects/`, page **Effets visuels**): reusable
-  definitions `{name, description, model?, animation?, tint, scale, duration_seconds, loop}`
-  (existing model/animation optional; scale 0.05–20; duration 0.05–30 s). Attacks expose five
+  **flipbook** definitions `{name, description, texture, columns, rows, frames, fps, loop,
+  scale, blend, billboard}` — PNG sprite sheet stored in the pack (`textures/effects/`),
+  columns/rows 1–64, frames 1–1024 and ≤ columns×rows, fps 0.1–120, scale 0.05–20, blend
+  `additive|alpha|mix`; the texture must exist and its dimensions must be divisible by the
+  grid. No tint/colorization, model or animation fields. Builder exposes
+  `duration_seconds = frames / fps`. Attacks expose five
   optional visual slots: `visual_casting` (caster, attack chosen but target not picked yet),
   `visual_cast` (caster, targets chosen and attack starts), `visual_projectile` (travelling
   between caster and targets), `visual_target_hit` (on target at projectile impact) and
@@ -68,7 +72,9 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   agreement, pluralization, status/stat/damage labels). Builders output `description`
   (default French) plus `descriptions: {fr, en}` and regenerate both; stored manual
   descriptions are ignored. The creator's read-only `auto_description` card has a `Langue`
-  selector (Français / English) and refreshes live from the effects.
+  selector (Français / English) and refreshes live from the effects. **Attacks always hit**:
+  damage effects have no accuracy/to-hit percentage; legacy `accuracy` fields are ignored by
+  validators and stripped by builders/descriptions.
 - **Page ergonomics**: non-species Vaylora pages use one full-width form made of collapsible
   section cards with a sticky page bar of section shortcuts + « Tout replier », compact
   label-left rows for simple fields, full-width cards for nested editors, icon document
@@ -103,10 +109,10 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 132 content assertions, 300 creator assertions, starter validation, main smoke,
+  (import, 136 content assertions, 310 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
-  `vaylora_creator_v07/`) and are never overwritten; use `tools/capture.gd`.
+  `vaylora_creator_v08/`) and are never overwritten; use `tools/capture.gd`.
 - Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.
 - If the generic addon must change, make the change in `GodotVoxelFramework` first (tests,
   docs/changelog/version, commit/push there), then copy the updated addon into Vaylora.

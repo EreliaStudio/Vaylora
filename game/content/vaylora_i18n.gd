@@ -213,9 +213,6 @@ static func describe_effect(effect: Dictionary, locale: String = DEFAULT_LOCALE)
 			if scaling != "":
 				phrase += " " + scaling
 			var details: Array = []
-			var accuracy := int(round(float(effect.get("accuracy", 100))))
-			if accuracy != 100:
-				details.append(("accuracy %d%%" if english else "précision %d %%") % accuracy)
 			var hits := int(round(float(effect.get("hits", 1))))
 			if hits > 1:
 				details.append(("%d hits" if english else "en %d coups") % hits)

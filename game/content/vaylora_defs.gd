@@ -256,6 +256,12 @@ const RANGE_SHAPE_CHOICES := [
 	{"id": "cross", "label": "Croix"},
 ]
 
+const VISUAL_EFFECT_BLEND_CHOICES := [
+	{"id": "additive", "label": "Additif"},
+	{"id": "alpha", "label": "Alpha"},
+	{"id": "mix", "label": "Mixte"},
+]
+
 const AREA_SHAPE_CHOICES := [
 	{"id": "none", "label": "Aucune"},
 	{"id": "circle", "label": "Cercle"},

@@ -25,7 +25,6 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 			result["power"] = _int(effect.get("power", 1), 1)
 			result["scaling_stat"] = str(effect.get("scaling_stat", "attack"))
 			result["damage_type"] = str(effect.get("damage_type", "elemental"))
-			result["accuracy"] = _int(effect.get("accuracy", 100), 100)
 			result["crit_allowed"] = bool(effect.get("crit_allowed", true))
 			result["hits"] = _int(effect.get("hits", 1), 1)
 		"heal":
@@ -68,7 +67,7 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	var legacy: Array = []
 	match kind:
 		"damage":
-			legacy.append({"type": "damage", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "attack"), "damage_type": data.get("damage_type", "elemental"), "accuracy": data.get("accuracy", 100), "crit_allowed": data.get("crit_allowed", true), "hits": data.get("hits", 1)})
+			legacy.append({"type": "damage", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "attack"), "damage_type": data.get("damage_type", "elemental"), "crit_allowed": data.get("crit_allowed", true), "hits": data.get("hits", 1)})
 		"heal":
 			legacy.append({"type": "heal", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "none")})
 		"status":
@@ -92,31 +91,27 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	return legacy
 
 
-static func _normalize_tint(value) -> Array:
-	var result: Array = []
-	if value is Array:
-		for component in value:
-			result.append(_float(component, 1.0))
-	if result.size() == 3:
-		result.append(1.0)
-	while result.size() < 4:
-		result.append(1.0)
-	if result.size() > 4:
-		result.resize(4)
-	return result
-
-
 static func build_visual_effect(id: String, data: Dictionary) -> Dictionary:
+	var columns := clampi(_int(data.get("columns", 4), 4), 1, 64)
+	var rows := clampi(_int(data.get("rows", 4), 4), 1, 64)
+	var frames := clampi(_int(data.get("frames", columns * rows), columns * rows), 1, columns * rows)
+	var fps := _float(data.get("fps", 12.0), 12.0)
+	if fps <= 0.0:
+		fps = 12.0
 	return {
 		"id": id,
 		"name": str(data.get("name", id)),
 		"description": str(data.get("description", "")),
-		"model": str(data.get("model", "")),
-		"animation": str(data.get("animation", "")),
-		"tint": _normalize_tint(data.get("tint", [1.0, 1.0, 1.0, 1.0])),
-		"scale": _float(data.get("scale", 1.0), 1.0),
-		"duration_seconds": _float(data.get("duration_seconds", 0.6), 0.6),
+		"texture": str(data.get("texture", "")),
+		"columns": columns,
+		"rows": rows,
+		"frames": frames,
+		"fps": fps,
+		"duration_seconds": float(frames) / fps,
 		"loop": bool(data.get("loop", false)),
+		"scale": _float(data.get("scale", 1.0), 1.0),
+		"blend": str(data.get("blend", "additive")),
+		"billboard": bool(data.get("billboard", true)),
 	}
 
 

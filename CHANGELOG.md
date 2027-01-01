@@ -2,6 +2,25 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.6] — 2027-01-01
+
+- **Attacks always hit**: removed the `accuracy` (chance to hit / précision) field from damage
+  effects across the attack editor, seed data, validators, builders and automatic FR/EN
+  descriptions. Legacy `accuracy` keys on abilities/effects are ignored by validators and
+  stripped by builders so existing packs keep working without any hit-chance percentage.
+  Status/buff/debuff application chances remain separate.
+- **Flipbook visual effects instead of colorization**: visual_effect definitions now describe
+  flipbook sprite sheets — `texture` (pack-relative PNG), `columns`, `rows`, `frames`, `fps`,
+  `loop`, `scale`, `blend` (additive/alpha/mix) and `billboard` — replacing the tint,
+  model/animation and fixed duration fields. The **Effets visuels** form offers a
+  `flipbook_texture` path field with an icon-only PNG import button (copies into
+  `textures/effects/<id>.png`), and builders compute `duration_seconds = frames / fps`.
+  Validation checks the PNG path, file existence/readability, grid divisibility and frame
+  bounds. 11 bundled 4×4 16-frame placeholder sheets seed the effects; starter pack bumped to
+  1.1.0 so fresh assets reach working packs.
+- Tests: content **136** (+3 vs 0.1.5), creator **310** (+10); full suite **446 assertions**
+  green. Fresh v08 screenshots (`docs/screenshots/vaylora_creator_v08/`, 23 captures).
+
 ## [0.1.5] — 2027-01-01
 
 - **Natural, localized automatic descriptions**: new `VayloraI18n` module (FR/EN) groups

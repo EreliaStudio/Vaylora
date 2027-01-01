@@ -64,20 +64,47 @@ static func validate_visual_effect(data: Dictionary, pack: VoxelContentPack, _id
 	var errors: Array = []
 	if _text(data.get("name", "")) == "":
 		errors.append("Le nom est obligatoire.")
-	var model_id := _text(data.get("model", ""))
-	if model_id != "" and pack != null and not pack.model_defs.has(model_id):
-		errors.append("Modèle introuvable : %s." % model_id)
-	var animation_id := _text(data.get("animation", ""))
-	if animation_id != "" and pack != null and not pack.anim_defs.has(animation_id):
-		errors.append("Animation introuvable : %s." % animation_id)
-	if not _is_color(data.get("tint", [1.0, 1.0, 1.0, 1.0])):
-		errors.append("La teinte doit être une couleur valide (3 ou 4 nombres).")
-	if not _float_in(data.get("scale", 1.0), 0.05, 20.0):
-		errors.append("L'échelle doit être un nombre entre 0,05 et 20.")
-	if not _float_in(data.get("duration_seconds", 0.6), 0.05, 30.0):
-		errors.append("La durée doit être un nombre entre 0,05 et 30 secondes.")
+	var texture_path := _text(data.get("texture", ""))
+	var columns_value = data.get("columns", 4)
+	var rows_value = data.get("rows", 4)
+	var columns_ok := _int_in(columns_value, 1, 64)
+	var rows_ok := _int_in(rows_value, 1, 64)
+	if not columns_ok:
+		errors.append("Le nombre de colonnes doit être un entier entre 1 et 64.")
+	if not rows_ok:
+		errors.append("Le nombre de lignes doit être un entier entre 1 et 64.")
+	if texture_path == "":
+		errors.append("La planche flipbook (texture PNG) est obligatoire.")
+	elif texture_path.begins_with("/") or texture_path.contains("..") or texture_path.contains("\\"):
+		errors.append("Chemin de texture invalide : %s." % texture_path)
+	elif pack != null and pack.pack_dir != "":
+		var full_path := pack.pack_dir.path_join(texture_path)
+		if not FileAccess.file_exists(full_path):
+			errors.append("Texture flipbook introuvable : %s." % texture_path)
+		elif columns_ok and rows_ok:
+			var image := Image.load_from_file(ProjectSettings.globalize_path(full_path))
+			if image == null:
+				errors.append("Texture flipbook illisible : %s." % texture_path)
+			else:
+				var columns := int(columns_value)
+				var rows := int(rows_value)
+				if image.get_width() % columns != 0 or image.get_height() % rows != 0:
+					errors.append("Les dimensions de la texture (%dx%d) ne sont pas divisibles par la grille %dx%d." % [image.get_width(), image.get_height(), columns, rows])
+	var frames_value = data.get("frames", 16)
+	if not _int_in(frames_value, 1, 1024):
+		errors.append("Le nombre de frames doit être un entier entre 1 et 1024.")
+	elif columns_ok and rows_ok and int(frames_value) > int(columns_value) * int(rows_value):
+		errors.append("Le nombre de frames (%d) dépasse la grille %dx%d." % [int(frames_value), int(columns_value), int(rows_value)])
+	if not _float_in(data.get("fps", 12.0), 0.1, 120.0):
+		errors.append("La cadence (images/s) doit être un nombre entre 0,1 et 120.")
 	if not _is_bool(data.get("loop", false)):
 		errors.append("Le champ loop doit être un booléen.")
+	if not _float_in(data.get("scale", 1.0), 0.05, 20.0):
+		errors.append("L'échelle doit être un nombre entre 0,05 et 20.")
+	if not D.is_choice(D.VISUAL_EFFECT_BLEND_CHOICES, data.get("blend", "additive")):
+		errors.append("Mode de fusion invalide : %s." % str(data.get("blend", "")))
+	if not _is_bool(data.get("billboard", true)):
+		errors.append("Le champ billboard doit être un booléen.")
 	return errors
 
 
@@ -95,7 +122,7 @@ static func _validate_visual_ref(pack: VoxelContentPack, data: Dictionary, key: 
 # Ability
 # ---------------------------------------------------------------------------
 
-## Returns the ability effects list, migrating legacy single-kind/power/accuracy/gauge/status/
+## Returns the ability effects list, migrating legacy single-kind/power/gauge/status/
 ## push fields when a pack predates the effects list.
 static func _ability_effects(data: Dictionary) -> Array:
 	if data.has("effects"):
@@ -117,7 +144,6 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 				"power": data.get("power", 0),
 				"scaling_stat": data.get("scaling_stat", "attack"),
 				"damage_type": data.get("damage_type", "elemental"),
-				"accuracy": data.get("accuracy", 100),
 				"crit_allowed": data.get("crit_allowed", true),
 				"hits": data.get("hits", 1),
 			})
@@ -175,8 +201,6 @@ static func _validate_effects(effects, errors: Array, required: bool) -> void:
 					errors.append("%s : statistique d'échelle invalide : %s." % [prefix, str(effect.get("scaling_stat", ""))])
 				if not D.is_choice(D.DAMAGE_TYPE_CHOICES, effect.get("damage_type", "elemental")):
 					errors.append("%s : type de dégâts invalide : %s." % [prefix, str(effect.get("damage_type", ""))])
-				if not _int_in(effect.get("accuracy", 100), 0, 100):
-					errors.append("%s : la précision doit être un entier entre 0 et 100." % prefix)
 				if not _is_bool(effect.get("crit_allowed", true)):
 					errors.append("%s : crit_allowed doit être un booléen." % prefix)
 				if not _int_in(effect.get("hits", 1), 1, 10):

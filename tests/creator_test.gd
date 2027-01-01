@@ -124,12 +124,45 @@ func _run() -> void:
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install registers pages on the studio")
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install is idempotent")
 	var custom_ids: Array = studio.get_custom_content_page_ids()
-	_check(custom_ids == ["entities", "abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + visual entities page are registered in order")
+	_check(custom_ids == ["home", "entities", "abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + home hub and visual entities page are registered in order")
 	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques" and VayloraPages.passive_page_spec().get("title", "") == "Passifs" and not VayloraDefs.ALL_TYPES.has("visual_effect"), "ability/passive pages are presented as Attaques and Passifs and visual effects stay WIP/removed")
 	studio.open_studio()
 	await process_frame
 	var editor: VoxelCreator = studio.get_pack_editor()
 	_check(studio.is_open() and editor != null and studio.get_active_document_id() == "pack", "studio opens on the content document")
+	_check(editor.current_page_id == "home" and editor.get_page("home") is VayloraHubPage and editor.get_page("home").visible, "studio opens on the Vaylora home hub page by default")
+	var group_ids: Array = []
+	var group_titles: Array = []
+	for group in editor.get_page_groups():
+		group_ids.append(str(group["id"]))
+		group_titles.append(str(group["title"]))
+	_check(group_ids == ["home", "combat", "creatures", "world", "assets"] and group_titles == ["Accueil", "Combat", "Créatures", "Monde", "Visuels"], "creator navigation groups pages into Accueil / Combat / Créatures / Monde / Visuels")
+	_check(editor._nav_row.get_child_count() == 5 and editor._group_buttons["home"] is Button and editor._group_buttons["home"].get_node_or_null("GroupMenu") == null and editor._group_buttons["combat"] is Button and editor._group_buttons["combat"].get_node_or_null("GroupMenu") is PopupMenu and editor._group_buttons["creatures"].get_node_or_null("GroupMenu") is PopupMenu and editor._group_buttons["world"].get_node_or_null("GroupMenu") is PopupMenu and editor._group_buttons["assets"].get_node_or_null("GroupMenu") is PopupMenu and str(editor._page_label.text) == "Accueil", "grouped navigation renders direct single-page buttons and popup menus for multi-page groups with the active page title")
+	var hub_page: VayloraHubPage = editor.get_page("home")
+	_check(hub_page.is_built and hub_page._body.find_child("HubCategories", true, false) != null and hub_page._body.find_child("HubHero", true, false) != null and hub_page._body.find_child("HubValidationErrors", true, false) == null, "home hub renders hero, category cards and a valid pack summary")
+	_check(hub_page._body.find_child("HubRow_abilities", true, false) != null and hub_page._body.find_child("HubRow_passives", true, false) != null and hub_page._body.find_child("HubRow_species", true, false) != null and hub_page._body.find_child("HubRow_encounters", true, false) != null and hub_page._body.find_child("HubRow_entities", true, false) != null and hub_page._body.find_child("HubOpen_shape", true, false) != null, "home hub lists every Vaylora content page, visual entities and the 3D resources")
+	_check(str(hub_page._body.find_child("HubValidationBadge", true, false).text) == "✓ Pack valide" and str(hub_page._body.find_child("HubEntryCount", true, false).text).contains("entrées"), "home hub shows the pack validation state and total entry count")
+	var hub_open_abilities: Button = hub_page._body.find_child("HubOpen_abilities", true, false)
+	hub_open_abilities.pressed.emit()
+	await process_frame
+	_check(editor.current_page_id == "abilities" and editor.get_page("abilities").visible and str(editor._page_label.text) == "Attaques" and (editor._group_buttons["combat"] as BaseButton).button_pressed, "home hub Ouvrir button opens the target page and highlights its navigation group")
+	var combat_popup: PopupMenu = editor._group_buttons["combat"].get_node("GroupMenu") as PopupMenu
+	editor._populate_group_menu("combat", combat_popup)
+	_check(combat_popup.item_count == 2 and str(combat_popup.get_item_metadata(0)) == "abilities" and str(combat_popup.get_item_metadata(1)) == "passives" and combat_popup.is_item_checked(0) and not combat_popup.is_item_checked(1), "multi-page group popup lists its pages in order with the active page checked")
+	editor._on_group_menu_pressed(1, combat_popup)
+	await process_frame
+	_check(editor.current_page_id == "passives" and str(editor._page_label.text) == "Passifs" and (editor._group_buttons["combat"] as Button).button_pressed, "selecting a group popup entry opens that page and keeps the group highlighted")
+	editor.open_page("home")
+	await process_frame
+	var hub_new_passives: Button = hub_page._body.find_child("HubNew_passives", true, false)
+	hub_new_passives.pressed.emit()
+	await process_frame
+	_check(editor.current_page_id == "passives" and pack.get_content_defs("passive").size() == 3 and editor.get_page("passives").get_selected_id() == "passive", "home hub Nouveau button opens the page and creates a new entry")
+	editor.get_page("passives")._on_delete()
+	_check(pack.get_content_defs("passive").size() == 2, "deleting the hub-created passive restores the seeded passives")
+	editor.open_page("home")
+	await process_frame
+
 	var expected_types := {
 		"abilities": "ability",
 		"passives": "passive",
@@ -159,11 +192,55 @@ func _run() -> void:
 			_check(page._form_layout and page._form_scroll != null and page._preview_host == null and page._right_panel != null and not page._right_panel.visible and page._fields_box.visible, "page %s uses the full-width form layout without preview" % page_id)
 			_check(not page._section_cards.is_empty() and page._section_nav_bar != null and page._section_nav_buttons.size() == page._section_order.size() and page._section_cards.size() == page._section_order.size(), "page %s groups fields into collapsible section cards with a section nav bar" % page_id)
 		_check(str(page._validation_label.text) == "✓ Valide", "page %s shows a valid badge" % page_id)
-		var popup: PopupMenu = page._document_bar.open_button.get_popup()
-		page._document_bar._populate(popup)
-		_check(popup.item_count == pack.get_content_defs(type_id).size(), "page %s Ouvrir menu lists every entry" % page_id)
+		_check(page._browser_panel != null and page._browser_panel.visible and page._browser_search != null and page._browser_rows != null and page._entry_header != null and page._document_bar == null and page._id_label.get_parent() == page._entry_meta_row and page._validation_label.get_parent() == page._entry_meta_row, "page %s exposes the visible content browser and entry header (old document bar removed)" % page_id)
+		var entry_count := pack.get_content_defs(type_id).size()
+		_check(page._entry_rows.size() == entry_count and page._browser_rows.get_child_count() == entry_count and page._entry_title_label.text == str(pack.get_content_def(type_id, page.get_selected_id()).get("name", page.get_selected_id())) and page._entry_position_label.text.ends_with("/ %d" % entry_count), "page %s content browser lists every entry and the header shows name and position" % page_id)
 	for page_id in ["abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
 		_check(editor.get_page_ids().has(page_id), "creator exposes custom page %s" % page_id)
+
+	# ------------------------------------------------------------------
+	# 1a. Content browser: search, prev/next, browser toggle, header actions, validation chrome.
+	# ------------------------------------------------------------------
+	editor.open_page("abilities")
+	await process_frame
+	var nav_page: VayloraFormPage = editor.get_page("abilities")
+	nav_page.select_entry("ember_spit")
+	await process_frame
+	_check(nav_page._entry_title_label.text == "Crachat de braise" and nav_page._id_label.text == "ID : ember_spit" and nav_page._validation_label.text == "✓ Valide" and nav_page._entry_position_label.text.ends_with("/ 10"), "entry header shows name, id, valid badge and position")
+	_check(nav_page._entry_rows.has("ember_spit") and nav_page._entry_rows["ember_spit"]["button"].button_pressed and nav_page._entry_rows["ember_spit"]["badge"].text == "✓", "selected entry row is highlighted with a validation check")
+	_check(nav_page._entry_new_button != null and nav_page._entry_duplicate_button != null and nav_page._entry_delete_button != null and nav_page._entry_prev_button != null and nav_page._entry_next_button != null and _find_button(nav_page, "BrowserNew") != null, "entry header exposes prev/next, new, duplicate and delete actions and the browser has a new button")
+	nav_page._browser_search.text = "braise"
+	nav_page._browser_search.text_changed.emit("braise")
+	_check(nav_page._browser_visible_ids() == ["ember_spit"] and nav_page._entry_rows.size() == 1 and nav_page._browser_count_badge.text == "1/10", "content browser search filters entries by name or id and shows the filtered count")
+	nav_page._browser_search.text = "zzz"
+	nav_page._browser_search.text_changed.emit("zzz")
+	_check(nav_page._browser_visible_ids().is_empty() and nav_page._browser_rows.get_child_count() == 1 and nav_page._browser_rows.get_child(0) is Label, "empty search result shows an empty message")
+	nav_page._browser_search.text = ""
+	nav_page._browser_search.text_changed.emit("")
+	_check(nav_page._entry_rows.size() == 10 and nav_page._browser_count_badge.text == "10", "clearing the search restores every entry")
+	nav_page._browser_search.text = "zzz"
+	nav_page._browser_search.text_changed.emit("zzz")
+	_find_button(nav_page, "BrowserNew").pressed.emit()
+	await process_frame
+	var browser_created_id := nav_page.get_selected_id()
+	_check(browser_created_id != "ember_spit" and nav_page._browser_search.text == "" and nav_page._browser_query == "" and nav_page._browser_visible_ids().has(browser_created_id), "creating a new entry clears the search filter so the new entry is visible and selected")
+	nav_page._on_delete()
+	_check(pack.get_content_defs("ability").size() == 10, "deleting the browser-created attack restores the seeded count")
+	nav_page.select_entry("ember_spit")
+	_find_button(nav_page, "EntryNext").pressed.emit()
+	var next_id := nav_page.get_selected_id()
+	_check(next_id != "ember_spit" and pack.has_content("ability", next_id) and nav_page._entry_rows[next_id]["button"].button_pressed, "entry header next button selects the following entry and updates list selection")
+	_find_button(nav_page, "EntryPrev").pressed.emit()
+	_check(nav_page.get_selected_id() == "ember_spit", "entry header previous button returns to the previous entry")
+	_find_button(nav_page, "EntryToggleList").pressed.emit()
+	_check(not nav_page._browser_panel.visible, "entry header toggle hides the content browser")
+	_find_button(nav_page, "EntryToggleList").pressed.emit()
+	_check(nav_page._browser_panel.visible, "entry header toggle shows the content browser again")
+	nav_page.select_entry("ember_spit")
+	nav_page.set_field_value("name", "")
+	_check(nav_page._validation_label.text.begins_with("⚠") and nav_page._error_banner_panel.visible and nav_page._error_banner.text.contains("nom") and nav_page._entry_rows["ember_spit"]["badge"].text == "⚠", "invalid entry shows a header badge, an error banner and a warning badge in the list")
+	nav_page.set_field_value("name", "Crachat de braise")
+	_check(nav_page._validation_label.text == "✓ Valide" and not nav_page._error_banner_panel.visible and nav_page._entry_rows["ember_spit"]["badge"].text == "✓" and nav_page._entry_title_label.text == "Crachat de braise", "fixing the entry clears the validation chrome and refreshes the entry title in the list")
 
 	# ------------------------------------------------------------------
 	# 1b. Attacks + Passifs: targeting, area, effects list (timing + values).
@@ -391,7 +468,7 @@ func _run() -> void:
 	remove_cap.pressed.emit()
 	_check((pack.get_content_def("species", "flameling").get("capture_conditions", []) as Array).size() == 1 and pack.validate_content_entry("species", "flameling").is_empty(), "remove capture condition restores validity")
 	_check(species_page.set_field_value("hp", 75) and int(pack.get_content_def("species", "flameling").get("hp", 0)) == 75, "set_field_value edits species stats")
-	_check(species_page.set_field_value("name", "") and str(species_page._validation_label.text).contains("nom"), "validation label reports empty species name")
+	_check(species_page.set_field_value("name", "") and species_page._error_banner.text.contains("nom") and species_page._validation_label.tooltip_text.contains("nom") and species_page._validation_label.text.begins_with("⚠"), "validation chrome reports empty species name in the banner and badge tooltip")
 	species_page.set_field_value("name", "Flamillon")
 	species_page.set_field_value("hp", 68)
 	_check(pack.validate_content_entry("species", "flameling").is_empty() and species_page._preview_host.get_child_count() == 1, "fixing species fields clears validation and refreshes preview")

@@ -367,6 +367,19 @@ func open_studio(prefab_name: String = "") -> void:
 		opened.emit()
 
 
+## Opens the studio on the content pack document (the creator pages editor) even when a
+## prefab tab was active, and returns the pack editor. Generic entry point for game-provided
+## "home" / content pages.
+func open_content_document() -> VoxelCreator:
+	_ensure_initialized()
+	var was_open := _open
+	_begin_open()
+	_activate_doc("pack")
+	if not was_open:
+		opened.emit()
+	return _pack_editor
+
+
 func close_studio() -> void:
 	if not _open:
 		return

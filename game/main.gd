@@ -46,7 +46,7 @@ func _build_launcher() -> void:
 	var box := Ui.vbox(12)
 	panel.add_child(box)
 	box.add_child(Ui.title("Vaylora — Content Creator"))
-	box.add_child(Ui.wrapped_muted("Tout le contenu de Vaylora est data-only (JSON du pack) et s'édite dans le Studio intégré : espèces, créatures uniques, IA, combats à 9 équipes, arènes avec prefab intérieur, villes, biomes à sous-biomes et régions."))
+	box.add_child(Ui.wrapped_muted("Tout le contenu de Vaylora est data-only (JSON du pack) et s'édite dans le Studio intégré : attaques, passifs, espèces à Feat Boards, créatures uniques, IA, combats à 9 équipes, arènes, villes, biomes et régions. L'accueil du Studio regroupe les pages par catégories (Accueil, Combat, Créatures, Monde, Visuels)."))
 	box.add_child(Ui.divider())
 	_counts_box = Ui.vbox(4)
 	box.add_child(_counts_box)
@@ -54,10 +54,16 @@ func _build_launcher() -> void:
 	_status_label = Ui.wrapped_muted("Pack : %s" % pack.pack_dir)
 	box.add_child(_status_label)
 	var buttons := Ui.hbox(8)
-	var open_button := Ui.button("Ouvrir le Studio", true)
+	var open_button := Ui.button("Accueil du Studio", true)
 	open_button.name = "OpenStudioButton"
-	open_button.pressed.connect(func() -> void: studio.open_studio())
+	open_button.tooltip_text = "Ouvrir le Studio sur la page d'accueil (catégories de contenu)"
+	open_button.pressed.connect(func() -> void: VayloraCreator.open_home(studio))
 	buttons.add_child(open_button)
+	var resume_button := Ui.button("Reprendre l'édition")
+	resume_button.name = "ResumeStudioButton"
+	resume_button.tooltip_text = "Rouvrir le Studio sur la dernière page éditée"
+	resume_button.pressed.connect(func() -> void: studio.open_studio())
+	buttons.add_child(resume_button)
 	var save_button := Ui.button("Sauvegarder le pack")
 	save_button.pressed.connect(func() -> void:
 		VayloraContent.ensure_types(pack)

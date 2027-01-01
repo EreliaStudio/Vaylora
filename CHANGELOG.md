@@ -2,6 +2,32 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.8] — 2027-01-01
+
+- **Creator navigation overhaul (ergonomic content creation menus)**:
+  - New **Accueil** hub page (`VayloraHubPage`), opened by default: hero + pack validation
+    badge/entry count, validation errors list, and category cards (**Combat**, **Créatures**,
+    **Monde**, **Visuels**) listing every page with entry count, validation warning, summary
+    and **Ouvrir** / **`+`** (new entry) actions.
+  - **Grouped navigation bar** from the framework addon v0.51.0: Accueil, Combat ▾, Créatures ▾,
+    Monde ▾, Visuels ▾ (single-page group = direct button, multi-page group = radio menu,
+    active page title next to it, clear active accent style). No more truncated tab strip.
+  - **Visible content browser** on every content page: collapsible **Contenus** panel with
+    name/id search, sorted entry rows (display name, id, live valid ✓ / warning ⚠ badge),
+    selected row highlight and « + Nouveau ».
+  - **Entry header** above each workspace: display name, ID, compact validation badge,
+    position (`3 / 10`), previous/next arrows, list toggle and new/duplicate/delete icon
+    buttons; invalid entries also show an **error banner** under the header. The old
+    document-bar popup is removed from Vaylora pages. Creating/duplicating clears the search
+    filter so the new entry is visible.
+  - Launcher: **Accueil du Studio** (hub) / **Reprendre l'édition** buttons and updated
+    description.
+  - Cleanup: stale visual-effect mentions removed from Attaques/Passifs tooltips.
+- Framework sync: Godot Voxel Framework **v0.51.0** (grouped creator navigation,
+  `get_page_groups()`, `VoxelStudio.open_content_document()`; 1102 assertions green upstream).
+- Tests: creator **319** (+35), content **126** → **445 assertions** green. Fresh v10
+  screenshots (`docs/screenshots/vaylora_creator_v10/`).
+
 ## [0.1.7] — 2027-01-01
 
 - **Visual effects moved back to work in progress**: removed the `visual_effect` content type,

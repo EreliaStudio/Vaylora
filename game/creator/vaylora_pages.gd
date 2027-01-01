@@ -35,7 +35,7 @@ static func _common(content_type: String, default_name: String, id_prefix: Strin
 	}
 
 
-static func _wrap(page_id: String, title: String, tooltip: String, order: int, config: Dictionary, right_width: int = 380) -> Dictionary:
+static func _wrap(page_id: String, title: String, tooltip: String, order: int, config: Dictionary, right_width: int = 380, group_id: String = "game", group_title: String = "", group_order: int = 100) -> Dictionary:
 	config["right_width"] = right_width
 	return {
 		"id": page_id,
@@ -43,6 +43,9 @@ static func _wrap(page_id: String, title: String, tooltip: String, order: int, c
 		"tooltip": tooltip,
 		"script": VayloraFormPage,
 		"order": order,
+		"group": group_id,
+		"group_title": group_title,
+		"group_order": group_order,
 		"config": config,
 	}
 
@@ -85,7 +88,7 @@ static func ability_page_spec() -> Dictionary:
 			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
 		},
 	]
-	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : portée/ligne/diagonale/cercle, LoS, zone, effets et effets visuels configurables", 10, config, 440)
+	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : portée/ligne/diagonale/cercle, LoS, zone, coût AP, cooldown et effets configurables", 10, config, 440, "combat", "Combat", 10)
 
 
 static func passive_page_spec() -> Dictionary:
@@ -118,7 +121,7 @@ static func passive_page_spec() -> Dictionary:
 			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
 		},
 	]
-	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs : couples moment d'application + effet et effets visuels caster/cible configurables", 15, config, 440)
+	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs : couples moment d'application + cible + effet, réordonnables et duplicables", 15, config, 440, "combat", "Combat", 10)
 
 
 static func species_page_spec() -> Dictionary:
@@ -222,7 +225,7 @@ static func species_page_spec() -> Dictionary:
 			],
 		},
 	]
-	return _wrap(D.PAGE_SPECIES, "Espèces", "Espèces : statistiques, capture tactique et Feat Boards", 20, config, 410)
+	return _wrap(D.PAGE_SPECIES, "Espèces", "Espèces : statistiques, capture tactique et Feat Boards", 20, config, 410, "creatures", "Créatures", 20)
 
 
 static func creature_page_spec() -> Dictionary:
@@ -253,7 +256,7 @@ static func creature_page_spec() -> Dictionary:
 		{"key": "scale", "label": "Échelle visuelle", "type": "float", "min": 0.25, "max": 4.0, "step": 0.05, "default": 1.0},
 		{"key": "tint", "label": "Teinte", "type": "color", "alpha": true, "default": [1.0, 1.0, 1.0, 1.0]},
 	]
-	return _wrap(D.PAGE_CREATURE, "Créatures", "Créatures uniques : espèce + IA + Feat Board débloqué + ajustements", 30, config)
+	return _wrap(D.PAGE_CREATURE, "Créatures", "Créatures uniques : espèce + IA + Feat Board débloqué + ajustements", 30, config, 380, "creatures", "Créatures", 20)
 
 
 static func ai_page_spec() -> Dictionary:
@@ -296,7 +299,7 @@ static func ai_page_spec() -> Dictionary:
 			],
 		},
 	]
-	return _wrap(D.PAGE_AI, "IA", "Profils d'IA tactique réutilisables par les créatures uniques", 40, config, 410)
+	return _wrap(D.PAGE_AI, "IA", "Profils d'IA tactique réutilisables par les créatures uniques", 40, config, 410, "creatures", "Créatures", 20)
 
 
 static func encounter_page_spec() -> Dictionary:
@@ -325,7 +328,7 @@ static func encounter_page_spec() -> Dictionary:
 			"hint": "Équipe 1 = 0 badge, équipe 2 = 1 badge, … équipe 8 = 7 badges, équipe 9 = 8 badges et plus. Un champion / la Ligue exige les 9 équipes ; un sauvage ou un dresseur peut laisser les paliers suivants vides (repli vers le palier inférieur).",
 		},
 	]
-	return _wrap(D.PAGE_ENCOUNTER, "Combats", "Combats sauvages, dresseurs, champions et Ligue — 9 équipes de 6 créatures", 50, config, 470)
+	return _wrap(D.PAGE_ENCOUNTER, "Combats", "Combats sauvages, dresseurs, champions et Ligue — 9 équipes de 6 créatures", 50, config, 470, "world", "Monde", 30)
 
 
 static func arena_page_spec() -> Dictionary:
@@ -345,7 +348,7 @@ static func arena_page_spec() -> Dictionary:
 		{"key": "interior_marker", "label": "Marqueur d'entrée", "type": "string", "default": "entry"},
 		{"key": "exterior_prefab", "label": "Prefab extérieur (optionnel)", "type": "prefab_ref", "default": "", "allow_create": true, "new_prefab_prefix": "arena_exterior_"},
 	]
-	return _wrap(D.PAGE_ARENA, "Arènes", "Arènes : badge, champion, ville et prefab intérieur du bâtiment", 60, config, 420)
+	return _wrap(D.PAGE_ARENA, "Arènes", "Arènes : badge, champion, ville et prefab intérieur du bâtiment", 60, config, 420, "world", "Monde", 30)
 
 
 static func town_page_spec() -> Dictionary:
@@ -373,7 +376,7 @@ static func town_page_spec() -> Dictionary:
 			"default": [],
 		},
 	]
-	return _wrap(D.PAGE_TOWN, "Villes", "Villes : services, biome, arène, prefab et connexions", 70, config, 410)
+	return _wrap(D.PAGE_TOWN, "Villes", "Villes : services, biome, arène, prefab et connexions", 70, config, 410, "world", "Monde", 30)
 
 
 static func biome_page_spec() -> Dictionary:
@@ -545,7 +548,7 @@ static func biome_page_spec() -> Dictionary:
 			],
 		},
 	]
-	return _wrap(D.PAGE_BIOME, "Biomes", "Biomes : strates, Perlin/hauteur 5 voxels, escaliers/pentes, routes, sous-biomes et prefabs à buissons sauvages", 80, config, 450)
+	return _wrap(D.PAGE_BIOME, "Biomes", "Biomes : strates, Perlin/hauteur 5 voxels, escaliers/pentes, routes, sous-biomes et prefabs à buissons sauvages", 80, config, 450, "world", "Monde", 30)
 
 
 static func region_page_spec() -> Dictionary:
@@ -562,4 +565,4 @@ static func region_page_spec() -> Dictionary:
 		{"key": "arenas", "label": "Arènes de la région", "type": "content_ref_list", "content": D.TYPE_ARENA, "add_label": "Ajouter une arène", "empty_text": "Aucune arène.", "default": []},
 		{"key": "neighbors", "label": "Régions voisines", "type": "content_ref_list", "content": D.TYPE_REGION, "add_label": "Ajouter une région voisine", "empty_text": "Aucune région voisine.", "default": []},
 	]
-	return _wrap(D.PAGE_REGION, "Régions", "Régions finies : ville de départ, villes, biomes, arènes et voisins", 90, config, 400)
+	return _wrap(D.PAGE_REGION, "Régions", "Régions finies : ville de départ, villes, biomes, arènes et voisins", 90, config, 400, "world", "Monde", 30)

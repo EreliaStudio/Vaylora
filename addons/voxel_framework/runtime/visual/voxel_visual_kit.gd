@@ -127,6 +127,9 @@ static func entity_page_spec() -> Dictionary:
 		"title": "Entités",
 		"tooltip": "Catalogue visuel générique : entités (modèle + échelle + dictionnaire clé → animation)",
 		"script": VoxelCreatorSchemaPage,
+		"group": "assets",
+		"group_title": "Visuels",
+		"group_order": 40,
 		"config": {
 			"content_type": ENTITY_TYPE,
 			"fields": [

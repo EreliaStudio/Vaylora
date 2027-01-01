@@ -16,6 +16,7 @@ var _scroll_field := ""
 var _reveal := ""
 var _feat_node := ""
 var _scroll_inspector := -1
+var _search := ""
 
 
 func _initialize() -> void:
@@ -55,6 +56,9 @@ func _initialize() -> void:
 			"--scroll-inspector":
 				index += 1
 				_scroll_inspector = int(args[index]) if index < args.size() else -1
+			"--search":
+				index += 1
+				_search = args[index] if index < args.size() else ""
 		index += 1
 	call_deferred("_run")
 
@@ -99,6 +103,10 @@ func _run() -> void:
 				page.select_entry(_item)
 			for _i in 4:
 				await process_frame
+			if page != null and _search != "" and page.get("_browser_search") != null:
+				page._browser_search.text = _search
+				page._browser_search.text_changed.emit(_search)
+				await process_frame
 			if page != null and _feat_node != "" and page.has_method("open_feat_node"):
 				page.open_feat_node(_feat_node)
 				await process_frame
@@ -114,8 +122,9 @@ func _run() -> void:
 			var page_scroll = null
 			if page != null:
 				page_scroll = page.get("_form_scroll")
-				if page_scroll == null and page._right_panel != null and page._right_panel.get_child_count() > 0 and page._right_panel.get_child(0) is ScrollContainer:
-					page_scroll = page._right_panel.get_child(0)
+				var right_panel = page.get("_right_panel")
+				if page_scroll == null and right_panel != null and right_panel.get_child_count() > 0 and right_panel.get_child(0) is ScrollContainer:
+					page_scroll = right_panel.get_child(0)
 				elif page_scroll != null and not (page_scroll is ScrollContainer):
 					page_scroll = null
 			if page != null and page_scroll != null and _scroll_inspector >= 0:

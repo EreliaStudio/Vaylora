@@ -2,8 +2,9 @@ class_name VoxelCreator
 extends Control
 ## Full-screen in-game content creator. Ships seven built-in pages (Material, Shape,
 ## Collision, Voxel, Part, Model, Animation) and lets each game register its own content pages (see
-## `register_page()` and `VoxelCreatorPage`). Edits a VoxelContentPack (data only), saves
-## it and asks the game to reload the world.
+## `register_page()` and `VoxelCreatorPage`). Pages are grouped into categories displayed as a
+## compact grouped navigation bar (no truncated tab strip). Edits a VoxelContentPack (data
+## only), saves it and asks the game to reload the world.
 
 signal pack_saved(pack: VoxelContentPack)
 signal closed()
@@ -23,6 +24,12 @@ const PAGE_SCRIPTS := [
 	{"id": "animation", "title": "Animation", "script": preload("res://addons/voxel_framework/runtime/creator/animation_page.gd"), "order": 6},
 ]
 const BUILTIN_PAGE_IDS := ["material", "shape", "collision_shape", "voxel", "part", "model", "animation"]
+const BUILTIN_GROUP := "assets"
+const BUILTIN_GROUP_TITLE := "Visuels"
+const BUILTIN_GROUP_ORDER := 40
+const DEFAULT_CUSTOM_GROUP := "game"
+const DEFAULT_CUSTOM_GROUP_TITLE := "Jeu"
+const DEFAULT_CUSTOM_GROUP_ORDER := 100
 
 var pack: VoxelContentPack
 var current_page_id := ""
@@ -33,9 +40,10 @@ var _specs_ready := false
 var _next_page_order := 100
 var _next_page_serial := 0
 var _page_host: Control
-var _tab_row: HBoxContainer
-var _tab_scroll: ScrollContainer
-var _tabs: Dictionary = {}
+var _nav_row: HBoxContainer
+var _page_label: Label
+var _group_buttons: Dictionary = {}
+var _active_group_style: StyleBoxFlat = null
 var _status_label: Label
 var _message_label: Label
 var _save_button: Button
@@ -72,7 +80,7 @@ func setup(p_pack: VoxelContentPack, embedded: bool = false, top_inset: float = 
 	if _background != null:
 		_background.color = Color("#070D18") if embedded else Color("#070D18F7")
 	_build_pages()
-	_rebuild_tabs()
+	_rebuild_nav()
 	for id in _pages:
 		var page: Control = _pages[id]
 		if page.has_method("prepare_pack"):
@@ -99,6 +107,9 @@ func _ensure_page_specs() -> void:
 	for entry_variant in PAGE_SCRIPTS:
 		var entry: Dictionary = (entry_variant as Dictionary).duplicate()
 		entry["_builtin"] = true
+		entry["group"] = BUILTIN_GROUP
+		entry["group_title"] = BUILTIN_GROUP_TITLE
+		entry["group_order"] = BUILTIN_GROUP_ORDER
 		entry["seq"] = _next_page_serial
 		_next_page_serial += 1
 		_page_specs.append(entry)
@@ -178,8 +189,11 @@ func _create_page_node(spec: Dictionary) -> Control:
 
 ## Registers a custom creator page. Descriptor:
 ## `{id, title, script: Script|path OR factory: Callable, config?: Dictionary,
-##   order?: int, tooltip?: String}`. Returns false for duplicate/invalid descriptors.
-## Can be called before or after `setup()` / `_ready()`.
+##   order?: int, tooltip?: String, group?: String, group_title?: String,
+##   group_order?: int}`. Pages sharing a `group` id are displayed together in the grouped
+## navigation bar (single-page groups become a direct button, multi-page groups a menu).
+## Returns false for duplicate/invalid descriptors. Can be called before or after
+## `setup()` / `_ready()`.
 func register_page(spec: Dictionary) -> bool:
 	_ensure_page_specs()
 	if not validate_page_spec(spec):
@@ -195,6 +209,15 @@ func register_page(spec: Dictionary) -> bool:
 	entry["order"] = int(spec.get("order", _next_page_order))
 	if not has_order:
 		_next_page_order += 1
+	var group_id := str(spec.get("group", DEFAULT_CUSTOM_GROUP)).strip_edges()
+	if group_id == "":
+		group_id = DEFAULT_CUSTOM_GROUP
+	entry["group"] = group_id
+	var group_title := str(spec.get("group_title", "")).strip_edges()
+	if group_title == "" and group_id == DEFAULT_CUSTOM_GROUP:
+		group_title = DEFAULT_CUSTOM_GROUP_TITLE
+	entry["group_title"] = group_title
+	entry["group_order"] = int(spec.get("group_order", DEFAULT_CUSTOM_GROUP_ORDER))
 	entry["seq"] = _next_page_serial
 	_next_page_serial += 1
 	entry["_builtin"] = false
@@ -211,7 +234,7 @@ func register_page(spec: Dictionary) -> bool:
 				page.prepare_pack(pack)
 			_refresh_validation()
 			_emit_dirty_changed()
-	_rebuild_tabs()
+	_rebuild_nav()
 	pages_changed.emit()
 	return true
 
@@ -234,13 +257,12 @@ func unregister_page(page_id: String) -> bool:
 			page.get_parent().remove_child(page)
 		page.queue_free()
 	_pages.erase(page_id)
-	_tabs.erase(page_id)
 	if current_page_id == page_id:
 		current_page_id = ""
 		var remaining := get_page_ids()
 		if pack != null and not remaining.is_empty():
 			open_page("shape" if _pages.has("shape") else str(remaining[0]))
-	_rebuild_tabs()
+	_rebuild_nav()
 	pages_changed.emit()
 	return true
 
@@ -264,8 +286,207 @@ func get_page_specs() -> Array:
 			"builtin": bool(entry.get("_builtin", false)),
 			"tooltip": str(entry.get("tooltip", "")),
 			"has_config": entry.has("config"),
+			"group": str(entry.get("group", DEFAULT_CUSTOM_GROUP)),
+			"group_title": str(entry.get("group_title", "")),
+			"group_order": int(entry.get("group_order", DEFAULT_CUSTOM_GROUP_ORDER)),
 		})
 	return result
+
+
+## Ordered page groups for the grouped navigation bar:
+## `[{id, title, order, pages: [{id, title, tooltip}]}]`.
+func get_page_groups() -> Array:
+	_ensure_page_specs()
+	return _collect_page_groups().duplicate(true)
+
+
+func _collect_page_groups() -> Array:
+	_ensure_page_specs()
+	var groups: Dictionary = {}
+	var ordered_ids: Array = []
+	for entry in _sorted_page_specs():
+		var group_id := str(entry.get("group", DEFAULT_CUSTOM_GROUP)).strip_edges()
+		if group_id == "":
+			group_id = DEFAULT_CUSTOM_GROUP
+		if not groups.has(group_id):
+			groups[group_id] = {
+				"id": group_id,
+				"title": "",
+				"order": int(entry.get("group_order", DEFAULT_CUSTOM_GROUP_ORDER)),
+				"seq": ordered_ids.size(),
+				"pages": [],
+			}
+			ordered_ids.append(group_id)
+		var group: Dictionary = groups[group_id]
+		var title := str(entry.get("group_title", "")).strip_edges()
+		if str(group["title"]) == "" and title != "":
+			group["title"] = title
+		var entry_order := int(entry.get("group_order", DEFAULT_CUSTOM_GROUP_ORDER))
+		if entry_order < int(group["order"]):
+			group["order"] = entry_order
+		(group["pages"] as Array).append({
+			"id": str(entry["id"]),
+			"title": str(entry.get("title", entry["id"])),
+			"tooltip": str(entry.get("tooltip", "")),
+		})
+	var result: Array = []
+	for group_id in ordered_ids:
+		var group: Dictionary = groups[group_id]
+		if str(group["title"]) == "":
+			group["title"] = str(group_id).replace("_", " ").capitalize()
+		result.append(group)
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["order"]) != int(b["order"]):
+			return int(a["order"]) < int(b["order"])
+		return int(a["seq"]) < int(b["seq"])
+	)
+	return result
+
+
+func _rebuild_nav() -> void:
+	if _nav_row == null:
+		return
+	for child in _nav_row.get_children():
+		_nav_row.remove_child(child)
+		child.queue_free()
+	_group_buttons.clear()
+	for group_variant in _collect_page_groups():
+		var group: Dictionary = group_variant
+		var group_id := str(group["id"])
+		var pages: Array = group["pages"]
+		var title := str(group["title"])
+		if pages.size() <= 1:
+			var button := Button.new()
+			button.name = "PageGroup_%s" % group_id
+			button.text = title
+			button.theme_type_variation = "TabButton"
+			button.toggle_mode = true
+			button.focus_mode = Control.FOCUS_NONE
+			button.custom_minimum_size.y = 34
+			button.add_theme_font_size_override("font_size", 12)
+			if not pages.is_empty():
+				var page: Dictionary = pages[0]
+				var tip := str(page.get("tooltip", ""))
+				if tip != "":
+					button.tooltip_text = tip
+				button.pressed.connect(open_page.bind(str(page["id"])))
+			else:
+				button.disabled = true
+			_nav_row.add_child(button)
+			_group_buttons[group_id] = button
+		else:
+			# Regular toggle button + child PopupMenu so the active group uses the same
+			# pressed/accent style as single-page groups (MenuButton ignores it).
+			var menu := Button.new()
+			menu.name = "PageGroup_%s" % group_id
+			menu.text = title + " ▾"
+			menu.theme_type_variation = "TabButton"
+			menu.toggle_mode = true
+			menu.focus_mode = Control.FOCUS_NONE
+			menu.custom_minimum_size.y = 34
+			menu.add_theme_font_size_override("font_size", 12)
+			var page_titles: Array = []
+			for page_variant in pages:
+				page_titles.append(str((page_variant as Dictionary).get("title", "")))
+			menu.tooltip_text = "Pages : %s" % ", ".join(page_titles)
+			var popup := PopupMenu.new()
+			popup.name = "GroupMenu"
+			menu.add_child(popup)
+			popup.about_to_popup.connect(_populate_group_menu.bind(group_id, popup))
+			popup.index_pressed.connect(_on_group_menu_pressed.bind(popup))
+			popup.popup_hide.connect(_sync_nav_state)
+			menu.pressed.connect(_open_group_menu.bind(group_id, menu, popup))
+			_nav_row.add_child(menu)
+			_group_buttons[group_id] = menu
+	_sync_nav_state()
+
+
+func _open_group_menu(group_id: String, button: Button, popup: PopupMenu) -> void:
+	_populate_group_menu(group_id, popup)
+	if button.is_inside_tree():
+		popup.position = Vector2i(button.get_screen_position()) + Vector2i(0, int(button.size.y) + 2)
+	popup.reset_size()
+	popup.popup()
+
+
+func _populate_group_menu(group_id: String, popup: PopupMenu) -> void:
+	popup.clear()
+	for group_variant in _collect_page_groups():
+		var group: Dictionary = group_variant
+		if str(group["id"]) != group_id:
+			continue
+		for page_variant in group["pages"]:
+			var page: Dictionary = page_variant
+			var index := popup.item_count
+			popup.add_radio_check_item(str(page["title"]), index)
+			popup.set_item_metadata(index, str(page["id"]))
+			if str(page["id"]) == current_page_id:
+				popup.set_item_checked(index, true)
+		break
+
+
+func _on_group_menu_pressed(index: int, popup: PopupMenu) -> void:
+	if popup == null or popup.is_item_disabled(index):
+		return
+	var page_id := str(popup.get_item_metadata(index))
+	if page_id != "":
+		open_page(page_id)
+
+
+func _sync_nav_state() -> void:
+	var active_group := ""
+	var active_title := ""
+	for group_variant in _collect_page_groups():
+		var group: Dictionary = group_variant
+		for page_variant in group["pages"]:
+			var page: Dictionary = page_variant
+			if str(page["id"]) == current_page_id:
+				active_group = str(group["id"])
+				active_title = str(page["title"])
+				break
+		if active_group != "":
+			break
+	for group_id in _group_buttons:
+		var button := _group_buttons[group_id] as BaseButton
+		if button == null:
+			continue
+		var is_active := str(group_id) == active_group
+		if button.toggle_mode:
+			button.set_pressed_no_signal(is_active)
+		if is_active:
+			var style := _active_group_stylebox()
+			button.add_theme_stylebox_override("normal", style)
+			button.add_theme_stylebox_override("hover", style)
+			button.add_theme_stylebox_override("pressed", style)
+			button.add_theme_color_override("font_color", Color("#FFFFFF"))
+		else:
+			button.remove_theme_stylebox_override("normal")
+			button.remove_theme_stylebox_override("hover")
+			button.remove_theme_stylebox_override("pressed")
+			button.remove_theme_color_override("font_color")
+	if _page_label != null:
+		_page_label.text = active_title
+		_page_label.tooltip_text = "Page active : %s" % active_title if active_title != "" else ""
+
+
+func _active_group_stylebox() -> StyleBoxFlat:
+	if _active_group_style == null:
+		_active_group_style = StyleBoxFlat.new()
+		_active_group_style.bg_color = Color("#15233A")
+		_active_group_style.border_color = Color("#38BDF8")
+		_active_group_style.border_width_left = 1
+		_active_group_style.border_width_top = 2
+		_active_group_style.border_width_right = 1
+		_active_group_style.border_width_bottom = 1
+		_active_group_style.corner_radius_top_left = 9
+		_active_group_style.corner_radius_top_right = 9
+		_active_group_style.corner_radius_bottom_left = 9
+		_active_group_style.corner_radius_bottom_right = 9
+		_active_group_style.content_margin_left = 9.0
+		_active_group_style.content_margin_right = 9.0
+		_active_group_style.content_margin_top = 6.0
+		_active_group_style.content_margin_bottom = 6.0
+	return _active_group_style
 
 
 func _build_pages() -> void:
@@ -284,35 +505,6 @@ func _build_pages() -> void:
 		if page.get_parent() == null:
 			_page_host.add_child(page)
 		_pages[page_id] = page
-
-
-func _rebuild_tabs() -> void:
-	if _tab_row == null:
-		return
-	for child in _tab_row.get_children():
-		_tab_row.remove_child(child)
-		child.queue_free()
-	_tabs.clear()
-	var group := ButtonGroup.new()
-	for entry in _sorted_page_specs():
-		var tab := Button.new()
-		tab.text = str(entry.get("title", entry["id"]))
-		tab.theme_type_variation = "TabButton"
-		tab.toggle_mode = true
-		tab.button_group = group
-		tab.focus_mode = Control.FOCUS_NONE
-		tab.custom_minimum_size.y = 34
-		tab.add_theme_font_size_override("font_size", 12)
-		if entry.has("tooltip") and str(entry["tooltip"]) != "":
-			tab.tooltip_text = str(entry["tooltip"])
-		var page_id := str(entry["id"])
-		tab.pressed.connect(func(): open_page(page_id))
-		_tab_row.add_child(tab)
-		_tabs[page_id] = tab
-	if _tabs.has(current_page_id):
-		(_tabs[current_page_id] as Button).button_pressed = true
-		if _tab_scroll != null:
-			_tab_scroll.ensure_control_visible(_tabs[current_page_id])
 
 
 func get_active_page() -> Control:
@@ -366,19 +558,23 @@ func _build_shell() -> void:
 	var spacer := Control.new()
 	spacer.custom_minimum_size.x = 6
 	row.add_child(spacer)
-	# Tabs live in a horizontal scroll container so games with many custom pages never
-	# widen the creator shell past the viewport (the inspector stays fully visible).
-	_tab_scroll = ScrollContainer.new()
-	_tab_scroll.name = "TabScroll"
-	_tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_tab_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tab_scroll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_tab_scroll.custom_minimum_size = Vector2(0, 42)
-	row.add_child(_tab_scroll)
-	_tab_row = Ui.hbox(4)
-	_tab_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_tab_scroll.add_child(_tab_row)
+	# Pages are grouped (single-page groups are direct buttons, multi-page groups open a
+	# compact menu) so games with many custom pages keep a readable header without a
+	# truncated horizontal tab strip.
+	_nav_row = Ui.hbox(4)
+	_nav_row.name = "PageNav"
+	_nav_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_nav_row)
+	var nav_sep := VSeparator.new()
+	nav_sep.modulate = Color("#2A3E5C")
+	row.add_child(nav_sep)
+	_page_label = Ui.label("", "CalloutLabel")
+	_page_label.name = "ActivePageLabel"
+	_page_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_page_label)
+	var header_spacer := Control.new()
+	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(header_spacer)
 	_message_label = Ui.muted("")
 	_message_label.custom_minimum_size.x = 0
 	_message_label.clip_text = true
@@ -398,7 +594,7 @@ func _build_shell() -> void:
 	_page_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_page_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(_page_host)
-	_rebuild_tabs()
+	_rebuild_nav()
 
 
 func get_page(page_id: String) -> Control:
@@ -415,8 +611,7 @@ func open_page(page_id: String) -> void:
 	current_page_id = page_id
 	for id in _pages:
 		(_pages[id] as Control).visible = id == page_id
-	if _tabs.has(page_id):
-		(_tabs[page_id] as Button).button_pressed = true
+	_sync_nav_state()
 	var page: Control = _pages[page_id]
 	if page.has_method("setup"):
 		page.setup(pack, self)

@@ -21,6 +21,32 @@ var _section_cards: Dictionary = {}
 var _section_order: Array = []
 var _section_nav_bar: PanelContainer = null
 var _section_nav_buttons: Dictionary = {}
+# Content browser (left list + search), entry header (title, validation, prev/next and
+# document actions) and validation error banner.
+var _root_row: HBoxContainer = null
+var _workspace_box: VBoxContainer = null
+var _workspace_row: HBoxContainer = null
+var _browser_panel: PanelContainer = null
+var _browser_search: LineEdit = null
+var _browser_rows: VBoxContainer = null
+var _browser_scroll: ScrollContainer = null
+var _browser_count_badge: Label = null
+var _browser_new_button: Button = null
+var _browser_query := ""
+var _browser_signature := ""
+var _entry_rows: Dictionary = {}
+var _entry_header: PanelContainer = null
+var _entry_title_label: Label = null
+var _entry_meta_row: HBoxContainer = null
+var _entry_position_label: Label = null
+var _entry_toggle_button: Button = null
+var _entry_prev_button: Button = null
+var _entry_next_button: Button = null
+var _entry_new_button: Button = null
+var _entry_duplicate_button: Button = null
+var _entry_delete_button: Button = null
+var _error_banner_panel: PanelContainer = null
+var _error_banner: Label = null
 
 
 func prepare_pack(p_pack: VoxelContentPack) -> void:
@@ -30,6 +56,7 @@ func prepare_pack(p_pack: VoxelContentPack) -> void:
 
 func _build_page() -> void:
 	super._build_page()
+	_install_content_browser()
 	if bool(page_config.get("form_layout", content_type != "species")):
 		_apply_form_first_layout()
 	if content_type == "species" and _fields_box != null:
@@ -62,6 +89,13 @@ func _apply_form_first_layout() -> void:
 	var right_box := (right_scroll as ScrollContainer).get_child(0)
 	if right_box == null:
 		return
+	# The old inspector header (PROPRIÉTÉS section label + divider; id and validation labels
+	# were already moved to the entry header) is no longer needed in the full-width form.
+	for child in right_box.get_children():
+		if child == _fields_box:
+			break
+		right_box.remove_child(child)
+		child.queue_free()
 	(right_scroll as ScrollContainer).remove_child(right_box)
 	_right_panel.remove_child(right_scroll)
 	var margin := MarginContainer.new()
@@ -435,6 +469,433 @@ func _refresh_props() -> void:
 	_sync_auto_description_data()
 	super._refresh_props()
 	_sync_feat_inspector_mode()
+	_refresh_entry_header()
+
+
+func _refresh_validation() -> void:
+	super._refresh_validation()
+	_update_validation_chrome()
+	if _browser_rows != null:
+		_refresh_browser()
+
+
+# ---------------------------------------------------------------------------
+# Content browser (visible list + search), entry header and validation banner
+# ---------------------------------------------------------------------------
+
+func _install_content_browser() -> void:
+	if _center_panel == null or _right_panel == null or _center_box == null:
+		return
+	var row := _center_panel.get_parent()
+	if not (row is HBoxContainer):
+		return
+	_root_row = row as HBoxContainer
+	_root_row.remove_child(_center_panel)
+	_root_row.remove_child(_right_panel)
+	_workspace_box = Ui.vbox(10)
+	_workspace_box.name = "EntryWorkspace"
+	_workspace_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_workspace_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_entry_header = _build_entry_header()
+	_workspace_box.add_child(_entry_header)
+	_error_banner_panel = PanelContainer.new()
+	_error_banner_panel.name = "EntryErrorBanner"
+	_error_banner_panel.visible = false
+	_error_banner_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_error_banner = Ui.label("", "BodyLabel")
+	_error_banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_error_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_error_banner.add_theme_color_override("font_color", Color("#FCA5A5"))
+	_error_banner_panel.add_child(_error_banner)
+	_workspace_box.add_child(_error_banner_panel)
+	_workspace_row = Ui.hbox(12)
+	_workspace_row.name = "EntryWorkspaceRow"
+	_workspace_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_workspace_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_workspace_row.add_child(_center_panel)
+	_workspace_row.add_child(_right_panel)
+	_workspace_box.add_child(_workspace_row)
+	_root_row.add_child(_workspace_box)
+	_browser_panel = _build_content_browser()
+	_root_row.add_child(_browser_panel)
+	_root_row.move_child(_browser_panel, 0)
+	# Move id + validation labels into the entry header and drop the old document bar.
+	if _id_label != null:
+		var id_parent := _id_label.get_parent()
+		if id_parent != null:
+			id_parent.remove_child(_id_label)
+		_entry_meta_row.add_child(_id_label)
+		_id_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_id_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_id_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if _validation_label != null:
+		var validation_parent := _validation_label.get_parent()
+		if validation_parent != null:
+			validation_parent.remove_child(_validation_label)
+		_entry_meta_row.add_child(_validation_label)
+		_validation_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_validation_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_validation_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if _document_bar != null:
+		if _document_bar.get_parent() != null:
+			_document_bar.get_parent().remove_child(_document_bar)
+		_document_bar.queue_free()
+		_document_bar = null
+
+
+func _build_entry_header() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "EntryHeader"
+	panel.theme_type_variation = "PageBar"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 7)
+	margin.add_theme_constant_override("margin_bottom", 7)
+	panel.add_child(margin)
+	var row := Ui.hbox(8)
+	margin.add_child(row)
+	_entry_toggle_button = Ui.button("☰", false, false, true)
+	_entry_toggle_button.name = "EntryToggleList"
+	_entry_toggle_button.custom_minimum_size = Vector2(34, 30)
+	_entry_toggle_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_entry_toggle_button.tooltip_text = "Masquer la liste des contenus"
+	_entry_toggle_button.pressed.connect(_toggle_content_browser)
+	row.add_child(_entry_toggle_button)
+	var title_col := Ui.vbox(1)
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(title_col)
+	_entry_title_label = Ui.label("", "BoldLabel")
+	_entry_title_label.name = "EntryTitle"
+	_entry_title_label.add_theme_font_size_override("font_size", 15)
+	_entry_title_label.clip_text = true
+	_entry_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_col.add_child(_entry_title_label)
+	_entry_meta_row = Ui.hbox(10)
+	_entry_meta_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_child(_entry_meta_row)
+	_entry_position_label = Ui.muted("")
+	_entry_position_label.name = "EntryPosition"
+	_entry_position_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_entry_position_label)
+	_entry_prev_button = _make_header_button("EntryPrev", "‹", "Entrée précédente dans la liste", func() -> void: _browser_step(-1), 32)
+	row.add_child(_entry_prev_button)
+	_entry_next_button = _make_header_button("EntryNext", "›", "Entrée suivante dans la liste", func() -> void: _browser_step(1), 32)
+	row.add_child(_entry_next_button)
+	row.add_child(VSeparator.new())
+	_entry_new_button = _make_header_icon_button("EntryNew", "new", "Nouvelle entrée")
+	_entry_new_button.pressed.connect(_on_new)
+	row.add_child(_entry_new_button)
+	_entry_duplicate_button = _make_header_icon_button("EntryDuplicate", "duplicate", "Dupliquer l'entrée sélectionnée")
+	_entry_duplicate_button.pressed.connect(_on_duplicate)
+	row.add_child(_entry_duplicate_button)
+	_entry_delete_button = _make_header_icon_button("EntryDelete", "delete", "Supprimer l'entrée sélectionnée")
+	_entry_delete_button.theme_type_variation = "DangerButton"
+	_entry_delete_button.pressed.connect(_on_delete)
+	row.add_child(_entry_delete_button)
+	return panel
+
+
+func _make_header_button(node_name: String, text: String, tooltip: String, callback: Callable, width: int = 34) -> Button:
+	var button := Ui.button(text, false, false, true)
+	button.name = node_name
+	button.custom_minimum_size = Vector2(width, 30)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.tooltip_text = tooltip
+	button.pressed.connect(callback)
+	return button
+
+
+func _make_header_icon_button(node_name: String, icon_name: String, tooltip: String) -> Button:
+	var button := Ui.button("")
+	button.name = node_name
+	button.custom_minimum_size = Vector2(34, 30)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	Icons.apply_icon(button, icon_name, tooltip, 18)
+	return button
+
+
+func _build_content_browser() -> PanelContainer:
+	var panel := Ui.panel()
+	panel.name = "ContentBrowser"
+	panel.custom_minimum_size.x = 264
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var box := Ui.vbox(8)
+	panel.add_child(box)
+	var head := Ui.hbox(6)
+	var title := Ui.section("CONTENUS")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	_browser_count_badge = Ui.badge("0", Color("#38BDF8"))
+	_browser_count_badge.name = "ContentCount"
+	head.add_child(_browser_count_badge)
+	box.add_child(head)
+	_browser_search = Ui.line_edit("", "Rechercher (nom ou id)…")
+	_browser_search.name = "ContentSearch"
+	_browser_search.clear_button_enabled = true
+	_browser_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_browser_search.text_changed.connect(_on_browser_search_changed)
+	box.add_child(_browser_search)
+	_browser_scroll = ScrollContainer.new()
+	_browser_scroll.name = "ContentListScroll"
+	_browser_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_browser_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_browser_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_browser_scroll)
+	_browser_rows = Ui.vbox(4)
+	_browser_rows.name = "ContentList"
+	_browser_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_browser_scroll.add_child(_browser_rows)
+	_browser_new_button = Ui.button("+ Nouveau")
+	_browser_new_button.name = "BrowserNew"
+	_browser_new_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_browser_new_button.tooltip_text = "Créer une nouvelle entrée"
+	_browser_new_button.pressed.connect(_on_new)
+	box.add_child(_browser_new_button)
+	return panel
+
+
+func _display_name(id: String, data: Dictionary) -> String:
+	var display := str(data.get("name", "")).strip_edges()
+	return display if display != "" else id
+
+
+func _browser_visible_ids() -> Array:
+	var ids: Array = []
+	if pack == null or not pack.has_content_type(content_type):
+		return ids
+	var defs: Dictionary = pack.get_content_defs(content_type)
+	var query := _browser_query.strip_edges().to_lower()
+	for id_variant in defs.keys():
+		if not (defs[id_variant] is Dictionary):
+			continue
+		var id := str(id_variant)
+		if query != "":
+			var data: Dictionary = defs[id_variant]
+			if not _display_name(id, data).to_lower().contains(query) and not id.to_lower().contains(query):
+				continue
+		ids.append(id)
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var def_a = defs.get(a, {})
+		var def_b = defs.get(b, {})
+		var name_a := _display_name(a, def_a if def_a is Dictionary else {}).to_lower()
+		var name_b := _display_name(b, def_b if def_b is Dictionary else {}).to_lower()
+		if name_a != name_b:
+			return name_a < name_b
+		return a < b
+	)
+	return ids
+
+
+func _refresh_browser() -> void:
+	if _browser_rows == null or _browser_search == null or pack == null or not pack.has_content_type(content_type):
+		return
+	var defs: Dictionary = pack.get_content_defs(content_type)
+	var ids := _browser_visible_ids()
+	var signature := "%s|%s" % [_browser_query, "|".join(PackedStringArray(ids))]
+	if signature != _browser_signature:
+		_browser_signature = signature
+		_browser_rebuild_rows(ids, defs)
+	else:
+		_browser_update_rows(ids, defs)
+	var has_query := _browser_query.strip_edges() != ""
+	_browser_count_badge.text = ("%d/%d" % [ids.size(), defs.size()]) if has_query else str(defs.size())
+	_refresh_entry_header(ids)
+
+
+func _browser_rebuild_rows(ids: Array, defs: Dictionary) -> void:
+	var saved_scroll := _browser_scroll.scroll_vertical if _browser_scroll != null else 0
+	Ui.clear(_browser_rows)
+	_entry_rows.clear()
+	for id_variant in ids:
+		var id := str(id_variant)
+		var data = defs.get(id, {})
+		_browser_rows.add_child(_build_entry_row(id, data if data is Dictionary else {}))
+	if ids.is_empty():
+		var message := "Aucun contenu." if _browser_query.strip_edges() == "" else "Aucun résultat pour « %s »." % _browser_query.strip_edges()
+		_browser_rows.add_child(Ui.wrapped_muted(message))
+	if _browser_scroll != null:
+		_browser_scroll.set_deferred("scroll_vertical", saved_scroll)
+
+
+func _browser_update_rows(ids: Array, defs: Dictionary) -> void:
+	for id_variant in ids:
+		var id := str(id_variant)
+		var data = defs.get(id, {})
+		_style_entry_row(id, data if data is Dictionary else {})
+
+
+func _build_entry_row(id: String, data: Dictionary) -> Button:
+	var row := Button.new()
+	row.name = "EntryRow_%s" % id
+	row.theme_type_variation = "ListButton"
+	row.toggle_mode = true
+	row.focus_mode = Control.FOCUS_NONE
+	row.custom_minimum_size.y = 44
+	row.clip_contents = true
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.pressed.connect(_on_browser_entry_pressed.bind(id))
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 3)
+	margin.add_theme_constant_override("margin_bottom", 3)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(margin)
+	var line := Ui.hbox(6)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(line)
+	var texts := Ui.vbox(0)
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(texts)
+	var name_label := Ui.label(_display_name(id, data), "BodyLabel")
+	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(name_label)
+	var id_label := Ui.label(id, "MutedLabel")
+	id_label.add_theme_font_size_override("font_size", 10)
+	id_label.clip_text = true
+	id_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	id_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.add_child(id_label)
+	var badge := Ui.label("", "MutedLabel")
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(badge)
+	_entry_rows[id] = {"button": row, "name_label": name_label, "badge": badge}
+	_style_entry_row(id, data)
+	return row
+
+
+func _style_entry_row(id: String, data: Dictionary) -> void:
+	if not _entry_rows.has(id):
+		return
+	var row_data: Dictionary = _entry_rows[id]
+	var button: Button = row_data["button"]
+	button.set_pressed_no_signal(id == _selected_id)
+	var name_label: Label = row_data["name_label"]
+	name_label.text = _display_name(id, data)
+	var badge: Label = row_data["badge"]
+	var errors: Array = []
+	if pack != null and pack.has_content_type(content_type):
+		errors = pack.validate_content_entry(content_type, id)
+	if errors.is_empty():
+		badge.text = "✓"
+		badge.add_theme_color_override("font_color", Color("#34D399"))
+		button.tooltip_text = "%s (%s)" % [_display_name(id, data), id]
+	else:
+		badge.text = "⚠"
+		badge.add_theme_color_override("font_color", Color("#F87171"))
+		button.tooltip_text = "%s (%s) — %d erreur(s) :
+%s" % [_display_name(id, data), id, errors.size(), "
+".join(errors.slice(0, 6))]
+
+
+func _refresh_entry_header(ids: Array = []) -> void:
+	if _entry_title_label == null:
+		return
+	var defs: Dictionary = pack.get_content_defs(content_type) if (pack != null and pack.has_content_type(content_type)) else {}
+	var has_selection := _selected_id != "" and defs.has(_selected_id) and defs[_selected_id] is Dictionary
+	var data: Dictionary = defs.get(_selected_id, {}) if has_selection else {}
+	_entry_title_label.text = _display_name(_selected_id, data) if has_selection else "Aucune entrée"
+	_entry_title_label.tooltip_text = ("%s (%s)" % [str(data.get("name", _selected_id)), _selected_id]) if has_selection else ""
+	if ids.is_empty() and has_selection:
+		ids = _browser_visible_ids()
+	var index := ids.find(_selected_id) if has_selection else -1
+	_entry_position_label.text = ("%d / %d" % [index + 1, ids.size()]) if index >= 0 else ""
+	if _entry_prev_button != null:
+		_entry_prev_button.disabled = ids.size() <= 1
+	if _entry_next_button != null:
+		_entry_next_button.disabled = ids.size() <= 1
+	if _entry_new_button != null:
+		_entry_new_button.disabled = pack == null
+	if _entry_duplicate_button != null:
+		_entry_duplicate_button.disabled = not has_selection
+	if _entry_delete_button != null:
+		_entry_delete_button.disabled = not has_selection
+	if _browser_new_button != null:
+		_browser_new_button.disabled = pack == null
+
+
+func _update_validation_chrome() -> void:
+	if _validation_label == null:
+		return
+	var errors: Array = []
+	if pack != null and _selected_id != "" and pack.has_content_type(content_type):
+		errors = pack.validate_content_entry(content_type, _selected_id)
+	if errors.is_empty():
+		_validation_label.text = "✓ Valide"
+		_validation_label.add_theme_color_override("font_color", Color("#34D399"))
+		_validation_label.tooltip_text = "Aucune erreur de validation."
+	else:
+		_validation_label.text = "⚠ %d erreur(s)" % errors.size()
+		_validation_label.add_theme_color_override("font_color", Color("#F87171"))
+		_validation_label.tooltip_text = "
+".join(errors)
+	if _error_banner_panel == null or _error_banner == null:
+		return
+	_error_banner_panel.visible = not errors.is_empty()
+	if errors.is_empty():
+		_error_banner.text = ""
+		return
+	var lines: Array = []
+	for error in errors.slice(0, 8):
+		lines.append("• %s" % str(error))
+	if errors.size() > 8:
+		lines.append("… et %d autre(s) erreur(s)." % (errors.size() - 8))
+	_error_banner.text = "
+".join(lines)
+
+
+func _on_browser_search_changed(text: String) -> void:
+	_browser_query = text
+	_refresh_browser()
+
+
+func _on_browser_entry_pressed(id: String) -> void:
+	select_entry(id)
+
+
+func _reset_browser_filter() -> void:
+	if _browser_query == "" and (_browser_search == null or _browser_search.text == ""):
+		return
+	_browser_query = ""
+	if _browser_search != null:
+		_browser_search.text = ""
+
+
+func _on_new() -> void:
+	_reset_browser_filter()
+	super._on_new()
+
+
+func _on_duplicate() -> void:
+	_reset_browser_filter()
+	super._on_duplicate()
+
+
+func _browser_step(delta: int) -> void:
+	var ids := _browser_visible_ids()
+	if ids.is_empty():
+		return
+	var index := ids.find(_selected_id)
+	var next_index := 0 if index < 0 else posmod(index + delta, ids.size())
+	select_entry(str(ids[next_index]))
+
+
+func _toggle_content_browser() -> void:
+	if _browser_panel == null:
+		return
+	_browser_panel.visible = not _browser_panel.visible
+	if _entry_toggle_button != null:
+		_entry_toggle_button.tooltip_text = "Masquer la liste des contenus" if _browser_panel.visible else "Afficher la liste des contenus"
 
 
 # ---------------------------------------------------------------------------

@@ -1,9 +1,28 @@
 class_name VayloraCreator
 extends RefCounted
-## Registers all Vaylora creator pages on a VoxelStudio (plus the framework visual entity
-## catalogue page used by species visual references). Safe to call repeatedly.
+## Registers all Vaylora creator pages on a VoxelStudio (the home hub first, plus the
+## framework visual entity catalogue page used by species visual references). Safe to call
+## repeatedly.
+
+const HubPage = preload("res://game/creator/vaylora_hub_page.gd")
+
+const HOME_PAGE_ID := "home"
 
 static var _studio_ref: WeakRef = null
+
+
+## Home hub page spec: first page and first navigation group (Accueil).
+static func home_page_spec() -> Dictionary:
+	return {
+		"id": HOME_PAGE_ID,
+		"title": "Accueil",
+		"tooltip": "Accueil : catégories de contenu, accès rapide et validation du pack",
+		"script": HubPage,
+		"order": -10,
+		"group": "home",
+		"group_title": "Accueil",
+		"group_order": 0,
+	}
 
 
 static func install(studio: VoxelStudio, pack: VoxelContentPack = null) -> bool:
@@ -15,14 +34,29 @@ static func install(studio: VoxelStudio, pack: VoxelContentPack = null) -> bool:
 		target_pack = studio.pack
 	if target_pack != null:
 		VayloraContent.ensure_types(target_pack)
-	VoxelVisualKit.install(target_pack, studio)
 	var existing: Array = studio.get_custom_content_page_ids()
+	if not existing.has(HOME_PAGE_ID):
+		studio.register_content_page(home_page_spec())
+		existing.append(HOME_PAGE_ID)
+	VoxelVisualKit.install(target_pack, studio)
+	existing = studio.get_custom_content_page_ids()
 	for spec_variant in VayloraPages.all_page_specs():
 		var spec: Dictionary = spec_variant
 		if existing.has(str(spec.get("id", ""))):
 			continue
 		studio.register_content_page(spec)
 		existing.append(str(spec.get("id", "")))
+	return true
+
+
+## Opens the Studio on the Vaylora home hub (content document, even if a prefab tab was active).
+static func open_home(studio: VoxelStudio) -> bool:
+	if studio == null:
+		return false
+	var editor = studio.open_content_document()
+	if editor == null or editor.get_page(HOME_PAGE_ID) == null:
+		return false
+	editor.open_page(HOME_PAGE_ID)
 	return true
 
 

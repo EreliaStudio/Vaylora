@@ -7,9 +7,9 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 ## Architecture rules
 
 - `addons/voxel_framework/` is the **generic** Godot Voxel Framework addon copied from
-  `EreliaStudio/GodotVoxelFramework` (v0.50.1, commit `8f834ec`). It must stay game-agnostic:
-  never import Vaylora files or put Vaylora rules/content inside it. `scripts/test.sh` checks
-  this.
+  `EreliaStudio/GodotVoxelFramework` (v0.51.0, commit `7bad3cf`). It must stay
+  game-agnostic: never import Vaylora files or put Vaylora rules/content inside it.
+  `scripts/test.sh` checks this.
 - Vaylora is a consumer layer under `game/`:
   - custom content types are registered through `VoxelContentPack.register_content_type()`
     (folders: `abilities/`, `passives/`, `species/`, `ai_profiles/`, `creatures/`,
@@ -68,11 +68,21 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   selector (Français / English) and refreshes live from the effects. **Attacks always hit**:
   damage effects have no accuracy/to-hit percentage; legacy `accuracy` fields are ignored by
   validators and stripped by builders/descriptions.
-- **Page ergonomics**: non-species Vaylora pages use one full-width form made of collapsible
-  section cards with a sticky page bar of section shortcuts + « Tout replier », compact
-  label-left rows for simple fields, full-width cards for nested editors, icon document
-  actions and tooltip-only field hints (`?`). Keep new pages/fields consistent with this
-  layout and with the Modèle / Forme inspector style.
+- **Creator navigation & ergonomics**: the Studio opens on the **Accueil** hub
+  (`VayloraHubPage`: category cards Combat/Créatures/Monde/Visuels, entry counts, validation
+  summary, Ouvrir and `+` new buttons). Page specs declare nav groups (`group`,
+  `group_title`, `group_order`): Accueil (0), Combat (10), Créatures (20), Monde (30),
+  Visuels (40, framework built-ins + Entités). The generic creator header renders single-page
+  groups as direct buttons and multi-page groups as radio menus with the active page title
+  (never a truncated tab strip). Every Vaylora content page has a visible, collapsible
+  **Contenus** panel (search by name/id, sorted rows with valid ✓ / warning ⚠ badge) and an
+  **entry header** (name, ID, validation badge, position, prev/next, new/duplicate/delete,
+  list toggle) plus an error banner for invalid entries; the old document-bar popup is not
+  used on Vaylora pages. New/duplicate clear the search filter. Non-species pages keep one
+  full-width form made of collapsible section cards with a sticky section shortcut bar +
+  « Tout replier », compact label-left rows, full-width cards for nested editors and
+  tooltip-only field hints (`?`); **Espèces** keeps the Feat Board graph workspace and right
+  inspector node mode. Keep new pages/fields consistent with this layout.
 - **Attacks** (`ability`) are presented as **Attaques**: targeting fields `range_shape`
   (single/line/diagonal/circle/cone/cross), `range_min/max`, `line_of_sight`, `area_shape`
   (none/circle/line/diagonal/cone/cross) + `area_radius`, AP/cooldown, and an ordered
@@ -105,10 +115,12 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 126 content assertions, 284 creator assertions, starter validation, main smoke,
+  (import, 126 content assertions, 319 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
-  `vaylora_creator_v09/`) and are never overwritten; use `tools/capture.gd`.
+  `vaylora_creator_v10/`) and are never overwritten; use `tools/capture.gd` (options include
+  `--page`, `--item`, `--search`, `--feat-node`, `--reveal`, `--scroll-field`,
+  `--scroll-inspector`, `--launcher`).
 - Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.
 - If the generic addon must change, make the change in `GodotVoxelFramework` first (tests,
   docs/changelog/version, commit/push there), then copy the updated addon into Vaylora.

@@ -34,7 +34,7 @@ echo "== Vaylora content tests (types, seeds, validators, builders, persistence)
 }
 grep -E "\[content\] (RESULT|PASS|FAIL)" "$LOG_DIR/vaylora_content.log"
 
-echo "== Vaylora creator tests (studio pages, single-view forms, Feat Board graph, 9-team editor, prefab picker, CRUD)"
+echo "== Vaylora creator tests (hub, grouped navigation, content browser, forms, Feat Board graph, 9-team editor, prefab picker, CRUD)"
 "$GODOT" --headless --path "$ROOT" -s tests/creator_test.gd > "$LOG_DIR/vaylora_creator.log" 2>&1 || {
   grep -nE "FAIL|SCRIPT ERROR|ERROR:" -A3 "$LOG_DIR/vaylora_creator.log" | head -80 >&2
   exit 1

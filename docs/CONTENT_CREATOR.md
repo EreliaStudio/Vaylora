@@ -1,16 +1,41 @@
 # Vaylora Content Creator — Reference
 
 All Vaylora content is authored inside the embedded Voxel Studio (run the project; F7 toggles
-the Studio). Each Vaylora page is a `VayloraFormPage` (declarative fields + custom nested
-editors) registered on the Studio by `VayloraCreator.install()`. Pages share the standard
-document bar (**Ouvrir …**, new, duplicate, delete) and live validation badge. Every page
-except **Espèces** is a single full-width form in the main view (fields, spinboxes, combo
-boxes, lists and nested editors; no preview pane, no right inspector). Forms are organised
-into collapsible **section cards** with a sticky page bar of section shortcuts and a « Tout
-replier » toggle; simple fields use compact label-left rows, nested editors stay full width,
-and field hints are shown through a `?` tooltip indicator instead of long inline paragraphs.
-**Espèces** keeps the interactive Feat Board graph workspace and the right inspector node
-mode.
+the Studio). `VayloraCreator.install()` registers the **Accueil** hub page
+(`VayloraHubPage`) and every Vaylora content page (`VayloraFormPage`: declarative fields +
+custom nested editors) plus the framework **Entités** page.
+
+### Home hub and grouped navigation
+
+Creator pages are grouped into categories displayed in the creator header as a compact
+**grouped navigation bar** (no truncated horizontal tab strip): a single-page group is a
+direct button, a multi-page group opens a radio-checked menu, and the active page title is
+shown next to the groups. Groups: **Accueil** (hub), **Combat** (Attaques, Passifs),
+**Créatures** (Espèces, Créatures, IA), **Monde** (Combats, Arènes, Villes, Biomes, Régions)
+and **Visuels** (Entités + built-in 3D resources: Matériaux, Forme, Collision, Voxel,
+Partie, Modèle, Animation). The Studio opens on the **Accueil** hub by default:
+hero + pack validation badge and entry count, validation error list when the pack is
+invalid, and four category cards listing every page with its entry count, validation warning
+badge, short summary, **Ouvrir** button and **`+`** button (creates a new entry and opens
+the page). `VayloraCreator.open_home(studio)` opens the Studio on the hub even if a prefab
+tab was active.
+
+### Content browser and entry header
+
+Every Vaylora content page shows a left **Contenus** panel (visible, collapsible with the
+entry-header ☰ button): a search box filtering by display name or id, the entry list sorted
+by display name (name, id, live valid ✓ / warning ⚠ badge, highlighted selection) and a
+« + Nouveau » button. Above the workspace, the **entry header** shows the display name,
+`ID : …`, compact validation badge, position (`3 / 10`), previous/next arrows and icon
+buttons for new, duplicate and delete. Validation errors are also listed in a banner under
+the header. Every page except **Espèces** is a single full-width form in the main view
+(fields, spinboxes, combo boxes, lists and nested editors; no preview pane, no right
+inspector). Forms are organised into collapsible **section cards** with a sticky page bar of
+section shortcuts and a « Tout replier » toggle; simple fields use compact label-left rows,
+nested editors stay full width, and field hints are shown through a `?` tooltip indicator
+instead of long inline paragraphs. **Espèces** keeps the interactive Feat Board graph
+workspace and the right inspector node mode. New and duplicate actions clear an active
+search filter so the created entry is visible and selected.
 
 Content lives in JSON files inside the data-only pack (`user://pack/<folder>/<id>.json`).
 Saving in the Studio persists all registered custom folders, updates the pack content hash,
@@ -41,7 +66,14 @@ Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(i
 Feat Board helpers `select_feat_node()`, `open_feat_node()`, `close_feat_node()`,
 `clear_feat_node_selection()`, `get_selected_feat_node_id()`, `feat_add_node()`,
 `feat_remove_node()`, `feat_link_nodes()`, `feat_unlink_nodes()`, `feat_toggle_link()`,
-`feat_set_positions()`, `feat_auto_layout()`.
+`feat_set_positions()`, `feat_auto_layout()`. Content-browser helpers/fields:
+`_browser_search` (LineEdit; set `.text` then emit `text_changed` or call
+`_on_browser_search_changed`), `_browser_visible_ids()`, `_browser_step(delta)`,
+`_entry_rows` (id → `{button, name_label, badge}`), `_entry_title_label`,
+`_entry_position_label`, `_validation_label` (compact header badge), `_error_banner`,
+`_browser_panel`, `_entry_header`. Hub page: `VayloraHubPage` (`_body`, `_open_page`,
+`_new_in_page`), `VayloraCreator.home_page_spec()`, `VayloraCreator.open_home(studio)`, page
+specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_page_groups()`.
 
 ## Runtime helpers
 
@@ -348,10 +380,15 @@ importer only fills missing files so user-edited prefabs are preserved).
   suffix, legacy accuracy and visual WIP keys ignored/stripped, Feat Board rewards/tier locks/
   cycles/positions, biome strata/Perlin/height/roads/bush prefabs, 5-voxel height sampling),
   save/reload/hash/zip, negative validation per type (including passive effect targets).
-- `tests/creator_test.gd` — **284** assertions: Studio page registration, single full-width
-  form layout without previews/inspector (except species graph workspace), collapsible section
-  cards + section nav + toggle-all + compact rows + tooltip hints on every non-species page,
-  attack targeting/LoS/area fields, effects editor add/remove/type/timing/value edits without
+- `tests/creator_test.gd` — **319** assertions: Studio page registration (hub first), hub by
+  default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
+  and menus, active highlight + page title), hub category rows / validation summary / Ouvrir
+  and Nouveau actions, visible content browser (search filter, empty result, filtered count,
+  highlighted selection, validation badges), entry header (name, id, badge, position,
+  prev/next, toggle list, new/duplicate/delete, filter reset on create, error banner),
+  single full-width form layout without previews/inspector (except species graph workspace),
+  collapsible section cards + section nav + toggle-all + compact rows + tooltip hints on
+  every non-species page, attack targeting/LoS/area fields, effects editor add/remove/type/timing/value edits without
   any accuracy or visual slot, effect reorder (↑/↓) and duplicate with description order
   refresh, natural FR/EN automatic description live regeneration + language selector +
   manual-write refusal, passive timing + target + effect editing and description suffix,
@@ -365,5 +402,5 @@ importer only fills missing files so user-edited prefabs are preserved).
   prefabs, snapshot types, hash, errors).
 - `tools/capture.gd` — captures reproducible Studio page screenshots into a new folder
   (windowed/Xvfb, e.g. `DISPLAY=:99`); options include `--page`, `--item`, `--feat-node`,
-  `--reveal`, `--scroll-field`, `--scroll-inspector`, `--launcher`.
+  `--reveal`, `--scroll-field`, `--scroll-inspector`, `--search`, `--launcher`.
 - `scripts/test.sh` — runs everything plus the addon-generic check and main scene smoke.

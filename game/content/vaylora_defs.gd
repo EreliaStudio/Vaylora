@@ -20,7 +20,7 @@ const ALL_TYPES := [
 ]
 
 const TYPE_SPECS := {
-	TYPE_ABILITY: {"folder": "abilities", "label": "Capacité", "plural": "Capacités"},
+	TYPE_ABILITY: {"folder": "abilities", "label": "Attaque", "plural": "Attaques"},
 	TYPE_SPECIES: {"folder": "species", "label": "Espèce", "plural": "Espèces"},
 	TYPE_AI: {"folder": "ai_profiles", "label": "IA de créature", "plural": "IA de créatures"},
 	TYPE_CREATURE: {"folder": "creatures", "label": "Créature unique", "plural": "Créatures uniques"},
@@ -89,6 +89,20 @@ const TARGET_TYPE_CHOICES := [
 	{"id": "any", "label": "Toute cible"},
 ]
 
+const DAMAGE_TYPE_CHOICES := [
+	{"id": "physical", "label": "Physique"},
+	{"id": "elemental", "label": "Élémentaire"},
+	{"id": "true", "label": "Pure"},
+]
+
+const ATTACK_PATTERN_CHOICES := [
+	{"id": "single", "label": "Cible unique"},
+	{"id": "line", "label": "Ligne"},
+	{"id": "cone", "label": "Cône"},
+	{"id": "circle", "label": "Cercle"},
+	{"id": "cross", "label": "Croix"},
+]
+
 const SCALING_STAT_CHOICES := [
 	{"id": "attack", "label": "Attaque"},
 	{"id": "defense", "label": "Défense"},
@@ -122,12 +136,12 @@ const CAPTURE_TYPE_CHOICES := [
 	{"id": "adjacent_enemies_max", "label": "Au plus N ennemis adjacents"},
 	{"id": "adjacent_allies_min", "label": "Au moins N alliés adjacents"},
 	{"id": "damaged_by_element", "label": "Touché par un élément"},
-	{"id": "used_ability", "label": "A utilisé une capacité"},
+	{"id": "used_ability", "label": "A utilisé une attaque"},
 	{"id": "alone", "label": "Isolé (aucun allié adjacent)"},
 ]
 
 const FEAT_KIND_CHOICES := [
-	{"id": "ability", "label": "Capacité"},
+	{"id": "ability", "label": "Attaque"},
 	{"id": "passive", "label": "Passif"},
 	{"id": "stat", "label": "Statistique"},
 	{"id": "evolution", "label": "Évolution"},

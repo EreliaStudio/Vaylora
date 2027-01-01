@@ -23,12 +23,16 @@ extensions in `game/creator/vaylora_form_page.gd`:
 | `string_list` | Array of strings | Editable rows with add/remove (used for creature unlocked feat node ids and prerequisite lists). |
 | `content_ref_list` | Array of content ids | Rows with a content dropdown + remove; add button appends the first unused entry of `content`. Stale ids stay visible and are flagged by validation. |
 | `team_picker` | Array of 9 `{creatures: [creature_id]}` | Encounter composer: one card per team tier (0…8 badges), up to 6 creature slots, add/remove/clear/copy team 1/copy team 1 to all/clear all. |
+| `feat_board` | Array of feat node objects (species `feat_nodes`) | Embedded PoE-style graph editor: node selector + selected-node fields + prerequisite dropdowns in the inspector; interactive graph in the species preview (select, drag, Shift+click link, add/delete, auto-layout). |
 | `prefab_ref` | Prefab id string | Dropdown listing Studio prefabs from the prefab directory with a refresh button; stale ids stay visible until fixed. |
 
 Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(id)`,
 `set_field_value(key, value)`, `_on_new()`, `_on_duplicate()`, `_on_delete()`, `refresh()`,
-`refresh_preview()`, plus `get_selected_data()` and encounter helpers `team_add_member()`,
-`team_remove_member()`, `team_clear()`, `team_copy()`, `team_fill_empty_from_first()`.
+`refresh_preview()`, plus `get_selected_data()`, encounter helpers `team_add_member()`,
+`team_remove_member()`, `team_clear()`, `team_copy()`, `team_fill_empty_from_first()` and
+Feat Board helpers `select_feat_node()`, `get_selected_feat_node_id()`, `feat_add_node()`,
+`feat_remove_node()`, `feat_link_nodes()`, `feat_unlink_nodes()`, `feat_toggle_link()`,
+`feat_set_positions()`, `feat_auto_layout()`.
 
 ## Runtime helpers
 
@@ -38,6 +42,15 @@ Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(i
 - `VayloraContent.wild_entries_for(biome, badges, time, weather)` — filters sub-biomes and
   wild encounter entries by badge range, time (`any|day|night`) and weather
   (`any|clear|rain|snow|storm|fog`).
+- `VayloraContent.bush_prefabs_for(sub_biome, badges)` — returns wild-bush prefab entries
+  with their badge-filtered bush encounter tables.
+- `VayloraContent.sample_biome_level()` / `sample_biome_height()` /
+  `sample_biome_level_grid()` — deterministic Perlin layer sampling quantized into
+  `height_levels` tiers of `height_step` voxels (`base_height + level × height_step`);
+  `biome_level_heights()` returns the Y tier list and `choose_level_transition()` returns
+  `{kind: slope|stairs, voxel, rise}` for a level edge.
+- `VayloraBiomeHeightMap` — preview control sampling the biome height grid (5-voxel tiers,
+  colored cells by level, bright edge lines on level transitions).
 - `pack.build_content(type, id)` / `pack.build_snapshot(true)["custom"]` — normalized runtime
   data via `game/content/vaylora_builders.gd`:
   - `species`: resolved `feat_index`, root ability resolved to `base_ability`,
@@ -55,46 +68,20 @@ Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(i
 Validators return French messages, shown live in the inspector and prefixed in
 `pack.validate()`. Cross-type references are checked against the pack.
 
-### `ability` — Capacités
+### `ability` — Attaques
 
-Fields: `name`, `description`, `element`, `kind`, `target_type`, `ap_cost` (0–10),
-`range_min`/`range_max` (0–12, min <= max), `line_of_sight`, `area_radius` (0–6), `power`
-(0–999), `scaling_stat`, `gauge_seconds` (−30…30), `gauge_percent` (−100…100), `status_id`,
-`status_duration` (1–20), `cooldown` (0–20), `push_distance` (0–6).
-
-### `species` — Espèces
-
-Fields: `name`, `description`, `base_form`, `element`, `role`, `rarity` (1–5),
-`visual_entity` (visual entity ref, optional), `model` (optional legacy ref), `tint`,
-`hp` (1–9999), `ap` (1–10), `mp` (0–20), `readiness_seconds` (0.5–999), `attack`,
-`defense` (0–999), `crit_chance` (0–1), `base_ability` (required, existing ability),
-`capture_conditions`, `feat_nodes`.
-
-- **capture_conditions**: non-empty list; every condition must be satisfied (AND). Each
-  entry: `type` (`hp_below`, `hp_above`, `has_status`, `no_status`, `survived_turns`,
-  `adjacent_enemies_max`, `adjacent_allies_min`, `damaged_by_element`, `used_ability`,
-  `alone`), `value`, `description` (bestiary hint). Type-specific values are validated
-  (percent 1–99, turns 1–20, counts 0–8, existing ability/element/status id).
-- **feat_nodes**: non-empty; unique identifier ids (`[a-z0-9_]+`); fields `id`, `name`,
-  `circle` (0–8), `kind` (`ability|passive|stat|evolution`), `description`, `requires`
-  (parent node ids), `ability`, `stat`, `modifier`, `evolution_species`, `feat_conditions`.
-  At least one circle 0 node is required; circle > 0 requires at least one prerequisite and
-  one feat condition; unknown/self prerequisites are rejected. Ability nodes require an
-  ability outside circle 0 (circle 0 may leave it empty and use `base_ability`); passive
-  nodes need a description; stat nodes need a valid stat and non-zero modifier; evolution
-  nodes require circle >= 1 and another existing species. Each feat condition has `event`
-  (damage_dealt, damage_taken, healing_done, status_applied, enemies_affected,
-  turns_survived, battles_won, captures, ko_enemies), `count` >= 1, `scope`
-  (cumulative/battle/turn/action), `target` (single/multi/any) and `optional`.
-
-### `creature` — Créatures uniques
-
-Fields: `name`, `description`, `species`, `ai_profile`, `role`
-(`wild|trainer|champion|league|ace`), `feat_nodes` (string list of Feat Board node ids of
-the species; duplicates/empty/unknown rejected), `mod_hp`, `mod_attack`, `mod_defense`
-(−999…999), `mod_ap` (−5…5), `mod_mp` (−10…10), `mod_readiness_seconds` (−10…10),
-`scale` (0.25–4.0), `tint`. The root circle 0 feat is always active; unlocked non-root feats
-add their stat modifiers and abilities in the builder.
+The UI page/type labels are **Attaques** (`Attaque`/`Attaques`); the internal content id and
+folder remain `ability`/`abilities/` for compatibility with earlier packs. Fields: `name`,
+`description`, `element`, `kind` (damage/heal/status/gauge/buff/debuff/shield/push/pull/swap),
+`target_type`, `damage_type` (physical/elemental/true), `pattern`
+(single/line/cone/circle/cross), `ap_cost` (0–10), `range_min`/`range_max` (0–12, min <= max),
+`line_of_sight`, `area_radius` (0–6), `power` (0–999), `scaling_stat`, `accuracy` (0–100),
+`crit_allowed`, `hits` (1–10), `gauge_seconds` (−30…30), `gauge_percent` (−100…100),
+`status_id`, `status_duration` (1–20), `status_chance` (0–100), `cooldown` (0–20),
+`push_distance` (0–6). Missing new fields default to `elemental`, `single`, `accuracy = 100`,
+`crit_allowed = true`, `hits = 1`, `status_chance = 100` so older definitions stay valid.
+The preview shows damage type, pattern/radius, power/scaling/hits, accuracy/crit, gauge,
+status chance, cooldown and push distance.
 
 ### `ai_profile` — IA
 
@@ -120,7 +107,10 @@ creature id inside a team; team 1 non-empty; all 9 non-empty for champion and Le
 Fields: `name`, `description`, `town`, `biome`, `champion` (encounter ref that must be kind
 `champion`), `badge_id`, `badge_name`, `theme_color`, `music`, `order_index` (0–999),
 `interior_prefab` (required, must exist in the prefab directory), `interior_marker`
-(required, default `entry`), `exterior_prefab` (optional, must exist if set).
+(required, default `entry`), `exterior_prefab` (optional, must exist if set). The interior
+prefab picker has a `+` button (`CreatePrefab_interior_prefab`) that opens a new blank Studio
+Prefab document named from the arena id, and a refresh button to re-list prefabs after
+saving it; arenas without an existing interior prefab fail validation.
 
 ### `town` — Villes
 
@@ -132,15 +122,41 @@ Fields: `name`, `description`, `biome`, `arena`, `prefab` (optional, must exist 
 
 Fields: `name`, `description`, `temperature` (−1…1), `humidity` (0…1), `weather` (clear,
 rain, snow, storm, fog), `surface_voxel` (existing voxel), `grass_tint`, `tree_density`
-(0–64), `sub_biomes` (>= 1).
+(0–64), plus generation and sub-biome fields:
+
+- **`strata`** (>= 1, max 32): ordered top→bottom geological layers `{name, voxel, thickness}`
+  with existing voxel; thickness 0–256 and `thickness = 0` (infinite) allowed only on the
+  last layer. Builder adds `infinite` flags and `strata_finite_depth`.
+- **Height/Perlin**: `height_step` (1–16, default **5**), `base_height` (0–128, default 8),
+  `height_levels` (1–12, default 4). **`perlin_layers`** (1–16): `{seed_offset`
+  (−100000…100000), `frequency` (0.0001…1.0), `octaves` (1–8), `persistence` (0–1),
+  `lacunarity` (1–4), `weight` (−10…10, non-zero), `offset` (−1…1)}. Builder resolves
+  `level_heights` = `[base_height + level × height_step]` (starter: 8 / 13 / 18 / 23).
+- **Level transitions**: `stairs_voxels` and `slope_voxels` (non-empty lists of existing
+  voxels). `choose_level_transition()` picks slopes for gentle one-tier ramps (alternating)
+  and stairs otherwise, with `rise = |delta| × height_step`.
+- **Roads**: `road_width` (1–9, default 3) and `road_blocks` (>= 1): weighted list
+  `{voxel, weight > 0}` with unique existing voxels; builder adds `total_road_weight`.
+- **`sub_biomes`** (>= 1). Prefabs are **only allowed inside sub-biomes**; a root-level
+  `prefabs` key is rejected.
 
 Each sub-biome: `id` (unique identifier), `name`, `description`, `weight` (> 0),
 `min_badges`/`max_badges` (0–8, min <= max), `encounter_rate` (0–100),
-`surface_voxel` (optional existing voxel override), `wild_encounters` (>= 1).
+`surface_voxel` (optional existing voxel override), `wild_encounters` (>= 1), `prefabs`
+(optional list ≤ 32).
 
 Each wild encounter entry: `encounter` (existing encounter of kind `wild`, unique within
 the sub-biome), `weight` (> 0), `min_badges`/`max_badges`, `time` (any/day/night), `weather`
 (any/clear/rain/snow/storm/fog).
+
+Each sub-biome **prefab entry**: `prefab` (existing prefab id), `weight` (placement weight
+> 0), `has_wild_bushes` (bool), `bush_marker` (marker tag in the prefab, default `bush`),
+`bush_wild_encounters` (list of `{encounter` existing `wild` encounter, `weight`, `min_badges`,
+`max_badges}`; unique encounters). When `has_wild_bushes` is true, `bush_marker` must be
+non-empty, the prefab must contain a marker with that tag, and the bush encounter table must
+be non-empty; all bush encounters must be kind `wild`. Builder annotates each prefab with
+`prefab_ok`, `bush_marker_found`, `total_bush_weight` and per-sub `total_prefab_weight` /
+`bush_prefab_count`.
 
 ### `region` — Régions
 
@@ -152,8 +168,8 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
 
 `game/content/vaylora_seed.gd` seeds a fresh pack only when every Vaylora type is empty:
 
-- **Abilities (10)**: strike, ember_spit, bubble_jet, mend_aura, time_snare, haste_call,
-  bulwark, cinder_lash, root_snare, light_pulse.
+- **Attaques (10)**: strike, ember_spit, bubble_jet, mend_aura, time_snare, haste_call,
+  bulwark, cinder_lash (cone), root_snare, light_pulse (line).
 - **Species (4)**: flameling (3 non-root feats incl. evolution → solarion), solarion,
   tidepup (3 feats), mosspod (2 feats).
 - **AI profiles (4)**: wild_instinct, aggressive_melee, defensive_support, controller.
@@ -163,8 +179,9 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
   league_elite_nyx, league_champion_vayra.
 - **Arena (1)**: arena_ember_hall → interior prefab `arena_ember_hall_interior`.
 - **Town (1)**: hearthvale → prefab `town_hearthvale_square`.
-- **Biomes (2)**: verdant_meadow (2 sub-biomes, 5 wild entries), ashen_ridge (2 sub-biomes,
-  4 wild entries).
+- **Biomes (2)**: verdant_meadow (2 sub-biomes, 5 wild entries, wild-bush prefab lists,
+  strata, 2 Perlin layers, 4×5-voxel tiers, stairs/slopes, roads) and ashen_ridge (2
+  sub-biomes, 4 wild entries, 5×5-voxel tiers, strata, 2 Perlin layers, stairs/slopes, roads).
 - **Region (1)**: vaylora_heartlands (start town hearthvale).
 - **Visual entities (3)**: flameling_visual, tidepup_visual, mosspod_visual (placeholder
   models from the starter pack).
@@ -175,6 +192,8 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
   braziers and markers `entry`, `spawn`, `champion`, `exit`.
 - `game/seed_prefabs/town_hearthvale_square.json` — 13×13 plaza with paths, well, houses
   and markers `spawn`, `heal`, `reserve`, `arena_gate`, `exit`.
+- `game/seed_prefabs/wild_bush_thicket.json` — 3×3 leaf bush with wood trunk and two `bush`
+  markers for wild encounters (used by Verdant sub-biome prefab lists).
 
 `VayloraContent.ensure_seed_prefabs()` copies them to `VayloraDefs.prefab_dir` when missing.
 To replace a seed prefab during development, delete the copy in `user://prefabs/` (the
@@ -182,12 +201,17 @@ importer only fills missing files so user-edited prefabs are preserved).
 
 ## Tests and tools
 
-- `tests/content_test.gd` — **86** assertions: registration/metadata, seed counts/validation,
-  builders/helpers, save/reload/hash/zip, negative validation per type.
-- `tests/creator_test.gd` — **179** assertions: Studio page registration, all page previews,
-  species nested Feat/capture editors, 9-team encounter composer and CRUD rules, creature
-  feat references, AI rules ordering, arena prefab picker/map, town connections, biome nested
-  wild tables, region reference lists, save/close lifecycle.
+- `tests/content_test.gd` — **102** assertions: registration/metadata, seed counts/validation,
+  builders/helpers (attack normalization, Feat Board cycles/positions, biome strata/Perlin/
+  height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
+  validation per type.
+- `tests/creator_test.gd` — **214** assertions: Studio page registration, all page previews,
+  attack fields editing, Feat Board graph editor (toolbar add/delete, inspector selector,
+  links/cycle refusal, positions/auto-layout, prerequisite rows), capture conditions, 9-team
+  encounter composer and CRUD rules, creature feat references, AI rules ordering, arena
+  prefab picker/map + direct prefab document creation, town connections, biome strata/
+  Perlin height map/stairs/slopes/roads and nested wild tables + prefab/bush lists, region
+  reference lists, save/close lifecycle.
 - `tools/validate.gd` — validates a fresh seeded pack and prints a JSON report (counts,
   prefabs, snapshot types, hash, errors).
 - `tools/capture.gd` — captures reproducible Studio page screenshots into a new folder

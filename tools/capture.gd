@@ -13,6 +13,7 @@ var _launcher := false
 var _width := 1400
 var _height := 900
 var _scroll_field := ""
+var _reveal := ""
 
 
 func _initialize() -> void:
@@ -43,6 +44,9 @@ func _initialize() -> void:
 			"--scroll-field":
 				index += 1
 				_scroll_field = args[index] if index < args.size() else ""
+			"--reveal":
+				index += 1
+				_reveal = args[index] if index < args.size() else ""
 		index += 1
 	call_deferred("_run")
 
@@ -87,6 +91,15 @@ func _run() -> void:
 				page.select_entry(_item)
 			for _i in 4:
 				await process_frame
+			if page != null and _reveal != "" and page._preview_host != null:
+				var reveal_control: Node = page._preview_host.find_child(_reveal, true, false)
+				if reveal_control is Control:
+					var scroll_node: Node = reveal_control
+					while scroll_node != null and not (scroll_node is ScrollContainer):
+						scroll_node = scroll_node.get_parent()
+					if scroll_node is ScrollContainer:
+						(scroll_node as ScrollContainer).ensure_control_visible(reveal_control)
+						await process_frame
 			if page != null and _scroll_field != "" and page.has_method("_find_field"):
 				var field = page._find_field(_scroll_field)
 				var entry: Dictionary = page._field_nodes.get(_scroll_field, {})

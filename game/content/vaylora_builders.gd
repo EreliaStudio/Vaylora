@@ -22,12 +22,18 @@ static func build_ability(id: String, data: Dictionary) -> Dictionary:
 	result["element"] = str(data.get("element", "neutral"))
 	result["kind"] = str(data.get("kind", "damage"))
 	result["target_type"] = str(data.get("target_type", "enemy"))
+	result["damage_type"] = str(data.get("damage_type", "elemental"))
+	result["pattern"] = str(data.get("pattern", "single"))
 	result["ap_cost"] = _int(data.get("ap_cost", 1), 1)
 	result["range_min"] = _int(data.get("range_min", 0))
 	result["range_max"] = _int(data.get("range_max", 0))
 	result["line_of_sight"] = bool(data.get("line_of_sight", false))
 	result["area_radius"] = _int(data.get("area_radius", 0))
 	result["power"] = _int(data.get("power", 0))
+	result["accuracy"] = _int(data.get("accuracy", 100), 100)
+	result["crit_allowed"] = bool(data.get("crit_allowed", true))
+	result["hits"] = _int(data.get("hits", 1), 1)
+	result["status_chance"] = _int(data.get("status_chance", 100), 100)
 	result["scaling_stat"] = str(data.get("scaling_stat", "none"))
 	result["gauge_seconds"] = _float(data.get("gauge_seconds", 0.0))
 	result["gauge_percent"] = _float(data.get("gauge_percent", 0.0))
@@ -93,6 +99,10 @@ static func _normalize_feat_node(node: Dictionary, base_ability: String) -> Dict
 	normalized["stat"] = str(node.get("stat", "hp"))
 	normalized["modifier"] = _float(node.get("modifier", 0.0))
 	normalized["evolution_species"] = str(node.get("evolution_species", ""))
+	if node.get("pos") is Array and (node["pos"] as Array).size() >= 2 and (node["pos"][0] is int or node["pos"][0] is float) and (node["pos"][1] is int or node["pos"][1] is float):
+		normalized["pos"] = [float(node["pos"][0]), float(node["pos"][1])]
+	else:
+		normalized.erase("pos")
 	var conditions: Array = []
 	if node.get("feat_conditions", []) is Array:
 		for condition in node.get("feat_conditions", []):
@@ -363,6 +373,73 @@ static func build_biome(id: String, data: Dictionary) -> Dictionary:
 	result["weather"] = str(data.get("weather", "clear"))
 	result["surface_voxel"] = str(data.get("surface_voxel", ""))
 	result["tree_density"] = _int(data.get("tree_density", 0))
+	# ---- Geological strata ----
+	var strata: Array = []
+	var finite_depth := 0
+	if data.get("strata", []) is Array:
+		for raw_layer in data.get("strata", []):
+			if not (raw_layer is Dictionary):
+				continue
+			var thickness := _int(raw_layer.get("thickness", 0))
+			var layer := {
+				"name": str(raw_layer.get("name", "")),
+				"voxel": str(raw_layer.get("voxel", "")),
+				"thickness": thickness,
+				"infinite": thickness == 0,
+			}
+			if thickness > 0:
+				finite_depth += thickness
+			strata.append(layer)
+	result["strata"] = strata
+	result["strata_finite_depth"] = finite_depth
+	# ---- Height generation: Perlin layers + 5-voxel tiers (stairs/slopes) ----
+	var height_step := _int(data.get("height_step", 5), 5)
+	var base_height := _int(data.get("base_height", 8), 8)
+	var height_levels := maxi(1, _int(data.get("height_levels", 4), 4))
+	result["height_step"] = height_step
+	result["base_height"] = base_height
+	result["height_levels"] = height_levels
+	var level_heights: Array = []
+	for level in height_levels:
+		level_heights.append(base_height + level * height_step)
+	result["level_heights"] = level_heights
+	var perlin_layers: Array = []
+	if data.get("perlin_layers", []) is Array:
+		for raw_layer in data.get("perlin_layers", []):
+			if not (raw_layer is Dictionary):
+				continue
+			perlin_layers.append({
+				"seed_offset": _int(raw_layer.get("seed_offset", 0)),
+				"frequency": _float(raw_layer.get("frequency", 0.02), 0.02),
+				"octaves": clampi(_int(raw_layer.get("octaves", 2), 2), 1, 8),
+				"persistence": _float(raw_layer.get("persistence", 0.5), 0.5),
+				"lacunarity": _float(raw_layer.get("lacunarity", 2.0), 2.0),
+				"weight": _float(raw_layer.get("weight", 1.0), 1.0),
+				"offset": _float(raw_layer.get("offset", 0.0), 0.0),
+			})
+	result["perlin_layers"] = perlin_layers
+	for list_field in ["stairs_voxels", "slope_voxels"]:
+		var voxels: Array = []
+		if data.get(list_field, []) is Array:
+			for value in data.get(list_field, []):
+				voxels.append(str(value))
+		result[list_field] = voxels
+	var road_blocks: Array = []
+	var total_road_weight := 0.0
+	if data.get("road_blocks", []) is Array:
+		for raw_road in data.get("road_blocks", []):
+			if not (raw_road is Dictionary):
+				continue
+			var road := {
+				"voxel": str(raw_road.get("voxel", "")),
+				"weight": _float(raw_road.get("weight", 1.0), 1.0),
+			}
+			total_road_weight += road["weight"]
+			road_blocks.append(road)
+	result["road_blocks"] = road_blocks
+	result["total_road_weight"] = total_road_weight
+	result["road_width"] = _int(data.get("road_width", 3), 3)
+	# ---- Sub-biomes: wild encounter table + prefab list with optional wild bushes ----
 	var sub_biomes: Array = []
 	var total_sub_weight := 0.0
 	var wild_count := 0
@@ -395,6 +472,52 @@ static func build_biome(id: String, data: Dictionary) -> Dictionary:
 					wild_count += 1
 			sub["wild_encounters"] = entries
 			sub["total_wild_weight"] = wild_weight
+			var prefabs: Array = []
+			var total_prefab_weight := 0.0
+			var bush_prefab_count := 0
+			if raw_sub.get("prefabs", []) is Array:
+				for raw_prefab in raw_sub.get("prefabs", []):
+					if not (raw_prefab is Dictionary):
+						continue
+					var prefab_id := str(raw_prefab.get("prefab", ""))
+					var has_bushes := bool(raw_prefab.get("has_wild_bushes", false))
+					var prefab_entry := {
+						"prefab": prefab_id,
+						"weight": _float(raw_prefab.get("weight", 1.0), 1.0),
+						"has_wild_bushes": has_bushes,
+						"bush_marker": str(raw_prefab.get("bush_marker", "bush")) if has_bushes else "",
+						"bush_wild_encounters": [],
+						"prefab_ok": D.prefab_exists(prefab_id) if prefab_id != "" else false,
+						"bush_marker_found": false,
+						"total_bush_weight": 0.0,
+					}
+					if has_bushes and prefab_entry["prefab_ok"] and prefab_entry["bush_marker"] != "":
+						var prefab_data := D.load_prefab(prefab_id)
+						var markers = prefab_data.get("markers", [])
+						if markers is Array:
+							for marker in markers:
+								if marker is Dictionary and str(marker.get("tag", "")) == prefab_entry["bush_marker"]:
+									prefab_entry["bush_marker_found"] = true
+									break
+					if raw_prefab.get("bush_wild_encounters", []) is Array:
+						for raw_encounter in raw_prefab.get("bush_wild_encounters", []):
+							if not (raw_encounter is Dictionary):
+								continue
+							var bush_entry := {
+								"encounter": str(raw_encounter.get("encounter", "")),
+								"weight": _float(raw_encounter.get("weight", 1.0), 1.0),
+								"min_badges": _int(raw_encounter.get("min_badges", 0)),
+								"max_badges": _int(raw_encounter.get("max_badges", D.MAX_BADGES), D.MAX_BADGES),
+							}
+							prefab_entry["bush_wild_encounters"].append(bush_entry)
+							prefab_entry["total_bush_weight"] += bush_entry["weight"]
+					total_prefab_weight += prefab_entry["weight"]
+					if has_bushes:
+						bush_prefab_count += 1
+					prefabs.append(prefab_entry)
+			sub["prefabs"] = prefabs
+			sub["total_prefab_weight"] = total_prefab_weight
+			sub["bush_prefab_count"] = bush_prefab_count
 			total_sub_weight += sub["weight"]
 			sub_biomes.append(sub)
 	result["sub_biomes"] = sub_biomes

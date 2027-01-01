@@ -67,9 +67,13 @@ static func validate_ability(data: Dictionary, _pack: VoxelContentPack, _id: Str
 	if not D.is_choice(D.ELEMENT_CHOICES, data.get("element", "")):
 		errors.append("Élément invalide : %s." % str(data.get("element", "")))
 	if not D.is_choice(D.ABILITY_KIND_CHOICES, data.get("kind", "")):
-		errors.append("Type de capacité invalide : %s." % str(data.get("kind", "")))
+		errors.append("Type d'attaque invalide : %s." % str(data.get("kind", "")))
 	if not D.is_choice(D.TARGET_TYPE_CHOICES, data.get("target_type", "")):
 		errors.append("Type de ciblage invalide : %s." % str(data.get("target_type", "")))
+	if not D.is_choice(D.DAMAGE_TYPE_CHOICES, data.get("damage_type", "elemental")):
+		errors.append("Type de dégâts invalide : %s." % str(data.get("damage_type", "")))
+	if not D.is_choice(D.ATTACK_PATTERN_CHOICES, data.get("pattern", "single")):
+		errors.append("Forme d'attaque invalide : %s." % str(data.get("pattern", "")))
 	if not _int_in(data.get("ap_cost", 0), 0, 10):
 		errors.append("Le coût en AP doit être un entier entre 0 et 10.")
 	if not _int_in(data.get("range_min", 0), 0, 12):
@@ -84,6 +88,14 @@ static func validate_ability(data: Dictionary, _pack: VoxelContentPack, _id: Str
 		errors.append("Le rayon de zone doit être un entier entre 0 et 6.")
 	if not _int_in(data.get("power", 0), 0, 999):
 		errors.append("La puissance doit être un entier entre 0 et 999.")
+	if not _int_in(data.get("accuracy", 100), 0, 100):
+		errors.append("La précision doit être un entier entre 0 et 100.")
+	if not _is_bool(data.get("crit_allowed", true)):
+		errors.append("Le champ crit_allowed doit être un booléen.")
+	if not _int_in(data.get("hits", 1), 1, 10):
+		errors.append("Le nombre de coups doit être un entier entre 1 et 10.")
+	if not _int_in(data.get("status_chance", 100), 0, 100):
+		errors.append("La chance de statut doit être un entier entre 0 et 100.")
 	if not D.is_choice(D.SCALING_STAT_CHOICES, data.get("scaling_stat", "")):
 		errors.append("Statistique d'échelle invalide : %s." % str(data.get("scaling_stat", "")))
 	if not _float_in(data.get("gauge_seconds", 0.0), -30.0, 30.0):
@@ -143,17 +155,17 @@ static func validate_ai_profile(data: Dictionary, pack: VoxelContentPack, _id: S
 		errors.append("Le champ ability_rules doit être une liste.")
 	else:
 		if rules.size() > 32:
-			errors.append("32 règles de capacité au maximum.")
+			errors.append("32 règles d'attaque au maximum.")
 		for index in rules.size():
 			var rule = rules[index]
 			if not (rule is Dictionary):
-				errors.append("Règle de capacité %d invalide." % (index + 1))
+				errors.append("Règle d'attaque %d invalide." % (index + 1))
 				continue
 			var ability_id := _text(rule.get("ability", ""))
 			if ability_id == "":
-				errors.append("Règle %d : capacité obligatoire." % (index + 1))
+				errors.append("Règle %d : attaque obligatoire." % (index + 1))
 			elif not pack.has_content(D.TYPE_ABILITY, ability_id):
-				errors.append("Règle %d : capacité introuvable : %s." % [index + 1, ability_id])
+				errors.append("Règle %d : attaque introuvable : %s." % [index + 1, ability_id])
 			if not _int_in(rule.get("priority", 50), 0, 100):
 				errors.append("Règle %d : la priorité doit être un entier entre 0 et 100." % (index + 1))
 			if not D.is_choice(D.AI_RULE_CONDITION_CHOICES, rule.get("condition", "")):
@@ -205,7 +217,7 @@ static func _validate_capture_conditions(conditions, pack: VoxelContentPack, err
 					errors.append("Condition de capture %d : élément invalide « %s »." % [index + 1, value])
 			"used_ability":
 				if value == "" or not pack.has_content(D.TYPE_ABILITY, value):
-					errors.append("Condition de capture %d : capacité introuvable : %s." % [index + 1, value])
+					errors.append("Condition de capture %d : attaque introuvable : %s." % [index + 1, value])
 
 
 static func _validate_feat_conditions(conditions, errors: Array, prefix: String, required: bool) -> void:
@@ -264,6 +276,10 @@ static func _validate_feat_nodes(nodes, pack: VoxelContentPack, species_id: Stri
 		var kind := _text(node.get("kind", ""))
 		if not D.is_choice(D.FEAT_KIND_CHOICES, kind):
 			errors.append("%s : type de nœud invalide : %s." % [prefix, kind])
+		if node.has("pos"):
+			var pos = node["pos"]
+			if not (pos is Array) or pos.size() < 2 or not _is_number(pos[0]) or not _is_number(pos[1]):
+				errors.append("%s : position invalide (paire [x, y] attendue)." % prefix)
 		var requires = node.get("requires", [])
 		var requires_list: Array = []
 		if not (requires is Array):
@@ -283,9 +299,9 @@ static func _validate_feat_nodes(nodes, pack: VoxelContentPack, species_id: Stri
 			"ability":
 				var ability_id := _text(node.get("ability", ""))
 				if ability_id != "" and not pack.has_content(D.TYPE_ABILITY, ability_id):
-					errors.append("%s : capacité introuvable : %s." % [prefix, ability_id])
+					errors.append("%s : attaque introuvable : %s." % [prefix, ability_id])
 				elif ability_id == "" and circle > 0:
-					errors.append("%s : capacité obligatoire pour un nœud de capacité hors racine." % prefix)
+					errors.append("%s : attaque obligatoire pour un nœud d'attaque hors racine." % prefix)
 			"passive":
 				if _text(node.get("description", "")) == "":
 					errors.append("%s : un passif doit décrire son effet." % prefix)
@@ -313,6 +329,38 @@ static func _validate_feat_nodes(nodes, pack: VoxelContentPack, species_id: Stri
 				errors.append("%s : un nœud ne peut pas se requérir lui-même." % entry["prefix"])
 			elif not node_ids.has(req_id):
 				errors.append("%s : prérequis introuvable : %s." % [entry["prefix"], req_id])
+	var dependency_map: Dictionary = {}
+	for entry in parsed:
+		dependency_map[str(entry["id"])] = entry["requires"]
+	if _feat_graph_has_cycle(dependency_map):
+		errors.append("Le Feat Board contient un cycle de prérequis (les liens doivent former un arbre/graphe acyclique).")
+
+
+static func _feat_graph_has_cycle(dependency_map: Dictionary) -> bool:
+	var states: Dictionary = {}
+	for node_id in dependency_map:
+		if _feat_cycle_visit(str(node_id), dependency_map, states):
+			return true
+	return false
+
+
+static func _feat_cycle_visit(node_id: String, dependency_map: Dictionary, states: Dictionary) -> bool:
+	var state := int(states.get(node_id, 0))
+	if state == 1:
+		return true
+	if state == 2:
+		return false
+	states[node_id] = 1
+	var requires = dependency_map.get(node_id, [])
+	if requires is Array:
+		for parent_variant in requires:
+			var parent_id := str(parent_variant)
+			if not dependency_map.has(parent_id):
+				continue
+			if _feat_cycle_visit(parent_id, dependency_map, states):
+				return true
+	states[node_id] = 2
+	return false
 
 
 static func validate_species(data: Dictionary, pack: VoxelContentPack, id: String) -> Array:
@@ -351,9 +399,9 @@ static func validate_species(data: Dictionary, pack: VoxelContentPack, id: Strin
 		errors.append("La chance de critique doit être entre 0 et 1.")
 	var base_ability := _text(data.get("base_ability", ""))
 	if base_ability == "":
-		errors.append("La capacité de base est obligatoire.")
+		errors.append("L'attaque de base est obligatoire.")
 	elif not pack.has_content(D.TYPE_ABILITY, base_ability):
-		errors.append("Capacité de base introuvable : %s." % base_ability)
+		errors.append("Attaque de base introuvable : %s." % base_ability)
 	_validate_capture_conditions(data.get("capture_conditions", []), pack, errors)
 	_validate_feat_nodes(data.get("feat_nodes", []), pack, id, errors)
 	return errors
@@ -575,6 +623,145 @@ static func validate_town(data: Dictionary, pack: VoxelContentPack, id: String) 
 # Biome + sub-biomes + wild encounter tables
 # ---------------------------------------------------------------------------
 
+static func _validate_strata(strata, pack: VoxelContentPack, errors: Array) -> void:
+	if not (strata is Array):
+		errors.append("Le champ strata doit être une liste.")
+		return
+	if strata.is_empty():
+		errors.append("Au moins une strate géologique est requise.")
+		return
+	if strata.size() > 32:
+		errors.append("32 strates géologiques au maximum.")
+	for index in strata.size():
+		var layer = strata[index]
+		var prefix := "Strate %d" % (index + 1)
+		if not (layer is Dictionary):
+			errors.append("%s : objet attendu." % prefix)
+			continue
+		if _text(layer.get("name", "")) == "":
+			errors.append("%s : nom obligatoire." % prefix)
+		var voxel_id := _text(layer.get("voxel", ""))
+		if voxel_id == "":
+			errors.append("%s : voxel obligatoire." % prefix)
+		elif not pack.voxel_defs.has(voxel_id):
+			errors.append("%s : voxel introuvable : %s." % [prefix, voxel_id])
+		var thickness_ok := _int_in(layer.get("thickness", -1), 0, 256)
+		if not thickness_ok:
+			errors.append("%s : l'épaisseur doit être un entier entre 0 et 256." % prefix)
+		elif int(layer.get("thickness", 0)) == 0 and index < strata.size() - 1:
+			errors.append("%s : seule la dernière strate peut être infinie (épaisseur 0)." % prefix)
+
+
+static func _validate_perlin_layers(layers, errors: Array) -> void:
+	if not (layers is Array):
+		errors.append("Le champ perlin_layers doit être une liste.")
+		return
+	if layers.is_empty():
+		errors.append("Au moins une couche de Perlin est requise pour la hauteur.")
+		return
+	if layers.size() > 16:
+		errors.append("16 couches de Perlin au maximum.")
+	for index in layers.size():
+		var layer = layers[index]
+		var prefix := "Perlin %d" % (index + 1)
+		if not (layer is Dictionary):
+			errors.append("%s : objet attendu." % prefix)
+			continue
+		if not _int_in(layer.get("seed_offset", 0), -100000, 100000):
+			errors.append("%s : le décalage de graine doit être un entier entre -100000 et 100000." % prefix)
+		if not _float_in(layer.get("frequency", 0.02), 0.0001, 1.0):
+			errors.append("%s : la fréquence (scale) doit être entre 0.0001 et 1.0." % prefix)
+		if not _int_in(layer.get("octaves", 2), 1, 8):
+			errors.append("%s : les octaves doivent être un entier entre 1 et 8." % prefix)
+		if not _float_in(layer.get("persistence", 0.5), 0.0, 1.0):
+			errors.append("%s : la persistance doit être entre 0 et 1." % prefix)
+		if not _float_in(layer.get("lacunarity", 2.0), 1.0, 4.0):
+			errors.append("%s : la lacunarité doit être entre 1 et 4." % prefix)
+		if not _float_in(layer.get("weight", 1.0), -10.0, 10.0) or is_zero_approx(float(layer.get("weight", 1.0))):
+			errors.append("%s : le poids doit être entre -10 et 10 et non nul." % prefix)
+		if not _float_in(layer.get("offset", 0.0), -1.0, 1.0):
+			errors.append("%s : le décalage doit être entre -1 et 1." % prefix)
+
+
+static func _validate_bush_wild_encounters(entries, pack: VoxelContentPack, prefix: String, errors: Array, required: bool) -> void:
+	if not (entries is Array):
+		errors.append("%s : bush_wild_encounters doit être une liste." % prefix)
+		return
+	if required and entries.is_empty():
+		errors.append("%s : au moins un combat sauvage de buisson est requis quand has_wild_bushes est activé." % prefix)
+		return
+	var seen: Dictionary = {}
+	for index in entries.size():
+		var entry = entries[index]
+		var entry_prefix := "%s · buisson %d" % [prefix, index + 1]
+		if not (entry is Dictionary):
+			errors.append("%s : objet attendu." % entry_prefix)
+			continue
+		var encounter_id := _text(entry.get("encounter", ""))
+		if encounter_id == "":
+			errors.append("%s : combat sauvage obligatoire." % entry_prefix)
+		elif not pack.has_content(D.TYPE_ENCOUNTER, encounter_id):
+			errors.append("%s : combat introuvable : %s." % [entry_prefix, encounter_id])
+		elif _text(pack.get_content_def(D.TYPE_ENCOUNTER, encounter_id).get("kind", "")) != "wild":
+			errors.append("%s : le combat %s n'est pas de type sauvage." % [entry_prefix, encounter_id])
+		elif seen.has(encounter_id):
+			errors.append("%s : combat en double : %s." % [entry_prefix, encounter_id])
+		seen[encounter_id] = true
+		if not _float_in(entry.get("weight", 1.0), 0.0001, 1000.0):
+			errors.append("%s : le poids doit être > 0 et <= 1000." % entry_prefix)
+		var min_ok := _int_in(entry.get("min_badges", 0), 0, D.MAX_BADGES)
+		var max_ok := _int_in(entry.get("max_badges", D.MAX_BADGES), 0, D.MAX_BADGES)
+		if not min_ok or not max_ok:
+			errors.append("%s : la plage de badges doit être entre 0 et %d." % [entry_prefix, D.MAX_BADGES])
+		elif int(entry.get("min_badges", 0)) > int(entry.get("max_badges", D.MAX_BADGES)):
+			errors.append("%s : min_badges ne peut pas dépasser max_badges." % entry_prefix)
+
+
+static func _validate_sub_biome_prefabs(prefabs, pack: VoxelContentPack, prefix: String, errors: Array) -> void:
+	if not (prefabs is Array):
+		errors.append("%s : prefabs doit être une liste." % prefix)
+		return
+	if prefabs.size() > 32:
+		errors.append("%s : 32 prefabs au maximum." % prefix)
+	for index in prefabs.size():
+		var entry = prefabs[index]
+		var entry_prefix := "%s · prefab %d" % [prefix, index + 1]
+		if not (entry is Dictionary):
+			errors.append("%s : objet attendu." % entry_prefix)
+			continue
+		var prefab_id := _text(entry.get("prefab", ""))
+		var prefab_path_ok := false
+		if prefab_id == "":
+			errors.append("%s : prefab obligatoire." % entry_prefix)
+		elif not D.is_identifier(prefab_id):
+			errors.append("%s : identifiant de prefab invalide « %s »." % [entry_prefix, prefab_id])
+		elif not D.prefab_exists(prefab_id):
+			errors.append("%s : prefab introuvable : %s." % [entry_prefix, prefab_id])
+		else:
+			prefab_path_ok = true
+		if not _float_in(entry.get("weight", 1.0), 0.0001, 1000.0):
+			errors.append("%s : le poids doit être > 0 et <= 1000." % entry_prefix)
+		if not _is_bool(entry.get("has_wild_bushes", false)):
+			errors.append("%s : has_wild_bushes doit être un booléen." % entry_prefix)
+		var has_bushes := bool(entry.get("has_wild_bushes", false)) if _is_bool(entry.get("has_wild_bushes", false)) else false
+		var marker := _text(entry.get("bush_marker", "bush"))
+		if has_bushes:
+			if marker == "":
+				errors.append("%s : un marqueur de buisson (bush_marker) est obligatoire." % entry_prefix)
+			elif prefab_path_ok:
+				var prefab_data := D.load_prefab(prefab_id)
+				var markers = prefab_data.get("markers", [])
+				var found_marker := false
+				if markers is Array:
+					for marker_variant in markers:
+						if marker_variant is Dictionary and _text((marker_variant as Dictionary).get("tag", "")) == marker:
+							found_marker = true
+							break
+				if not found_marker:
+					errors.append("%s : le prefab %s ne contient aucun marqueur de buisson « %s »." % [entry_prefix, prefab_id, marker])
+		_validate_bush_wild_encounters(entry.get("bush_wild_encounters", []), pack, entry_prefix, errors, has_bushes)
+
+
 static func validate_biome(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
 	if _text(data.get("name", "")) == "":
@@ -594,6 +781,43 @@ static func validate_biome(data: Dictionary, pack: VoxelContentPack, _id: String
 		errors.append("La teinte d'herbe doit être une couleur RGBA.")
 	if not _int_in(data.get("tree_density", 0), 0, 64):
 		errors.append("La densité d'arbres doit être un entier entre 0 et 64.")
+	if data.has("prefabs"):
+		errors.append("Les prefabs se définissent uniquement dans les sous-biomes, pas à la racine du biome.")
+	_validate_strata(data.get("strata", []), pack, errors)
+	_validate_perlin_layers(data.get("perlin_layers", []), errors)
+	if not _int_in(data.get("height_step", 5), 1, 16):
+		errors.append("La hauteur d'un niveau (height_step) doit être un entier entre 1 et 16 voxels.")
+	if not _int_in(data.get("base_height", 8), 0, 128):
+		errors.append("La hauteur de base doit être un entier entre 0 et 128.")
+	if not _int_in(data.get("height_levels", 4), 1, 12):
+		errors.append("Le nombre de niveaux de hauteur doit être un entier entre 1 et 12.")
+	_validate_ref_list(data.get("stairs_voxels", []), "voxel", "Voxels d'escalier", pack, errors, true)
+	_validate_ref_list(data.get("slope_voxels", []), "voxel", "Voxels de pente", pack, errors, true)
+	if not _int_in(data.get("road_width", 3), 1, 9):
+		errors.append("La largeur des routes doit être un entier entre 1 et 9.")
+	var road_blocks = data.get("road_blocks", [])
+	if not (road_blocks is Array):
+		errors.append("Le champ road_blocks doit être une liste.")
+	elif road_blocks.is_empty():
+		errors.append("Au moins un bloc de route est requis.")
+	else:
+		var seen_road_voxels: Dictionary = {}
+		for index in road_blocks.size():
+			var road = road_blocks[index]
+			var road_prefix := "Route %d" % (index + 1)
+			if not (road is Dictionary):
+				errors.append("%s : objet attendu." % road_prefix)
+				continue
+			var road_voxel := _text(road.get("voxel", ""))
+			if road_voxel == "":
+				errors.append("%s : voxel obligatoire." % road_prefix)
+			elif not pack.voxel_defs.has(road_voxel):
+				errors.append("%s : voxel introuvable : %s." % [road_prefix, road_voxel])
+			elif seen_road_voxels.has(road_voxel):
+				errors.append("%s : voxel en double : %s." % [road_prefix, road_voxel])
+			seen_road_voxels[road_voxel] = true
+			if not _float_in(road.get("weight", 1.0), 0.0001, 1000.0):
+				errors.append("%s : le poids doit être > 0 et <= 1000." % road_prefix)
 	var sub_biomes = data.get("sub_biomes", [])
 	if not (sub_biomes is Array):
 		errors.append("Le champ sub_biomes doit être une liste.")
@@ -666,6 +890,7 @@ static func validate_biome(data: Dictionary, pack: VoxelContentPack, _id: String
 				errors.append("%s : moment invalide : %s." % [entry_prefix, str(entry.get("time", ""))])
 			if not D.is_choice(D.ENCOUNTER_WEATHER_CHOICES, entry.get("weather", "")):
 				errors.append("%s : météo invalide : %s." % [entry_prefix, str(entry.get("weather", ""))])
+		_validate_sub_biome_prefabs(sub.get("prefabs", []), pack, prefix, errors)
 	return errors
 
 

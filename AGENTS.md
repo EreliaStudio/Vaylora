@@ -33,14 +33,28 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   Max 6 unique creatures per team, no duplicate unique creature id inside one team (duplicate
   species are allowed via distinct `creature` entries). `can_flee = true` is mandatory for
   wild encounters.
-- **Species** capture conditions are all required (AND). Feat Board requires a circle 0 root
-  node; circle > 0 nodes need at least one prerequisite and one feat condition; evolution
-  nodes are circle >= 1, target another species, and are exclusive per tier by design.
+- **Species** capture conditions are all required (AND). The Feat Board lives inside the
+  species (`feat_nodes`) as an acyclic tree/graph with `requires` links and optional `pos`:
+  a circle 0 root node is required; circle > 0 nodes need at least one prerequisite and one
+  feat condition; cycles/unknown/self links are rejected; evolution nodes are circle >= 1,
+  target another species, and are exclusive per tier by design. The species preview embeds
+  the graph editor (select/drag/Shift+click link, add/delete/auto-layout).
 - **Creature** is a unique individual (species + AI profile + unlocked feat node ids + stat
   modifiers); encounter teams reference creature ids.
+- **Attacks/abilities** are stored under the internal `ability` type/folder but presented
+  as **Attaques** in the UI; all offensive fields (`damage_type`, `pattern`, `accuracy`,
+  `crit_allowed`, `hits`, `status_chance`) default safely for older data.
+- **Biomes** define ordered `strata` (voxel + thickness, `0` only on the last layer), at least
+  one Perlin height layer, 5-voxel-tall height tiers (`height_step`, `base_height`,
+  `height_levels`) with stairs/slope voxel palettes for transitions, and weighted
+  `road_blocks` + `road_width`. Prefabs are allowed **only on sub-biomes** (`prefabs` list):
+  wild-bush prefabs need `has_wild_bushes = true`, an existing `bush_marker` tag in the prefab
+  and a non-empty `bush_wild_encounters` table restricted to `wild` encounters. The biome
+  preview renders a Perlin height map and sub-biome prefab/bush tables.
 - **Arena** requires an existing Studio interior prefab and entry marker; validation checks
-  the prefab file exists. **Town** prefab is optional. **Biome** sub-biomes require at least
-  one wild encounter entry and only accept encounters whose kind is `wild`.
+  the prefab file exists and the prefab picker's `+` button opens a new prefab document.
+  **Town** prefab is optional. **Biome** sub-biomes require at least one wild encounter entry
+  and only accept encounters whose kind is `wild`.
 - Builder output (`pack.build_content` / snapshot `custom`) must stay useful to the future
   runtime (resolved team tiers, merged creature stats + feat bonuses, prefab summary/bounds,
   normalized sub-biome weights).
@@ -50,10 +64,10 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 86 content assertions, 179 creator assertions, starter validation, main smoke,
+  (import, 102 content assertions, 214 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
-  `vaylora_creator_v02/`) and are never overwritten; use `tools/capture.gd`.
+  `vaylora_creator_v03/`) and are never overwritten; use `tools/capture.gd`.
 - Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.
 - If the generic addon must change, make the change in `GodotVoxelFramework` first (tests,
   docs/changelog/version, commit/push there), then copy the updated addon into Vaylora.

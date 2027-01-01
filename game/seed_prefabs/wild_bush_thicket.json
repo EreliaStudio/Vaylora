@@ -1,0 +1,199 @@
+{
+  "format": 1,
+  "id": "wild_bush_thicket",
+  "name": "Buisson sauvage",
+  "blocks": [
+    {
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        0,
+        0,
+        1
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        0,
+        0,
+        2
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        1,
+        0,
+        0
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        1,
+        0,
+        1
+      ],
+      "id": 4,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        1,
+        0,
+        2
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        2,
+        0,
+        0
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        2,
+        0,
+        1
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        2,
+        0,
+        2
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        0,
+        1,
+        0
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        0,
+        1,
+        2
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        1,
+        1,
+        1
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        2,
+        1,
+        0
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        2,
+        1,
+        2
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        1,
+        2,
+        1
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        0,
+        2,
+        0
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    },
+    {
+      "pos": [
+        2,
+        2,
+        2
+      ],
+      "id": 5,
+      "turns": 0,
+      "flip": false
+    }
+  ],
+  "markers": [
+    {
+      "id": 1,
+      "tag": "bush",
+      "text": "Buisson à rencontre sauvage (centre)",
+      "position": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": 2,
+      "tag": "bush",
+      "text": "Buisson à rencontre sauvage (côté)",
+      "position": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    }
+  ]
+}

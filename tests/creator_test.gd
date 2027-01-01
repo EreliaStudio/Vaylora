@@ -65,6 +65,16 @@ func _first_option_button(root: Node) -> OptionButton:
 	return null
 
 
+func _first_checkbox(root: Node) -> CheckBox:
+	if root is CheckBox:
+		return root
+	for child in root.get_children():
+		var found := _first_checkbox(child)
+		if found != null:
+			return found
+	return null
+
+
 func _first_prefab_map(root: Node) -> VayloraPrefabMap:
 	if root is VayloraPrefabMap:
 		return root
@@ -91,6 +101,7 @@ func _run() -> void:
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install is idempotent")
 	var custom_ids: Array = studio.get_custom_content_page_ids()
 	_check(custom_ids == ["entities", "abilities", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + visual entities page are registered in order")
+	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques", "ability page and content type are presented as Attaques")
 	studio.open_studio()
 	await process_frame
 	var editor: VoxelCreator = studio.get_pack_editor()
@@ -126,32 +137,72 @@ func _run() -> void:
 		_check(editor.get_page_ids().has(page_id), "creator exposes custom page %s" % page_id)
 
 	# ------------------------------------------------------------------
-	# 2. Species page: nested Feat Board + capture conditions + CRUD.
+	# 1b. Attacks page: full attack fields editing.
+	# ------------------------------------------------------------------
+	editor.open_page("abilities")
+	await process_frame
+	var attack_page: VayloraFormPage = editor.get_page("abilities")
+	attack_page.select_entry("ember_spit")
+	_check(attack_page._field_nodes.has("damage_type") and attack_page._field_nodes.has("pattern") and attack_page._field_nodes.has("accuracy") and attack_page._field_nodes.has("crit_allowed") and attack_page._field_nodes.has("hits") and attack_page._field_nodes.has("status_chance"), "attack page exposes damage type, pattern, accuracy, crit, hits and status chance fields")
+	_check(attack_page.set_field_value("pattern", "cone") and attack_page.set_field_value("accuracy", 88) and attack_page.set_field_value("hits", 2) and pack.get_content_def("ability", "ember_spit").get("pattern", "") == "cone" and int(pack.get_content_def("ability", "ember_spit").get("accuracy", 0)) == 88 and int(pack.get_content_def("ability", "ember_spit").get("hits", 0)) == 2 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "attack fields are editable and stay valid")
+	attack_page.set_field_value("pattern", "single")
+	attack_page.set_field_value("accuracy", 95)
+	attack_page.set_field_value("hits", 1)
+
+	# ------------------------------------------------------------------
+	# 2. Species page: embedded Feat Board graph + capture conditions + CRUD.
 	# ------------------------------------------------------------------
 	editor.open_page("species")
 	await process_frame
 	var species_page: VayloraFormPage = editor.get_page("species")
 	species_page.select_entry("flameling")
-	_check(species_page.get_selected_id() == "flameling" and species_page._field_nodes.has("feat_nodes") and species_page._field_nodes["feat_nodes"]["type"] == "list", "species page selects flameling and exposes Feat Board list field")
+	_check(species_page.get_selected_id() == "flameling" and species_page._field_nodes.has("feat_nodes") and species_page._field_nodes["feat_nodes"]["type"] == "feat_board", "species page exposes the embedded Feat Board graph field")
 	_check(species_page._field_nodes.has("capture_conditions") and species_page._field_nodes["capture_conditions"]["type"] == "list", "species page exposes capture conditions list field")
 	var feat_root: VBoxContainer = species_page._field_nodes["feat_nodes"]["custom"]["root"]
-	_check(feat_root.get_child_count() == 5, "Feat Board renders 4 node cards + add button")
-	var add_feat := _find_button(feat_root, "AddList_feat_nodes")
-	_check(add_feat != null, "Feat Board add-node button exists")
-	add_feat.pressed.emit()
+	_check(_find_control(feat_root, "FeatNodeSelector") != null and _find_button(feat_root, "FeatInspectorAddNode") != null and _find_button(feat_root, "FeatInspectorDeleteNode") != null, "Feat Board inspector has node selector, add and delete buttons")
+	var feat_graph := species_page._preview_host.find_child("FeatBoardGraph", true, false) as VayloraFeatBoardGraph
+	_check(feat_graph != null and feat_graph._nodes.size() == 4 and feat_graph.selected_id == "root" and _find_button(species_page._preview_host, "FeatAddNode") != null and _find_button(species_page._preview_host, "FeatAutoLayout") != null, "species preview renders the Feat Board graph with toolbar and root selected")
+	var auto_positions := VayloraFeatBoardGraph.auto_layout(pack.get_content_def("species", "flameling").get("feat_nodes", []))
+	_check(auto_positions.size() == 4 and auto_positions.has("root") and auto_positions["root"] == VayloraFeatBoardGraph.WORLD_SIZE * 0.5 and auto_positions["flare_wings"].distance_to(VayloraFeatBoardGraph.WORLD_SIZE * 0.5) > auto_positions["ember_heart"].distance_to(VayloraFeatBoardGraph.WORLD_SIZE * 0.5), "Feat Board auto layout places root at center and evolutions on outer rings")
+	_find_button(species_page._preview_host, "FeatAddNode").pressed.emit()
 	var flameling := pack.get_content_def("species", "flameling")
-	_check((flameling.get("feat_nodes", []) as Array).size() == 5, "clicking add-node appends a default node to the species")
-	_check(not pack.validate_content_entry("species", "flameling").is_empty() and str(species_page._validation_label.text).contains("erreur"), "invalid new node is reported live in the inspector")
-	var new_node_card: Node = feat_root.get_child(4)
-	var nested_add := _find_button(new_node_card, "NestedAddList_feat_conditions")
-	_check(nested_add != null, "new Feat node embeds a nested feat-conditions list editor")
+	_check((flameling.get("feat_nodes", []) as Array).size() == 5 and species_page.get_selected_feat_node_id() == "feat_1" and pack.validate_content_entry("species", "flameling").is_empty(), "graph add-node button appends a valid linked feat and selects it")
+	var added_node: Dictionary = flameling["feat_nodes"][4]
+	_check(str(added_node.get("id", "")) == "feat_1" and added_node.get("requires", []) == ["root"] and int(added_node.get("circle", 0)) == 1 and str(added_node.get("kind", "")) == "stat", "new feat defaults to a circle parent+1 stat node linked to the selected node")
+	feat_root = species_page._field_nodes["feat_nodes"]["custom"]["root"]
+	var nested_add := _find_button(feat_root, "NestedAddList_feat_conditions")
+	_check(nested_add != null, "selected Feat node embeds a nested feat-conditions list editor")
 	nested_add.pressed.emit()
 	flameling = pack.get_content_def("species", "flameling")
-	_check((flameling["feat_nodes"][4].get("feat_conditions", []) as Array).size() == 1, "nested add-condition button appends a feat condition to the node")
-	var remove_feat := _find_button(feat_root, "RemoveList_feat_nodes_4")
-	_check(remove_feat != null, "Feat node remove button exists")
-	remove_feat.pressed.emit()
-	_check((pack.get_content_def("species", "flameling").get("feat_nodes", []) as Array).size() == 4 and pack.validate_content_entry("species", "flameling").is_empty(), "removing the new node restores a valid species")
+	_check((flameling["feat_nodes"][4].get("feat_conditions", []) as Array).size() == 2 and pack.validate_content_entry("species", "flameling").is_empty(), "nested add-condition button appends a feat condition to the selected node")
+	_find_button(species_page._field_nodes["feat_nodes"]["custom"]["root"], "FeatInspectorDeleteNode").pressed.emit()
+	_check((pack.get_content_def("species", "flameling").get("feat_nodes", []) as Array).size() == 4 and species_page.get_selected_feat_node_id() == "root" and pack.validate_content_entry("species", "flameling").is_empty(), "inspector delete button removes the selected node and restores a valid species")
+	# Link editing: unlink, validation error, relink; cycle prevention; shift-click helper toggle.
+	_check(species_page.feat_unlink_nodes("flare_wings", "ember_heart") and not pack.validate_content_entry("species", "flameling").is_empty(), "unlinking a prerequisite reports the missing-parent validation error")
+	_check(species_page.feat_link_nodes("flare_wings", "ember_heart") and pack.validate_content_entry("species", "flameling").is_empty(), "relinking a prerequisite restores validity")
+	_check(not species_page.feat_link_nodes("root", "ember_heart") and pack.validate_content_entry("species", "flameling").is_empty(), "cycle-creating prerequisite links are refused")
+	_check(species_page.feat_toggle_link("ember_heart", "fast_ember") and (pack.get_content_def("species", "flameling")["feat_nodes"][1]["requires"] as Array).has("fast_ember"), "toggle-link adds a prerequisite link between feats")
+	_check(species_page.feat_toggle_link("ember_heart", "fast_ember") and not (pack.get_content_def("species", "flameling")["feat_nodes"][1]["requires"] as Array).has("fast_ember") and pack.validate_content_entry("species", "flameling").is_empty(), "toggle-link again removes the prerequisite link")
+	# Manual positions and auto-layout reset.
+	var moved_positions := {"root": Vector2(500.0, 340.0), "ember_heart": Vector2(600.0, 300.0), "fast_ember": Vector2(400.0, 300.0), "flare_wings": Vector2(650.0, 220.0)}
+	_check(species_page.feat_set_positions(moved_positions) and pack.get_content_def("species", "flameling")["feat_nodes"][0].get("pos", []) == [500.0, 340.0] and pack.validate_content_entry("species", "flameling").is_empty(), "manual graph positions are stored as node pos pairs in the species")
+	_check(pack.build_content("species", "flameling").get("feat_index", {}).get("root", {}).get("pos", []) == [500.0, 340.0], "species builder keeps manual feat positions")
+	_check(species_page.feat_auto_layout() and not pack.get_content_def("species", "flameling")["feat_nodes"][0].has("pos") and pack.validate_content_entry("species", "flameling").is_empty(), "auto-layout clears manual positions")
+	# Node selection via page API updates the inspector selector.
+	_check(species_page.select_feat_node("flare_wings") and species_page.get_selected_feat_node_id() == "flare_wings" and _find_control(species_page._field_nodes["feat_nodes"]["custom"]["root"], "FeatNodeSelector") != null, "selecting a feat updates the graph selection and inspector")
+	species_page.select_feat_node("root")
+	# Link dropdown editor inside inspector.
+	feat_root = species_page._field_nodes["feat_nodes"]["custom"]["root"]
+	species_page.select_feat_node("flare_wings")
+	feat_root = species_page._field_nodes["feat_nodes"]["custom"]["root"]
+	var require_remove := _find_button(feat_root, "FeatRemoveRequire_0")
+	_check(require_remove != null, "selected node inspector exposes prerequisite link rows")
+	require_remove.pressed.emit()
+	_check((pack.get_content_def("species", "flameling")["feat_nodes"][3]["requires"] as Array).is_empty(), "prerequisite remove button unlinks the feat")
+	feat_root = species_page._field_nodes["feat_nodes"]["custom"]["root"]
+	_find_button(feat_root, "FeatAddRequire").pressed.emit()
+	_check((pack.get_content_def("species", "flameling")["feat_nodes"][3]["requires"] as Array).size() == 1 and pack.validate_content_entry("species", "flameling").is_empty(), "prerequisite add button relinks a valid parent")
+	species_page.select_feat_node("root")
 
 	var cap_root: VBoxContainer = species_page._field_nodes["capture_conditions"]["custom"]["root"]
 	_check(cap_root.get_child_count() == 2, "capture conditions render 1 card + add button")
@@ -353,6 +404,24 @@ func _run() -> void:
 	_check(arena_map != null and not arena_map.prefab_data.is_empty() and arena_map.highlight_marker == "entry", "arena preview renders the interior prefab map and highlights the entry marker")
 	var refresh_prefab := _find_button(arena_page, "RefreshPrefab_interior_prefab")
 	_check(refresh_prefab != null, "arena prefab picker has a refresh button")
+	var create_prefab := _find_button(arena_page, "CreatePrefab_interior_prefab")
+	_check(create_prefab != null, "arena interior prefab picker offers direct Studio prefab creation")
+	if create_prefab != null:
+		create_prefab.pressed.emit()
+		await process_frame
+		var created_doc_id := ""
+		for doc in studio.get_open_documents():
+			if str(doc.get("kind", "")) == "prefab":
+				created_doc_id = str(doc.get("id", ""))
+		_check(created_doc_id != "" and arena_page.get_selected_id() == "arena_ember_hall", "prefab create button opens a new Studio prefab document")
+		if created_doc_id != "":
+			studio.close_document(created_doc_id)
+			await process_frame
+		studio.open_studio()
+		await process_frame
+		editor = studio.get_pack_editor()
+		arena_page = editor.get_page("arenas")
+		arena_page.select_entry("arena_ember_hall")
 	if refresh_prefab != null:
 		refresh_prefab.pressed.emit()
 		prefab_option = _find_control(arena_page, "PrefabOption_interior_prefab") as OptionButton
@@ -405,6 +474,18 @@ func _run() -> void:
 	await process_frame
 	var biome_page: VayloraFormPage = editor.get_page("biomes")
 	biome_page.select_entry("verdant_meadow")
+	_check(biome_page._field_nodes.has("strata") and biome_page._field_nodes["strata"]["type"] == "list" and biome_page._field_nodes.has("perlin_layers") and biome_page._field_nodes["perlin_layers"]["type"] == "list" and biome_page._field_nodes.has("height_step") and biome_page._field_nodes.has("base_height") and biome_page._field_nodes.has("height_levels"), "biome page exposes geological strata, Perlin layers and height tier fields")
+	_check(biome_page._field_nodes["stairs_voxels"]["type"] == "content_ref_list" and biome_page._field_nodes["slope_voxels"]["type"] == "content_ref_list" and biome_page._field_nodes.has("road_blocks") and biome_page._field_nodes.has("road_width"), "biome page exposes stairs/slopes voxel lists and road block settings")
+	var biome_height_map := biome_page._preview_host.find_child("BiomeHeightMap", true, false) as VayloraBiomeHeightMap
+	_check(biome_height_map != null and biome_height_map.get_levels().size() == 22 and biome_height_map.get_level_heights() == [8, 13, 18, 23], "biome preview renders the Perlin height map with 5-voxel tiers")
+	var strata_root: VBoxContainer = biome_page._field_nodes["strata"]["custom"]["root"]
+	_check(strata_root.get_child_count() == 4, "biome renders 3 strata cards + add button")
+	_find_button(strata_root, "AddList_strata").pressed.emit()
+	_check((pack.get_content_def("biome", "verdant_meadow")["strata"] as Array).size() == 4 and not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "adding a stratum without a voxel is flagged")
+	_find_button(biome_page._field_nodes["strata"]["custom"]["root"], "RemoveList_strata_3").pressed.emit()
+	_check((pack.get_content_def("biome", "verdant_meadow")["strata"] as Array).size() == 3 and pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "removing the extra stratum restores validity")
+	_check(biome_page.set_field_value("height_step", 0) and not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "invalid height step is rejected")
+	biome_page.set_field_value("height_step", 5)
 	var biome_root: VBoxContainer = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
 	_check(biome_root.get_child_count() == 3, "biome renders 2 sub-biome cards + add button")
 	_find_button(biome_root, "AddList_sub_biomes").pressed.emit()
@@ -439,6 +520,64 @@ func _run() -> void:
 	nested_wild_card = nested_wild_root.get_child(0)
 	_select_option(_first_option_button(nested_wild_card), "wild_flameling")
 	_check(pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "switching back to a wild encounter clears the error")
+	# Sub-biome prefabs and wild-bush prefabs.
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	var nested_prefab_add := _find_button(new_sub_card, "NestedAddList_prefabs")
+	_check(nested_prefab_add != null, "sub-biome embeds a nested prefab list editor")
+	nested_prefab_add.pressed.emit()
+	verdant = pack.get_content_def("biome", "verdant_meadow")
+	_check((verdant["sub_biomes"][2].get("prefabs", []) as Array).size() == 1 and not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "new sub-biome prefab entry requires an existing prefab")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	var prefabs_root := _find_button(new_sub_card, "NestedAddList_prefabs").get_parent()
+	var prefab_card: Node = prefabs_root.get_child(0)
+	var biome_prefab_option := _first_option_button(prefab_card)
+	_check(biome_prefab_option != null and _select_option(biome_prefab_option, "wild_bush_thicket"), "sub-biome prefab dropdown selects a Studio prefab")
+	_check(pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "sub-biome with a non-bush prefab validates")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	prefabs_root = _find_button(new_sub_card, "NestedAddList_prefabs").get_parent()
+	prefab_card = prefabs_root.get_child(0)
+	var bush_checkbox := _first_checkbox(prefab_card)
+	_check(bush_checkbox != null, "prefab entry exposes the wild-bush checkbox")
+	if bush_checkbox != null:
+		bush_checkbox.button_pressed = true
+		bush_checkbox.toggled.emit(true)
+	verdant = pack.get_content_def("biome", "verdant_meadow")
+	_check(bool(verdant["sub_biomes"][2]["prefabs"][0].get("has_wild_bushes", false)) and _has_error_in(pack.validate_content_entry("biome", "verdant_meadow"), "combat sauvage de buisson"), "wild bush prefab requires at least one wild bush encounter")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	prefabs_root = _find_button(new_sub_card, "NestedAddList_prefabs").get_parent()
+	prefab_card = prefabs_root.get_child(0)
+	var nested_bush_add := _find_button(prefab_card, "NestedAddList_bush_wild_encounters")
+	_check(nested_bush_add != null, "wild bush prefab exposes the bush encounter list")
+	nested_bush_add.pressed.emit()
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	prefabs_root = _find_button(new_sub_card, "NestedAddList_prefabs").get_parent()
+	prefab_card = prefabs_root.get_child(0)
+	var bush_root := _find_button(prefab_card, "NestedAddList_bush_wild_encounters").get_parent()
+	var bush_entry_card: Node = bush_root.get_child(0)
+	var bush_encounter_option := _first_option_button(bush_entry_card)
+	_check(bush_encounter_option != null and _select_option(bush_encounter_option, "wild_flameling"), "bush encounter dropdown selects a wild encounter")
+	_check(pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "sub-biome with a wild bush prefab and encounter validates")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	prefabs_root = _find_button(new_sub_card, "NestedAddList_prefabs").get_parent()
+	prefab_card = prefabs_root.get_child(0)
+	bush_root = _find_button(prefab_card, "NestedAddList_bush_wild_encounters").get_parent()
+	bush_entry_card = bush_root.get_child(0)
+	_select_option(_first_option_button(bush_entry_card), "trainer_lyra")
+	_check(_has_error_in(pack.validate_content_entry("biome", "verdant_meadow"), "n'est pas de type sauvage"), "bush encounter table rejects non-wild encounters")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	prefabs_root = _find_button(new_sub_card, "NestedAddList_prefabs").get_parent()
+	prefab_card = prefabs_root.get_child(0)
+	bush_root = _find_button(prefab_card, "NestedAddList_bush_wild_encounters").get_parent()
+	bush_entry_card = bush_root.get_child(0)
+	_select_option(_first_option_button(bush_entry_card), "wild_flameling")
+	_check(pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "switching bush encounter back to wild restores validity")
 	_find_button(biome_page._field_nodes["sub_biomes"]["custom"]["root"], "RemoveList_sub_biomes_2").pressed.emit()
 	_check((pack.get_content_def("biome", "verdant_meadow").get("sub_biomes", []) as Array).size() == 2 and pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "removing the test sub-biome restores the biome")
 	_check(biome_page.set_field_value("surface_voxel", "missing_voxel") and not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "biome surface voxel reference is validated")

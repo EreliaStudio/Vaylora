@@ -7,7 +7,10 @@ extends VoxelCreatorSchemaPage
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
-const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref"]
+const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board"]
+
+var _feat_selected_node_id := ""
+var _active_feat_graph = null
 
 
 func prepare_pack(p_pack: VoxelContentPack) -> void:
@@ -25,7 +28,7 @@ func _default_for_field(field: Dictionary) -> Variant:
 		"content_ref_list", "string_list":
 			var raw = field.get("default", [])
 			return (raw as Array).duplicate(true) if raw is Array else []
-		"list":
+		"list", "feat_board":
 			var raw_list = field.get("default", [])
 			return (raw_list as Array).duplicate(true) if raw_list is Array else []
 		"team_picker":
@@ -38,7 +41,7 @@ func _default_for_field(field: Dictionary) -> Variant:
 func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> Control:
 	var field_type := str(field.get("type", "string"))
 	match field_type:
-		"content_ref_list", "string_list", "list", "team_picker":
+		"content_ref_list", "string_list", "list", "team_picker", "feat_board":
 			var root := Ui.vbox(6)
 			root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			entry["custom"] = {
@@ -60,11 +63,19 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 			refresh_button.name = "RefreshPrefab_%s" % key
 			Icons.apply_icon(refresh_button, "open", "Actualiser la liste des prefabs", 16)
 			prefab_row.add_child(refresh_button)
+			var create_button: Button = null
+			if bool(field.get("allow_create", false)):
+				create_button = Ui.button("", false, false, true)
+				create_button.custom_minimum_size = Vector2(32, 30)
+				create_button.name = "CreatePrefab_%s" % key
+				Icons.apply_icon(create_button, "new", "Créer ce prefab dans le Studio", 16)
+				prefab_row.add_child(create_button)
 			entry["custom"] = {
 				"type": "prefab_ref",
 				"root": prefab_row,
 				"option": prefab_option,
 				"refresh": refresh_button,
+				"create": create_button,
 			}
 			prefab_option.item_selected.connect(func(_choice: int) -> void:
 				_store_field_value(key, VoxelCreatorUi.option_value(prefab_option), false)
@@ -74,6 +85,14 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 				_populate_prefab_option(entry, str(data.get(key, "")))
 				refresh_preview()
 			)
+			if create_button != null:
+				create_button.pressed.connect(func() -> void:
+					var prefix := str(field.get("new_prefab_prefix", "prefab_"))
+					var suffix := _selected_id if _selected_id != "" else "nouveau"
+					var suggested := VoxelContentPack.slug(prefix + suffix, "prefab")
+					if VayloraCreator.request_new_prefab(suggested):
+						notify_changed("Prefab « %s » créé — construisez-le puis enregistrez-le, revenez ici et actualisez la liste." % suggested, true)
+				)
 			return prefab_row
 	return super._build_field_control(key, field, entry)
 
@@ -93,7 +112,7 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 	match field_type:
 		"content_ref_list", "string_list":
 			state = _normalize_string_array(value)
-		"list":
+		"list", "feat_board":
 			state = (value as Array).duplicate(true) if value is Array else []
 		"team_picker":
 			state = _normalize_team_state(value, field)
@@ -123,7 +142,7 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 	match field_type:
 		"content_ref_list", "string_list":
 			return _normalize_string_array(value)
-		"list":
+		"list", "feat_board":
 			return (value as Array).duplicate(true) if value is Array else []
 		"team_picker":
 			return _normalize_team_state(value, field)
@@ -153,6 +172,8 @@ func _rebuild_custom(entry: Dictionary) -> void:
 			_populate_list_editor(entry, root)
 		"team_picker":
 			_populate_team_picker(entry, root)
+		"feat_board":
+			_populate_feat_board_editor(entry, root)
 
 
 func _commit_custom(entry: Dictionary) -> void:
@@ -197,6 +218,10 @@ func _populate_prefab_option(entry: Dictionary, current_value: String) -> void:
 	var option: OptionButton = custom.get("option")
 	if option == null:
 		return
+	_populate_prefab_choice_list(option, current_value)
+
+
+func _populate_prefab_choice_list(option: OptionButton, current_value: String) -> void:
 	option.clear()
 	option.clip_text = true
 	option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -220,6 +245,447 @@ func _populate_prefab_option(entry: Dictionary, current_value: String) -> void:
 		option.add_item("%s (introuvable)" % wanted)
 		option.set_item_metadata(option.item_count - 1, wanted)
 		VoxelCreatorUi.option_select(option, wanted)
+
+
+# ---------------------------------------------------------------------------
+# Feat Board graph field (embedded in species definitions)
+# ---------------------------------------------------------------------------
+
+func _default_feat_node(node_id: String, node_name: String, circle: int, kind: String, requires: Array = [], description: String = "") -> Dictionary:
+	return {
+		"id": node_id,
+		"name": node_name,
+		"circle": circle,
+		"kind": kind,
+		"description": description,
+		"requires": requires.duplicate(),
+		"ability": "",
+		"stat": "hp",
+		"modifier": 0.0,
+		"evolution_species": "",
+		"feat_conditions": [],
+	}
+
+
+func _feat_find_node(nodes: Array, node_id: String) -> Dictionary:
+	for node_variant in nodes:
+		if node_variant is Dictionary and str((node_variant as Dictionary).get("id", "")) == node_id:
+			return node_variant
+	return {}
+
+
+func _feat_would_create_cycle(nodes: Array, child_id: String, parent_id: String) -> bool:
+	# Adding child -> parent (child requires parent) cycles if parent already depends on child.
+	var stack: Array = [parent_id]
+	var visited: Dictionary = {}
+	while not stack.is_empty():
+		var current := str(stack.pop_back())
+		if current == child_id:
+			return true
+		if current == "" or visited.has(current):
+			continue
+		visited[current] = true
+		var node := _feat_find_node(nodes, current)
+		if node.is_empty():
+			continue
+		var reqs = node.get("requires", [])
+		if reqs is Array:
+			for req_variant in reqs:
+				stack.append(str(req_variant))
+	return false
+
+
+func _feat_node_children(nodes: Array, node_id: String) -> Array:
+	var children: Array = []
+	for node_variant in nodes:
+		if not (node_variant is Dictionary):
+			continue
+		var node: Dictionary = node_variant
+		var reqs = node.get("requires", [])
+		if reqs is Array and reqs.has(node_id):
+			children.append(str(node.get("id", "")))
+	return children
+
+
+func _populate_feat_board_editor(entry: Dictionary, root: VBoxContainer) -> void:
+	var field: Dictionary = entry.get("field", {})
+	var state: Array = entry["custom"]["state"]
+	for index in state.size():
+		if not (state[index] is Dictionary):
+			state[index] = {}
+	var wanted_ids: Array = []
+	for node_variant in state:
+		if node_variant is Dictionary:
+			wanted_ids.append(str((node_variant as Dictionary).get("id", "")))
+	if not wanted_ids.has(_feat_selected_node_id):
+		_feat_selected_node_id = ""
+		for node_variant in state:
+			if node_variant is Dictionary and int((node_variant as Dictionary).get("circle", 0)) == 0:
+				_feat_selected_node_id = str((node_variant as Dictionary).get("id", ""))
+				break
+		if _feat_selected_node_id == "" and not wanted_ids.is_empty():
+			_feat_selected_node_id = str(wanted_ids[0])
+	var summary_row := Ui.hbox(6)
+	var count_label := Ui.label("%d feat(s)" % state.size(), "BoldLabel")
+	count_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	summary_row.add_child(count_label)
+	var add_button := Ui.button("", false, false, true)
+	add_button.name = "FeatInspectorAddNode"
+	add_button.custom_minimum_size = Vector2(32, 30)
+	Icons.apply_icon(add_button, "new", "Ajouter un feat (relié au nœud sélectionné)", 16)
+	add_button.pressed.connect(func() -> void: feat_add_node())
+	summary_row.add_child(add_button)
+	var delete_button := Ui.button("", false, true)
+	delete_button.name = "FeatInspectorDeleteNode"
+	delete_button.custom_minimum_size = Vector2(32, 30)
+	Icons.apply_icon(delete_button, "delete", "Supprimer le feat sélectionné", 16)
+	delete_button.disabled = state.size() <= 1 or _feat_selected_node_id == ""
+	delete_button.pressed.connect(func() -> void: feat_remove_node(_feat_selected_node_id))
+	summary_row.add_child(delete_button)
+	root.add_child(summary_row)
+	if state.is_empty():
+		root.add_child(Ui.wrapped_muted("Aucun nœud de Feat Board : créez le nœud racine (cercle 0) puis ajoutez des feats reliés."))
+		return
+	var selector_row := Ui.hbox(4)
+	root.add_child(selector_row)
+	selector_row.add_child(Ui.muted("Nœud sélectionné"))
+	var selector := OptionButton.new()
+	selector.name = "FeatNodeSelector"
+	selector.focus_mode = Control.FOCUS_NONE
+	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for node_variant in state:
+		if not (node_variant is Dictionary):
+			continue
+		var node: Dictionary = node_variant
+		var node_id := str(node.get("id", ""))
+		var node_name := str(node.get("name", node_id))
+		selector.add_item("%s (%s) · cercle %d" % [node_name if node_name != "" else "(sans nom)", node_id if node_id != "" else "?", int(node.get("circle", 0))])
+		selector.set_item_metadata(selector.item_count - 1, node_id)
+	VoxelCreatorUi.option_select(selector, _feat_selected_node_id)
+	selector.item_selected.connect(func(_index: int) -> void:
+		select_feat_node(VoxelCreatorUi.option_value(selector))
+	)
+	selector_row.add_child(selector)
+	var selected_node := _feat_find_node(state, _feat_selected_node_id)
+	if selected_node.is_empty():
+		return
+	var item_fields: Array = field.get("item_fields", [])
+	for field_variant in item_fields:
+		if not (field_variant is Dictionary):
+			continue
+		var item_field: Dictionary = field_variant
+		var field_key := str(item_field.get("key", ""))
+		if field_key == "requires":
+			_build_feat_requires_editor(root, selected_node, state, entry)
+		else:
+			_build_record_fields(root, [item_field], selected_node, func() -> void: _commit_custom(entry))
+	root.add_child(Ui.wrapped_muted("Graphe : clic = sélectionner · glisser = déplacer · Maj+clic sur un autre nœud = ajouter/retirer un prérequis (le nœud sélectionné exige le nœud cliqué). Les liens sont stockés dans l'espèce (feat_nodes / requires)."))
+
+
+func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes: Array, entry: Dictionary) -> void:
+	var node_id := str(node.get("id", ""))
+	if not (node.get("requires", []) is Array):
+		node["requires"] = []
+	var requires: Array = node.get("requires", [])
+	var wrapper := Ui.vbox(3)
+	parent.add_child(wrapper)
+	wrapper.add_child(Ui.muted("Prérequis (liens du graphe)"))
+	var rows := Ui.vbox(4)
+	wrapper.add_child(rows)
+	for index in requires.size():
+		var parent_id := str(requires[index])
+		var row := Ui.hbox(4)
+		rows.add_child(row)
+		var option := OptionButton.new()
+		option.focus_mode = Control.FOCUS_NONE
+		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		option.name = "FeatRequireOption_%d" % index
+		var current_valid := false
+		for candidate_variant in nodes:
+			if not (candidate_variant is Dictionary):
+				continue
+			var candidate: Dictionary = candidate_variant
+			var candidate_id := str(candidate.get("id", ""))
+			if candidate_id == node_id:
+				continue
+			if _feat_would_create_cycle(nodes, node_id, candidate_id) and candidate_id != parent_id:
+				continue
+			option.add_item("%s (%s)" % [str(candidate.get("name", candidate_id)), candidate_id])
+			option.set_item_metadata(option.item_count - 1, candidate_id)
+			if candidate_id == parent_id:
+				current_valid = true
+		if parent_id != "" and not current_valid:
+			option.add_item("%s (introuvable)" % parent_id)
+			option.set_item_metadata(option.item_count - 1, parent_id)
+		VoxelCreatorUi.option_select(option, parent_id)
+		var row_index := index
+		option.item_selected.connect(func(_choice: int) -> void:
+			var current_requires: Array = node.get("requires", []) if node.get("requires", []) is Array else []
+			if row_index < current_requires.size():
+				current_requires[row_index] = VoxelCreatorUi.option_value(option)
+				node["requires"] = current_requires
+				_commit_custom(entry)
+				_rebuild_custom(entry)
+		)
+		row.add_child(option)
+		var remove_button := Ui.button("", false, true)
+		remove_button.custom_minimum_size = Vector2(30, 28)
+		remove_button.name = "FeatRemoveRequire_%d" % index
+		Icons.apply_icon(remove_button, "delete", "Retirer ce prérequis", 15)
+		remove_button.pressed.connect(func() -> void:
+			var current_requires: Array = node.get("requires", []) if node.get("requires", []) is Array else []
+			if row_index < current_requires.size():
+				current_requires.remove_at(row_index)
+				node["requires"] = current_requires
+				_commit_custom(entry)
+				_rebuild_custom(entry)
+		)
+		row.add_child(remove_button)
+	var candidates: Array = []
+	for candidate_variant in nodes:
+		if not (candidate_variant is Dictionary):
+			continue
+		var candidate: Dictionary = candidate_variant
+		var candidate_id := str(candidate.get("id", ""))
+		if candidate_id == "" or candidate_id == node_id or requires.has(candidate_id):
+			continue
+		if _feat_would_create_cycle(nodes, node_id, candidate_id):
+			continue
+		candidates.append(candidate_id)
+	var add_button := Ui.button("Ajouter un prérequis", false, false, true)
+	add_button.name = "FeatAddRequire"
+	add_button.disabled = candidates.is_empty()
+	add_button.pressed.connect(func() -> void:
+		var current_requires: Array = node.get("requires", []) if node.get("requires", []) is Array else []
+		for candidate_variant in nodes:
+			if not (candidate_variant is Dictionary):
+				continue
+			var candidate_id := str((candidate_variant as Dictionary).get("id", ""))
+			if candidate_id == "" or candidate_id == node_id or current_requires.has(candidate_id):
+				continue
+			if _feat_would_create_cycle(nodes, node_id, candidate_id):
+				continue
+			current_requires.append(candidate_id)
+			node["requires"] = current_requires
+			_commit_custom(entry)
+			_rebuild_custom(entry)
+			return
+	)
+	wrapper.add_child(add_button)
+	var children := _feat_node_children(nodes, node_id)
+	if not children.is_empty():
+		var names: Array = []
+		for child_id in children:
+			var child := _feat_find_node(nodes, str(child_id))
+			names.append(str(child.get("name", child_id)))
+		wrapper.add_child(Ui.wrapped_muted("Débloque : %s" % ", ".join(PackedStringArray(names))))
+
+
+func register_feat_graph(graph) -> void:
+	_active_feat_graph = graph
+	if graph != null and is_instance_valid(graph) and graph.has_method("set_selected_node"):
+		graph.set_selected_node(_feat_selected_node_id)
+
+
+func get_selected_feat_node_id() -> String:
+	return _feat_selected_node_id
+
+
+func _feat_nodes_from_record() -> Array:
+	var record := get_selected_data()
+	if record.is_empty():
+		return []
+	var nodes = record.get("feat_nodes", [])
+	return nodes if nodes is Array else []
+
+
+func select_feat_node(node_id: String) -> bool:
+	var nodes := _feat_nodes_from_record()
+	var found := false
+	for node_variant in nodes:
+		if node_variant is Dictionary and str((node_variant as Dictionary).get("id", "")) == node_id:
+			found = true
+			break
+	if not found:
+		return false
+	_feat_selected_node_id = node_id
+	var entry: Dictionary = _field_nodes.get("feat_nodes", {})
+	if not entry.is_empty() and entry.has("custom"):
+		_rebuild_custom(entry)
+		if _right_panel != null and _right_panel.get_child_count() > 0:
+			var inspector_scroll = _right_panel.get_child(0)
+			if inspector_scroll is ScrollContainer and entry.has("wrapper"):
+				(inspector_scroll as ScrollContainer).scroll_vertical = maxi(0, int((entry["wrapper"] as Control).position.y) - 8)
+	if _active_feat_graph != null and is_instance_valid(_active_feat_graph) and _active_feat_graph.has_method("set_selected_node"):
+		_active_feat_graph.set_selected_node(node_id)
+	return true
+
+
+func feat_add_node(parent_id: String = "") -> String:
+	if pack == null or _selected_id == "" or content_type != "species":
+		return ""
+	var nodes: Array = _feat_nodes_from_record().duplicate(true)
+	var parent_node: Dictionary = {}
+	if parent_id != "":
+		parent_node = _feat_find_node(nodes, parent_id)
+	if parent_node.is_empty() and _feat_selected_node_id != "":
+		parent_node = _feat_find_node(nodes, _feat_selected_node_id)
+	if parent_node.is_empty():
+		for node_variant in nodes:
+			if node_variant is Dictionary and int((node_variant as Dictionary).get("circle", 0)) == 0:
+				parent_node = node_variant
+				break
+	if parent_node.is_empty() and not nodes.is_empty() and nodes[0] is Dictionary:
+		parent_node = nodes[0]
+	var new_node: Dictionary
+	if nodes.is_empty():
+		new_node = _default_feat_node("root", "Forme de base", 0, "ability", [], "Forme de base et attaque de base.")
+	else:
+		var used_ids: Dictionary = {}
+		for node_variant in nodes:
+			if node_variant is Dictionary:
+				used_ids[str((node_variant as Dictionary).get("id", ""))] = true
+		var suffix := 1
+		while used_ids.has("feat_%d" % suffix):
+			suffix += 1
+		var new_id := "feat_%d" % suffix
+		var parent_value := str(parent_node.get("id", ""))
+		var parent_circle := int(parent_node.get("circle", 0))
+		new_node = _default_feat_node(new_id, "Nouveau feat", clampi(parent_circle + 1, 1, 8), "stat", [parent_value] if parent_value != "" else [])
+		new_node["stat"] = "hp"
+		new_node["modifier"] = 5.0
+		new_node["feat_conditions"] = [{"event": "damage_dealt", "count": 10, "scope": "cumulative", "target": "any", "optional": false}]
+	nodes.append(new_node)
+	var new_node_id := str(new_node.get("id", ""))
+	_feat_selected_node_id = new_node_id
+	set_field_value("feat_nodes", nodes)
+	return new_node_id
+
+
+func feat_remove_node(node_id: String) -> bool:
+	if pack == null or _selected_id == "" or content_type != "species":
+		return false
+	var nodes: Array = _feat_nodes_from_record().duplicate(true)
+	if nodes.size() <= 1:
+		return false
+	var removed_index := -1
+	for index in nodes.size():
+		if nodes[index] is Dictionary and str((nodes[index] as Dictionary).get("id", "")) == node_id:
+			removed_index = index
+			break
+	if removed_index < 0:
+		return false
+	nodes.remove_at(removed_index)
+	for node_variant in nodes:
+		if not (node_variant is Dictionary):
+			continue
+		var node: Dictionary = node_variant
+		var reqs = node.get("requires", [])
+		if reqs is Array and reqs.has(node_id):
+			var filtered: Array = []
+			for req in reqs:
+				if str(req) != node_id:
+					filtered.append(req)
+			node["requires"] = filtered
+	_feat_selected_node_id = ""
+	for node_variant in nodes:
+		if node_variant is Dictionary and int((node_variant as Dictionary).get("circle", 0)) == 0:
+			_feat_selected_node_id = str((node_variant as Dictionary).get("id", ""))
+			break
+	if _feat_selected_node_id == "" and nodes[0] is Dictionary:
+		_feat_selected_node_id = str((nodes[0] as Dictionary).get("id", ""))
+	set_field_value("feat_nodes", nodes)
+	return true
+
+
+func feat_link_nodes(child_id: String, parent_id: String) -> bool:
+	if pack == null or _selected_id == "" or content_type != "species":
+		return false
+	if child_id == "" or parent_id == "" or child_id == parent_id:
+		return false
+	var nodes: Array = _feat_nodes_from_record().duplicate(true)
+	var child := _feat_find_node(nodes, child_id)
+	if child.is_empty() or _feat_find_node(nodes, parent_id).is_empty():
+		return false
+	if not (child.get("requires", []) is Array):
+		child["requires"] = []
+	var requires: Array = child.get("requires", [])
+	if requires.has(parent_id):
+		return false
+	if _feat_would_create_cycle(nodes, child_id, parent_id):
+		notify_changed("Lien refusé : cycle dans le Feat Board.", false)
+		return false
+	requires.append(parent_id)
+	child["requires"] = requires
+	_feat_selected_node_id = child_id
+	set_field_value("feat_nodes", nodes)
+	return true
+
+
+func feat_unlink_nodes(child_id: String, parent_id: String) -> bool:
+	if pack == null or _selected_id == "" or content_type != "species":
+		return false
+	var nodes: Array = _feat_nodes_from_record().duplicate(true)
+	var child := _feat_find_node(nodes, child_id)
+	if child.is_empty() or not (child.get("requires", []) is Array):
+		return false
+	var requires: Array = child.get("requires", [])
+	if not requires.has(parent_id):
+		return false
+	var filtered: Array = []
+	for req in requires:
+		if str(req) != parent_id:
+			filtered.append(req)
+	child["requires"] = filtered
+	_feat_selected_node_id = child_id
+	set_field_value("feat_nodes", nodes)
+	return true
+
+
+func feat_toggle_link(child_id: String, other_id: String) -> bool:
+	var child := _feat_find_node(_feat_nodes_from_record(), child_id)
+	if child.is_empty():
+		return false
+	var reqs = child.get("requires", [])
+	if reqs is Array and reqs.has(other_id):
+		return feat_unlink_nodes(child_id, other_id)
+	return feat_link_nodes(child_id, other_id)
+
+
+func feat_set_positions(positions: Dictionary) -> bool:
+	if pack == null or _selected_id == "" or content_type != "species":
+		return false
+	var nodes: Array = _feat_nodes_from_record().duplicate(true)
+	var changed := false
+	for node_variant in nodes:
+		if not (node_variant is Dictionary):
+			continue
+		var node: Dictionary = node_variant
+		var node_id := str(node.get("id", ""))
+		if not positions.has(node_id):
+			continue
+		var point = positions[node_id]
+		if point is Vector2:
+			node["pos"] = [point.x, point.y]
+			changed = true
+		elif point is Array and (point as Array).size() >= 2 and (point[0] is int or point[0] is float) and (point[1] is int or point[1] is float):
+			node["pos"] = [float(point[0]), float(point[1])]
+			changed = true
+	if not changed:
+		return false
+	set_field_value("feat_nodes", nodes)
+	return true
+
+
+func feat_auto_layout() -> bool:
+	if pack == null or _selected_id == "" or content_type != "species":
+		return false
+	var nodes: Array = _feat_nodes_from_record().duplicate(true)
+	for node_variant in nodes:
+		if node_variant is Dictionary:
+			(node_variant as Dictionary).erase("pos")
+	set_field_value("feat_nodes", nodes)
+	return true
 
 
 # ---------------------------------------------------------------------------
@@ -633,6 +1099,36 @@ func _build_bound_control(field: Dictionary, get_value: Callable, set_value: Cal
 				set_value.call(VoxelCreatorUi.option_value(option))
 			)
 			return option
+		"prefab_ref":
+			var prefab_row := Ui.hbox(4)
+			var prefab_option := OptionButton.new()
+			prefab_option.focus_mode = Control.FOCUS_NONE
+			prefab_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			prefab_row.add_child(prefab_option)
+			_populate_prefab_choice_list(prefab_option, str(get_value.call()) if get_value.call() != null else "")
+			prefab_option.item_selected.connect(func(_int_index: int) -> void:
+				set_value.call(VoxelCreatorUi.option_value(prefab_option))
+			)
+			var prefab_refresh := Ui.button("", false, false, true)
+			prefab_refresh.custom_minimum_size = Vector2(30, 28)
+			Icons.apply_icon(prefab_refresh, "open", "Actualiser la liste des prefabs", 15)
+			prefab_refresh.pressed.connect(func() -> void:
+				_populate_prefab_choice_list(prefab_option, str(get_value.call()) if get_value.call() != null else "")
+			)
+			prefab_row.add_child(prefab_refresh)
+			if bool(field.get("allow_create", false)):
+				var prefab_create := Ui.button("", false, false, true)
+				prefab_create.custom_minimum_size = Vector2(30, 28)
+				Icons.apply_icon(prefab_create, "new", "Créer ce prefab dans le Studio", 15)
+				prefab_create.pressed.connect(func() -> void:
+					var prefix := str(field.get("new_prefab_prefix", "prefab_"))
+					var suffix := _selected_id if _selected_id != "" else "nouveau"
+					var suggested := VoxelContentPack.slug(prefix + suffix, "prefab")
+					if VayloraCreator.request_new_prefab(suggested):
+						notify_changed("Prefab « %s » créé — construisez-le puis enregistrez-le, revenez ici et actualisez la liste." % suggested, true)
+				)
+				prefab_row.add_child(prefab_create)
+			return prefab_row
 		"string_list":
 			return _build_nested_string_list(field, get_value, set_value, on_change)
 		"content_ref_list":

@@ -2,6 +2,41 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.1] — 2027-01-01
+
+- **Explicit Attaques page + richer attacks**: the former « Capacités » page/type is now
+  presented as **Attaques** (internal content id/folder stays `ability`/`abilities/` for
+  compatibility) and adds attack-specific fields: `damage_type` (physical/elemental/true),
+  `pattern` (single/line/cone/circle/cross), `accuracy` (0–100), `crit_allowed`, multi-hit
+  `hits` (1–10) and `status_chance` (0–100), with validators, builder defaults, preview rows
+  and updated starter attacks (cone/line patterns, accuracy/status chances).
+- **Feat Board as an embedded PoE-style graph**: species definitions keep `feat_nodes`
+  directly with `requires` links and optional `pos` [x, y]. The species preview hosts an
+  interactive `VayloraFeatBoardGraph`: radial tree auto-layout (circle 0 center, outer rings
+  ordered by parent angle), click to select, drag to move (bakes positions), Shift+click to
+  add/remove prerequisite links (cycles refused), toolbar add/delete/auto-layout, and an
+  inspector editing the selected node with prerequisite dropdown rows. Validators now reject
+  prerequisite cycles and invalid positions; adding a node creates a valid linked stat feat.
+- **Biome generation authoring**: ordered geological `strata` (name/voxel/thickness, 0 =
+  infinite last layer), multiple **Perlin height layers** (seed offset, frequency, octaves,
+  persistence, lacunarity, weight, offset), 5-voxel-tall height tiers
+  (`height_step` = 5, `base_height`, `height_levels`, resolved `level_heights`), stairs and
+  slope voxel palettes for level transitions, and weighted `road_blocks` + `road_width`.
+  Runtime helpers sample deterministic Perlin levels/heights/grids and pick stairs/slope
+  transition voxels. Preview draws a top-down 5-voxel height map with transition edges,
+  strata column and road block shares.
+- **Sub-biome prefabs + wild bushes**: prefab placement lists exist **only on sub-biomes**
+  (`prefab`, `weight`, `has_wild_bushes`, `bush_marker`, `bush_wild_encounters`). Wild-bush
+  prefabs require an existing prefab containing the marker tag and a non-empty wild-only bush
+  encounter table; a new seed prefab `wild_bush_thicket` (bush markers) is bundled and used
+  in Verdant sub-biomes. `VayloraContent.bush_prefabs_for()` resolves bush prefabs per badge.
+- **Arena interior prefab shortcut**: the required interior prefab picker now has a `+`
+  button that opens a new blank Studio Prefab document (plus refresh); validation still
+  rejects arenas without an existing interior prefab. Town/exterior/sub-biome prefabs also
+  get the create shortcut.
+- Tests: content **102** (+16), creator **214** (+35); full suite **316 assertions** green.
+  Fresh v03 screenshots (`docs/screenshots/vaylora_creator_v03/`, 14 captures).
+
 ## [0.1.0] — 2027-01-01
 
 - **Repository reset onto Godot Voxel Framework**: removed the Sparkle/CMake placeholder

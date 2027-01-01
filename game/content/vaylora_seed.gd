@@ -15,12 +15,18 @@ static func _ability(id: String, name: String, element: String, kind: String, ta
 		"element": element,
 		"kind": kind,
 		"target_type": target_type,
+		"damage_type": "elemental",
+		"pattern": "single",
 		"ap_cost": ap_cost,
 		"range_min": range_min,
 		"range_max": range_max,
 		"line_of_sight": false,
 		"area_radius": 0,
 		"power": power,
+		"accuracy": 100,
+		"crit_allowed": true,
+		"hits": 1,
+		"status_chance": 100,
 		"scaling_stat": scaling_stat,
 		"gauge_seconds": 0.0,
 		"gauge_percent": 0.0,
@@ -166,16 +172,19 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 	var defs := {
 		"strike": _ability("strike", "Frappe", "neutral", "damage", "enemy", 1, 1, 1, 30, "attack", {
 			"description": "Attaque de base au contact.",
+			"damage_type": "physical",
 		}),
 		"ember_spit": _ability("ember_spit", "Crachat de braise", "flame", "damage", "enemy", 2, 2, 5, 42, "attack", {
 			"description": "Projectile enflammé qui applique Brûlure.",
 			"line_of_sight": true,
+			"accuracy": 95,
 			"status_id": "burn",
 			"status_duration": 2,
+			"status_chance": 80,
 			"cooldown": 1,
 		}),
 		"bubble_jet": _ability("bubble_jet", "Jet d'écume", "tide", "damage", "enemy", 1, 1, 3, 32, "attack", {
-			"description": "Jet d'eau courts qui repousse la cible d'une tuile.",
+			"description": "Jet d'eau court qui repousse la cible d'une tuile.",
 			"push_distance": 1,
 		}),
 		"mend_aura": _ability("mend_aura", "Souffle réparateur", "leaf", "heal", "ally", 1, 0, 3, 28, "none", {
@@ -203,9 +212,12 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 		}),
 		"cinder_lash": _ability("cinder_lash", "Fouet de cendres", "flame", "damage", "enemy", 2, 1, 2, 48, "attack", {
 			"description": "Frappe en cône court et brûle les cibles touchées.",
+			"pattern": "cone",
 			"area_radius": 1,
+			"accuracy": 90,
 			"status_id": "burn",
 			"status_duration": 2,
+			"status_chance": 75,
 			"cooldown": 2,
 		}),
 		"root_snare": _ability("root_snare", "Ronces entravantes", "leaf", "debuff", "enemy", 1, 1, 3, 0, "none", {
@@ -215,8 +227,10 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 			"cooldown": 1,
 		}),
 		"light_pulse": _ability("light_pulse", "Impulsion lumineuse", "light", "damage", "enemy", 2, 1, 4, 38, "attack", {
-			"description": "Onde de lumière à moyenne portée.",
+			"description": "Onde de lumière en ligne à moyenne portée.",
+			"pattern": "line",
 			"line_of_sight": true,
+			"accuracy": 95,
 		}),
 	}
 	for id in defs:
@@ -283,7 +297,7 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"base_ability": "cinder_lash",
 			"capture_conditions": [
 				{"type": "hp_below", "value": "25", "description": "Réduire ses PV sous 25 %."},
-				{"type": "damaged_by_element", "value": "light", "description": "La toucher avec une capacité Lumière."},
+				{"type": "damaged_by_element", "value": "light", "description": "La toucher avec une attaque Lumière."},
 			],
 			"feat_nodes": [
 				_root_feat("Forme de base et Fouet de cendres."),
@@ -379,7 +393,7 @@ static func _seed_ai_profiles(pack: VoxelContentPack) -> void:
 	var defs := {
 		"wild_instinct": {
 			"name": "Instinct sauvage",
-			"description": "Comportement par défaut des créatures sauvages : attaque la cible la plus proche avec des capacités de base.",
+			"description": "Comportement par défaut des créatures sauvages : attaque la cible la plus proche avec ses attaques de base.",
 			"archetype": "opportunist",
 			"target_policy": "nearest",
 			"movement_policy": "approach",
@@ -698,6 +712,26 @@ static func _seed_biomes(pack: VoxelContentPack) -> void:
 		"surface_voxel": "grass",
 		"grass_tint": [0.42, 0.72, 0.35, 1.0],
 		"tree_density": 14,
+		"strata": [
+			{"name": "Humus", "voxel": "grass", "thickness": 1},
+			{"name": "Terre", "voxel": "dirt", "thickness": 4},
+			{"name": "Socle rocheux", "voxel": "stone", "thickness": 0},
+		],
+		"height_step": 5,
+		"base_height": 8,
+		"height_levels": 4,
+		"perlin_layers": [
+			{"seed_offset": 0, "frequency": 0.015, "octaves": 2, "persistence": 0.5, "lacunarity": 2.0, "weight": 1.0, "offset": 0.0},
+			{"seed_offset": 137, "frequency": 0.045, "octaves": 1, "persistence": 0.5, "lacunarity": 2.0, "weight": 0.35, "offset": 0.0},
+		],
+		"stairs_voxels": ["stairs_stone", "stairs_planks", "stairs_bricks"],
+		"slope_voxels": ["slope_stone", "slope_planks", "slope_bricks"],
+		"road_blocks": [
+			{"voxel": "planks", "weight": 2.0},
+			{"voxel": "slab_stone", "weight": 1.0},
+			{"voxel": "bricks", "weight": 1.0},
+		],
+		"road_width": 3,
 		"sub_biomes": [
 			{
 				"id": "meadow_commons",
@@ -713,6 +747,18 @@ static func _seed_biomes(pack: VoxelContentPack) -> void:
 					{"encounter": "wild_tidepup", "weight": 2.0, "min_badges": 0, "max_badges": 8, "time": "any", "weather": "any"},
 					{"encounter": "wild_mosspod", "weight": 1.0, "min_badges": 0, "max_badges": 8, "time": "night", "weather": "clear"},
 				],
+				"prefabs": [
+					{
+						"prefab": "wild_bush_thicket",
+						"weight": 1.5,
+						"has_wild_bushes": true,
+						"bush_marker": "bush",
+						"bush_wild_encounters": [
+							{"encounter": "wild_flameling", "weight": 3.0, "min_badges": 0, "max_badges": 8},
+							{"encounter": "wild_tidepup", "weight": 2.0, "min_badges": 0, "max_badges": 8},
+						],
+					},
+				],
 			},
 			{
 				"id": "meadow_thicket",
@@ -727,6 +773,18 @@ static func _seed_biomes(pack: VoxelContentPack) -> void:
 					{"encounter": "wild_tidepup", "weight": 2.5, "min_badges": 1, "max_badges": 8, "time": "any", "weather": "rain"},
 					{"encounter": "wild_mosspod", "weight": 2.0, "min_badges": 1, "max_badges": 8, "time": "any", "weather": "any"},
 				],
+				"prefabs": [
+					{
+						"prefab": "wild_bush_thicket",
+						"weight": 1.0,
+						"has_wild_bushes": true,
+						"bush_marker": "bush",
+						"bush_wild_encounters": [
+							{"encounter": "wild_tidepup", "weight": 2.5, "min_badges": 1, "max_badges": 8},
+							{"encounter": "wild_mosspod", "weight": 1.5, "min_badges": 1, "max_badges": 8},
+						],
+					},
+				],
 			},
 		],
 	})
@@ -739,6 +797,26 @@ static func _seed_biomes(pack: VoxelContentPack) -> void:
 		"surface_voxel": "sand",
 		"grass_tint": [0.72, 0.56, 0.4, 1.0],
 		"tree_density": 2,
+		"strata": [
+			{"name": "Cendre", "voxel": "sand", "thickness": 2},
+			{"name": "Roche moussue", "voxel": "moss_stone", "thickness": 3},
+			{"name": "Roche profonde", "voxel": "stone", "thickness": 0},
+		],
+		"height_step": 5,
+		"base_height": 10,
+		"height_levels": 5,
+		"perlin_layers": [
+			{"seed_offset": 211, "frequency": 0.018, "octaves": 3, "persistence": 0.55, "lacunarity": 2.0, "weight": 1.0, "offset": 0.0},
+			{"seed_offset": 307, "frequency": 0.06, "octaves": 2, "persistence": 0.45, "lacunarity": 2.0, "weight": 0.4, "offset": 0.0},
+		],
+		"stairs_voxels": ["stairs_bricks", "stairs_stone"],
+		"slope_voxels": ["slope_bricks", "slope_stone"],
+		"road_blocks": [
+			{"voxel": "bricks", "weight": 2.0},
+			{"voxel": "slab_stone", "weight": 2.0},
+			{"voxel": "stone", "weight": 1.0},
+		],
+		"road_width": 3,
 		"sub_biomes": [
 			{
 				"id": "cinder_slope",
@@ -753,6 +831,7 @@ static func _seed_biomes(pack: VoxelContentPack) -> void:
 					{"encounter": "wild_flameling", "weight": 3.0, "min_badges": 2, "max_badges": 8, "time": "any", "weather": "any"},
 					{"encounter": "wild_mosspod", "weight": 1.2, "min_badges": 2, "max_badges": 8, "time": "any", "weather": "any"},
 				],
+				"prefabs": [],
 			},
 			{
 				"id": "ember_scar",
@@ -767,6 +846,7 @@ static func _seed_biomes(pack: VoxelContentPack) -> void:
 					{"encounter": "wild_flameling", "weight": 2.0, "min_badges": 4, "max_badges": 8, "time": "night", "weather": "clear"},
 					{"encounter": "wild_mosspod", "weight": 1.0, "min_badges": 4, "max_badges": 8, "time": "any", "weather": "any"},
 				],
+				"prefabs": [],
 			},
 		],
 	})

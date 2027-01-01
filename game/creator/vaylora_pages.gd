@@ -46,12 +46,14 @@ static func _wrap(page_id: String, title: String, tooltip: String, order: int, c
 
 
 static func ability_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_ABILITY, "Nouvelle capacité", "ability", "Capacités", VayloraPreviews.ability_preview)
-	config["hint"] = "Définissez les capacités tactiques : coût AP, portée, dégâts/soin, statut et manipulation de la jauge de readiness."
+	var config := _common(D.TYPE_ABILITY, "Nouvelle attaque", "ability", "Attaques", VayloraPreviews.ability_preview)
+	config["hint"] = "Créez toutes les attaques et capacités actives : coût AP, portée et forme, dégâts, précision, critiques, multi-coups, statut, poussée et manipulation de la jauge de readiness."
 	config["fields"] = [
 		{"key": "element", "label": "Élément", "type": "option", "choices": D.ELEMENT_CHOICES, "default": "neutral", "section": "Identité"},
 		{"key": "kind", "label": "Type d'effet", "type": "option", "choices": D.ABILITY_KIND_CHOICES, "default": "damage"},
 		{"key": "target_type", "label": "Ciblage", "type": "option", "choices": D.TARGET_TYPE_CHOICES, "default": "enemy"},
+		{"key": "damage_type", "label": "Type de dégâts", "type": "option", "choices": D.DAMAGE_TYPE_CHOICES, "default": "elemental"},
+		{"key": "pattern", "label": "Forme d'attaque", "type": "option", "choices": D.ATTACK_PATTERN_CHOICES, "default": "single"},
 		{"key": "description", "label": "Description", "type": "text", "default": ""},
 		{"key": "ap_cost", "label": "Coût en AP", "type": "int", "min": 0, "max": 10, "default": 1, "section": "Effets"},
 		{"key": "range_min", "label": "Portée min", "type": "int", "min": 0, "max": 12, "default": 0},
@@ -60,19 +62,23 @@ static func ability_page_spec() -> Dictionary:
 		{"key": "area_radius", "label": "Rayon de zone", "type": "int", "min": 0, "max": 6, "default": 0},
 		{"key": "power", "label": "Puissance", "type": "int", "min": 0, "max": 999, "default": 30},
 		{"key": "scaling_stat", "label": "Statistique d'échelle", "type": "option", "choices": D.SCALING_STAT_CHOICES, "default": "attack"},
+		{"key": "accuracy", "label": "Précision", "type": "int", "min": 0, "max": 100, "default": 100, "suffix": " %"},
+		{"key": "crit_allowed", "label": "Critiques autorisés", "type": "bool", "default": true},
+		{"key": "hits", "label": "Nombre de coups", "type": "int", "min": 1, "max": 10, "default": 1},
 		{"key": "gauge_seconds", "label": "Jauge (secondes, signé)", "type": "float", "min": -30.0, "max": 30.0, "step": 0.1, "default": 0.0, "suffix": " s"},
 		{"key": "gauge_percent", "label": "Jauge (%, signé)", "type": "float", "min": -100.0, "max": 100.0, "step": 1.0, "default": 0.0, "suffix": " %"},
 		{"key": "status_id", "label": "Statut appliqué", "type": "string", "default": "", "placeholder": "ex. burn, guard, rooted"},
 		{"key": "status_duration", "label": "Durée du statut", "type": "int", "min": 1, "max": 20, "default": 1, "suffix": " tours"},
+		{"key": "status_chance", "label": "Chance d'appliquer le statut", "type": "int", "min": 0, "max": 100, "default": 100, "suffix": " %"},
 		{"key": "cooldown", "label": "Cooldown", "type": "int", "min": 0, "max": 20, "default": 0, "suffix": " tours"},
 		{"key": "push_distance", "label": "Distance de poussée", "type": "int", "min": 0, "max": 6, "default": 0, "suffix": " tuiles"},
 	]
-	return _wrap(D.PAGE_ABILITY, "Capacités", "Capacités tactiques : AP, portée, effets, statuts et jauge de readiness", 10, config)
+	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : AP, portée, forme, dégâts, précision, crits, multi-coups, statuts et jauge de readiness", 10, config)
 
 
 static func species_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèces", VayloraPreviews.species_preview)
-	config["hint"] = "Une espèce porte ses statistiques de base, sa capacité de base, ses conditions de capture tactiques et tout son Feat Board (cercles, nœuds, évolutions)."
+	config["hint"] = "Une espèce porte ses statistiques de base, son attaque de base, ses conditions de capture tactiques et tout son Feat Board (cercles, nœuds, évolutions)."
 	config["new_defaults"] = {
 		"base_form": "Nouvelle espèce",
 		"feat_nodes": [
@@ -106,7 +112,7 @@ static func species_page_spec() -> Dictionary:
 		{"key": "attack", "label": "Attaque", "type": "int", "min": 0, "max": 999, "default": 20},
 		{"key": "defense", "label": "Défense", "type": "int", "min": 0, "max": 999, "default": 14},
 		{"key": "crit_chance", "label": "Chance de critique (0–1)", "type": "float", "min": 0.0, "max": 1.0, "step": 0.01, "default": 0.05},
-		{"key": "base_ability", "label": "Capacité de base", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "section": "Combat et capture"},
+		{"key": "base_ability", "label": "Attaque de base", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "section": "Combat et capture"},
 		{
 			"key": "capture_conditions",
 			"label": "Conditions de capture",
@@ -124,15 +130,15 @@ static func species_page_spec() -> Dictionary:
 		},
 		{
 			"key": "feat_nodes",
-			"label": "Feat Board (nœuds)",
-			"type": "list",
+			"label": "Feat Board (graphe de déblocage)",
+			"type": "feat_board",
 			"item_title": "Nœud",
 			"item_title_field": "name",
 			"add_label": "Ajouter un nœud de feat",
 			"empty_text": "Aucun nœud de Feat Board (un nœud racine cercle 0 est requis).",
 			"section": "Feat Board",
 			"default": [],
-			"hint": "Cercle 0 = forme de base et capacité de base. Les nœuds de cercle > 0 requièrent un parent et au moins une condition de feat. Les évolutions sont irréversibles et mutuellement exclusives par cercle.",
+			"hint": "Feat Board intégré à l'espèce : graphe acyclique de nœuds reliés par des prérequis (comme un arbre de talents). Cercle 0 = forme de base et attaque de base ; les nœuds de cercle > 0 requièrent au moins un parent et une condition de feat. Les évolutions sont irréversibles et mutuellement exclusives par cercle.",
 			"item_fields": [
 				{"key": "id", "label": "Identifiant du nœud", "type": "string", "default": "", "placeholder": "root, ember_heart…"},
 				{"key": "name", "label": "Nom", "type": "string", "default": "Nouveau nœud"},
@@ -147,7 +153,7 @@ static func species_page_spec() -> Dictionary:
 					"add_label": "Ajouter un prérequis",
 					"default": [],
 				},
-				{"key": "ability", "label": "Capacité débloquée", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "hint": "Obligatoire pour un nœud capacité hors racine ; vide en cercle 0 = capacité de base."},
+				{"key": "ability", "label": "Attaque débloquée", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "hint": "Obligatoire pour un nœud attaque hors racine ; vide en cercle 0 = attaque de base."},
 				{"key": "stat", "label": "Statistique (nœud stat)", "type": "option", "choices": D.FEAT_STAT_CHOICES, "default": "hp"},
 				{"key": "modifier", "label": "Modificateur", "type": "float", "min": -999.0, "max": 999.0, "step": 0.1, "default": 0.0},
 				{"key": "evolution_species", "label": "Espèce d'évolution", "type": "content_ref", "content": D.TYPE_SPECIES, "default": ""},
@@ -206,7 +212,7 @@ static func creature_page_spec() -> Dictionary:
 
 static func ai_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_AI, "Nouvelle IA", "ai", "IA", VayloraPreviews.ai_preview)
-	config["hint"] = "Un profil d'IA décrit une politique tactique réutilisable par plusieurs créatures uniques : ciblage, déplacement, réserves d'AP/MP, readiness, capture et règles de capacité."
+	config["hint"] = "Un profil d'IA décrit une politique tactique réutilisable par plusieurs créatures uniques : ciblage, déplacement, réserves d'AP/MP, readiness, capture et règles d'attaque."
 	config["fields"] = [
 		{"key": "archetype", "label": "Archétype", "type": "option", "choices": D.AI_ARCHETYPE_CHOICES, "default": "aggressive", "section": "Identité"},
 		{"key": "description", "label": "Description", "type": "text", "default": ""},
@@ -227,17 +233,17 @@ static func ai_page_spec() -> Dictionary:
 		{"key": "capture_behavior", "label": "Comportement face aux cibles de capture", "type": "option", "choices": D.AI_CAPTURE_CHOICES, "default": "ignore"},
 		{
 			"key": "ability_rules",
-			"label": "Règles de capacité",
+			"label": "Règles d'attaque",
 			"type": "list",
 			"item_title": "Règle",
-			"add_label": "Ajouter une règle de capacité",
-			"empty_text": "Aucune règle de capacité : l'action de repli est utilisée.",
-			"section": "Règles de capacité",
+			"add_label": "Ajouter une règle d'attaque",
+			"empty_text": "Aucune règle d'attaque : l'action de repli est utilisée.",
+			"section": "Règles d'attaque",
 			"max_items": 32,
 			"default": [],
 			"hint": "Les règles sont évaluées par priorité décroissante. Le seuil sert aux conditions chiffrées (% de PV, nombre d'ennemis).",
 			"item_fields": [
-				{"key": "ability", "label": "Capacité", "type": "content_ref", "content": D.TYPE_ABILITY, "default": ""},
+				{"key": "ability", "label": "Attaque", "type": "content_ref", "content": D.TYPE_ABILITY, "default": ""},
 				{"key": "priority", "label": "Priorité (0–100)", "type": "int", "min": 0, "max": 100, "default": 50},
 				{"key": "condition", "label": "Condition", "type": "option", "choices": D.AI_RULE_CONDITION_CHOICES, "default": "always"},
 				{"key": "threshold", "label": "Seuil", "type": "int", "min": 0, "max": 100, "default": 0},
@@ -289,9 +295,9 @@ static func arena_page_spec() -> Dictionary:
 		{"key": "theme_color", "label": "Couleur de thème", "type": "color", "alpha": true, "default": [0.95, 0.4, 0.2, 1.0]},
 		{"key": "music", "label": "Musique", "type": "string", "default": ""},
 		{"key": "order_index", "label": "Ordre", "type": "int", "min": 0, "max": 999, "default": 1},
-		{"key": "interior_prefab", "label": "Prefab intérieur du bâtiment", "type": "prefab_ref", "default": "", "section": "Bâtiment (prefab)", "hint": "Liste les prefabs de %s. Créez/éditez le prefab dans un document Prefab du Studio puis actualisez." % D.prefab_dir},
+		{"key": "interior_prefab", "label": "Prefab intérieur du bâtiment", "type": "prefab_ref", "default": "", "allow_create": true, "new_prefab_prefix": "arena_interior_", "section": "Bâtiment (prefab)", "hint": "Obligatoire : l'intérieur de l'arène est un prefab du Studio (blocs + marqueurs). Utilisez + pour créer un document Prefab, ou actualisez la liste après sauvegarde."},
 		{"key": "interior_marker", "label": "Marqueur d'entrée", "type": "string", "default": "entry"},
-		{"key": "exterior_prefab", "label": "Prefab extérieur (optionnel)", "type": "prefab_ref", "default": ""},
+		{"key": "exterior_prefab", "label": "Prefab extérieur (optionnel)", "type": "prefab_ref", "default": "", "allow_create": true, "new_prefab_prefix": "arena_exterior_"},
 	]
 	return _wrap(D.PAGE_ARENA, "Arènes", "Arènes : badge, champion, ville et prefab intérieur du bâtiment", 60, config, 420)
 
@@ -309,7 +315,7 @@ static func town_page_spec() -> Dictionary:
 		{"key": "theme_color", "label": "Couleur de thème", "type": "color", "alpha": true, "default": [0.95, 0.65, 0.25, 1.0]},
 		{"key": "music", "label": "Musique", "type": "string", "default": ""},
 		{"key": "order_index", "label": "Ordre", "type": "int", "min": 0, "max": 999, "default": 1},
-		{"key": "prefab", "label": "Prefab de ville", "type": "prefab_ref", "default": "", "section": "Prefab et routes"},
+		{"key": "prefab", "label": "Prefab de ville", "type": "prefab_ref", "default": "", "allow_create": true, "new_prefab_prefix": "town_", "section": "Prefab et routes"},
 		{
 			"key": "connections",
 			"label": "Connexions de routes",
@@ -326,7 +332,8 @@ static func town_page_spec() -> Dictionary:
 
 static func biome_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_BIOME, "Nouveau biome", "biome", "Biomes", VayloraPreviews.biome_preview)
-	config["hint"] = "Un biome contient des sous-biomes. Chaque sous-biome définit son poids, sa plage de badges, son taux de rencontre et ses combats sauvages (rencontres de type sauvage uniquement)."
+	config["hint"] = "Un biome définit ses strates géologiques, ses couches de Perlin pour la hauteur (paliers de 5 voxels par défaut avec escaliers et pentes), ses blocs de route, puis ses sous-biomes avec leurs combats sauvages et leurs prefabs (dont les buissons à rencontres sauvages)."
+	var default_perlin := {"seed_offset": 0, "frequency": 0.02, "octaves": 2, "persistence": 0.5, "lacunarity": 2.0, "weight": 1.0, "offset": 0.0}
 	var default_sub_biome := {
 		"id": "sub_biome_1",
 		"name": "Sous-biome 1",
@@ -337,8 +344,24 @@ static func biome_page_spec() -> Dictionary:
 		"encounter_rate": 18.0,
 		"surface_voxel": "",
 		"wild_encounters": [],
+		"prefabs": [],
 	}
-	config["new_defaults"] = {"sub_biomes": [default_sub_biome.duplicate(true)]}
+	config["new_defaults"] = {
+		"height_step": 5,
+		"base_height": 8,
+		"height_levels": 4,
+		"strata": [
+			{"name": "Humus", "voxel": "grass", "thickness": 1},
+			{"name": "Terre", "voxel": "dirt", "thickness": 4},
+			{"name": "Roche", "voxel": "stone", "thickness": 0},
+		],
+		"perlin_layers": [default_perlin.duplicate(true)],
+		"stairs_voxels": ["stairs_stone"],
+		"slope_voxels": ["slope_stone"],
+		"road_blocks": [{"voxel": "planks", "weight": 1.0}],
+		"road_width": 3,
+		"sub_biomes": [default_sub_biome.duplicate(true)],
+	}
 	config["fields"] = [
 		{"key": "temperature", "label": "Température (-1 à 1)", "type": "float", "min": -1.0, "max": 1.0, "step": 0.05, "default": 0.4, "section": "Climat"},
 		{"key": "humidity", "label": "Humidité (0 à 1)", "type": "float", "min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5},
@@ -348,6 +371,63 @@ static func biome_page_spec() -> Dictionary:
 		{"key": "tree_density", "label": "Densité d'arbres (0–64)", "type": "int", "min": 0, "max": 64, "default": 12},
 		{"key": "description", "label": "Description", "type": "text", "default": ""},
 		{
+			"key": "strata",
+			"label": "Strates géologiques",
+			"type": "list",
+			"item_title": "Strate",
+			"item_title_field": "name",
+			"add_label": "Ajouter une strate",
+			"empty_text": "Aucune strate (au moins une requise, de haut en bas).",
+			"section": "Strates géologiques",
+			"default": [],
+			"hint": "Strates ordonnées de haut en bas. L'épaisseur est en voxels ; 0 = strate infinie, autorisée uniquement en dernière position.",
+			"item_fields": [
+				{"key": "name", "label": "Nom de la strate", "type": "string", "default": "Nouvelle strate"},
+				{"key": "voxel", "label": "Voxel", "type": "content_ref", "content": "voxel", "default": ""},
+				{"key": "thickness", "label": "Épaisseur (0 = infinie)", "type": "int", "min": 0, "max": 256, "default": 1},
+			],
+		},
+		{"key": "height_step", "label": "Hauteur d'un palier (5 voxels recommandé)", "type": "int", "min": 1, "max": 16, "default": 5, "suffix": " voxels", "section": "Relief (Perlin, escaliers, pentes)"},
+		{"key": "base_height", "label": "Hauteur de base (niveau 0)", "type": "int", "min": 0, "max": 128, "default": 8},
+		{"key": "height_levels", "label": "Nombre de paliers de hauteur", "type": "int", "min": 1, "max": 12, "default": 4},
+		{
+			"key": "perlin_layers",
+			"label": "Couches de Perlin (hauteur)",
+			"type": "list",
+			"item_title": "Perlin",
+			"add_label": "Ajouter une couche de Perlin",
+			"empty_text": "Aucune couche de Perlin (au moins une requise).",
+			"default": [],
+			"hint": "Les couches sont combinées par moyenne pondérée puis quantifiées en paliers de height_step voxels (5 par défaut).",
+			"item_fields": [
+				{"key": "seed_offset", "label": "Décalage de graine", "type": "int", "min": -100000, "max": 100000, "default": 0},
+				{"key": "frequency", "label": "Fréquence / scale", "type": "float", "min": 0.0001, "max": 1.0, "step": 0.001, "default": 0.02},
+				{"key": "octaves", "label": "Octaves", "type": "int", "min": 1, "max": 8, "default": 2},
+				{"key": "persistence", "label": "Persistance", "type": "float", "min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5},
+				{"key": "lacunarity", "label": "Lacunarité", "type": "float", "min": 1.0, "max": 4.0, "step": 0.05, "default": 2.0},
+				{"key": "weight", "label": "Poids", "type": "float", "min": -10.0, "max": 10.0, "step": 0.05, "default": 1.0},
+				{"key": "offset", "label": "Décalage", "type": "float", "min": -1.0, "max": 1.0, "step": 0.05, "default": 0.0},
+			],
+		},
+		{"key": "stairs_voxels", "label": "Voxels d'escalier (montée/descente)", "type": "content_ref_list", "content": "voxel", "add_label": "Ajouter un escalier", "empty_text": "Aucun voxel d'escalier.", "default": []},
+		{"key": "slope_voxels", "label": "Voxels de pente (rampes)", "type": "content_ref_list", "content": "voxel", "add_label": "Ajouter une pente", "empty_text": "Aucun voxel de pente.", "default": []},
+		{"key": "road_width", "label": "Largeur des routes", "type": "int", "min": 1, "max": 9, "default": 3, "suffix": " tuiles", "section": "Routes"},
+		{
+			"key": "road_blocks",
+			"label": "Blocs pour les routes",
+			"type": "list",
+			"item_title": "Bloc de route",
+			"item_title_field": "voxel",
+			"add_label": "Ajouter un bloc de route",
+			"empty_text": "Aucun bloc de route (au moins un requis).",
+			"default": [],
+			"hint": "Blocs pondérés utilisés par le générateur pour tracer les routes du biome.",
+			"item_fields": [
+				{"key": "voxel", "label": "Voxel de route", "type": "content_ref", "content": "voxel", "default": ""},
+				{"key": "weight", "label": "Poids", "type": "float", "min": 0.001, "max": 1000.0, "step": 0.05, "default": 1.0},
+			],
+		},
+		{
 			"key": "sub_biomes",
 			"label": "Sous-biomes",
 			"type": "list",
@@ -355,7 +435,7 @@ static func biome_page_spec() -> Dictionary:
 			"item_title_field": "name",
 			"add_label": "Ajouter un sous-biome",
 			"empty_text": "Aucun sous-biome (au moins un requis).",
-			"section": "Sous-biomes et combats sauvages",
+			"section": "Sous-biomes, combats sauvages et prefabs",
 			"default": [default_sub_biome.duplicate(true)],
 			"item_fields": [
 				{"key": "id", "label": "Identifiant du sous-biome", "type": "string", "default": "sub_biome", "placeholder": "ex. meadow_commons"},
@@ -384,10 +464,42 @@ static func biome_page_spec() -> Dictionary:
 						{"key": "weather", "label": "Météo", "type": "option", "choices": D.ENCOUNTER_WEATHER_CHOICES, "default": "any"},
 					],
 				},
+				{
+					"key": "prefabs",
+					"label": "Prefabs du sous-biome",
+					"type": "list",
+					"item_title": "Prefab",
+					"item_title_field": "prefab",
+					"add_label": "Ajouter un prefab au sous-biome",
+					"empty_text": "Aucun prefab dans ce sous-biome.",
+					"default": [],
+					"hint": "Prefabs placés uniquement dans ce sous-biome. Pour un buisson à rencontre sauvage, activez has_wild_bushes : le prefab doit contenir un marqueur bush_marker et les combats doivent être de type sauvage.",
+					"item_fields": [
+						{"key": "prefab", "label": "Prefab", "type": "prefab_ref", "default": "", "allow_create": true, "new_prefab_prefix": "subbiome_"},
+						{"key": "weight", "label": "Poids de placement", "type": "float", "min": 0.001, "max": 1000.0, "step": 0.05, "default": 1.0},
+						{"key": "has_wild_bushes", "label": "Contient des buissons à rencontres sauvages", "type": "bool", "default": false},
+						{"key": "bush_marker", "label": "Marqueur de buisson dans le prefab", "type": "string", "default": "bush", "placeholder": "bush"},
+						{
+							"key": "bush_wild_encounters",
+							"label": "Combats sauvages des buissons",
+							"type": "list",
+							"item_title": "Combat de buisson",
+							"add_label": "Ajouter un combat de buisson",
+							"empty_text": "Aucun combat de buisson.",
+							"default": [],
+							"item_fields": [
+								{"key": "encounter", "label": "Combat sauvage", "type": "content_ref", "content": D.TYPE_ENCOUNTER, "default": ""},
+								{"key": "weight", "label": "Poids", "type": "float", "min": 0.001, "max": 1000.0, "step": 0.05, "default": 1.0},
+								{"key": "min_badges", "label": "Badges min", "type": "int", "min": 0, "max": D.MAX_BADGES, "default": 0},
+								{"key": "max_badges", "label": "Badges max", "type": "int", "min": 0, "max": D.MAX_BADGES, "default": D.MAX_BADGES},
+							],
+						},
+					],
+				},
 			],
 		},
 	]
-	return _wrap(D.PAGE_BIOME, "Biomes", "Biomes et sous-biomes : climat, surface et combats sauvages par sous-biome", 80, config, 430)
+	return _wrap(D.PAGE_BIOME, "Biomes", "Biomes : strates, Perlin/hauteur 5 voxels, escaliers/pentes, routes, sous-biomes et prefabs à buissons sauvages", 80, config, 450)
 
 
 static func region_page_spec() -> Dictionary:

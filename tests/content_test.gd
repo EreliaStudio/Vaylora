@@ -63,7 +63,13 @@ func _run() -> void:
 	_check(pack.get_content_defs("arena").size() == 1 and pack.get_content_defs("town").size() == 1, "starter arena and town seeded")
 	_check(pack.get_content_defs("biome").size() == 2 and pack.get_content_defs("region").size() == 1, "2 starter biomes and 1 region seeded")
 	_check(pack.get_content_defs("entity").size() >= 3, "starter visual entities seeded")
-	_check(VayloraDefs.prefab_exists("arena_ember_hall_interior") and VayloraDefs.prefab_exists("town_hearthvale_square"), "bundled seed prefabs copied to the prefab directory")
+	_check(VayloraDefs.prefab_exists("arena_ember_hall_interior") and VayloraDefs.prefab_exists("town_hearthvale_square") and VayloraDefs.prefab_exists("wild_bush_thicket"), "bundled seed prefabs copied to the prefab directory")
+	var bush_prefab := VayloraDefs.load_prefab("wild_bush_thicket")
+	var bush_marker_found := false
+	for marker in bush_prefab.get("markers", []):
+		if marker is Dictionary and str(marker.get("tag", "")) == "bush":
+			bush_marker_found = true
+	_check(bush_marker_found, "wild bush prefab contains a bush marker for wild encounters")
 	_check(FileAccess.file_exists(prefab_dir.path_join("arena_ember_hall_interior.json")), "arena interior prefab file exists on disk")
 	_check(pack.validate().is_empty(), "seeded pack validates with zero errors")
 	VayloraContent.install(pack, true)
@@ -75,6 +81,9 @@ func _run() -> void:
 	var snapshot := pack.build_snapshot(true)
 	var custom: Dictionary = snapshot.get("custom", {})
 	_check(custom.has("species") and custom.has("encounter") and custom.has("biome") and custom.has("arena") and custom.has("region"), "snapshot exposes every Vaylora custom type under custom")
+	var built_attack: Dictionary = pack.build_content("ability", "ember_spit")
+	_check(built_attack.get("pattern", "") == "single" and built_attack.get("damage_type", "") == "elemental" and int(built_attack.get("accuracy", 0)) == 95 and int(built_attack.get("hits", 0)) == 1 and int(built_attack.get("status_chance", 0)) == 80 and bool(built_attack.get("crit_allowed", false)), "attack builder normalizes damage type, pattern, accuracy, crit flag, hits and status chance")
+	_check(pack.get_content_def("ability", "cinder_lash").get("pattern", "") == "cone" and pack.get_content_def("ability", "light_pulse").get("pattern", "") == "line", "starter attacks expose varied attack patterns")
 	var built_species: Dictionary = custom["species"].get("flameling", {})
 	_check(built_species.get("base_stats", {}).get("readiness_seconds", 0.0) == 4.2 and built_species.get("feat_index", {}).has("ember_heart"), "species builder resolves base stats and feat index")
 	_check(built_species.get("feat_index", {}).get("root", {}).get("ability", "") == "ember_spit", "root feat ability resolves to the species base ability")
@@ -100,6 +109,27 @@ func _run() -> void:
 	_check(arena_built.get("prefab_bounds", {}).has("min") and arena_built.get("prefab_bounds", {}).has("max"), "arena builder computes prefab bounds")
 	var biome_built: Dictionary = pack.build_content("biome", "verdant_meadow")
 	_check(biome_built.get("sub_biome_count", 0) == 2 and biome_built.get("wild_encounter_count", 0) == 5, "biome builder aggregates sub-biomes and wild encounters")
+	_check(biome_built.get("height_step", 0) == 5 and biome_built.get("level_heights", []) == [8, 13, 18, 23], "biome builder resolves 5-voxel height tiers [8, 13, 18, 23]")
+	_check((biome_built.get("strata", []) as Array).size() == 3 and bool(biome_built["strata"][2].get("infinite", false)) and int(biome_built.get("strata_finite_depth", 0)) == 5, "biome builder normalizes geological strata and finite depth")
+	_check((biome_built.get("perlin_layers", []) as Array).size() == 2 and (biome_built.get("stairs_voxels", []) as Array).size() == 3 and (biome_built.get("slope_voxels", []) as Array).size() == 3, "biome builder keeps Perlin layers, stairs and slope voxels")
+	_check((biome_built.get("road_blocks", []) as Array).size() == 3 and is_equal_approx(float(biome_built.get("total_road_weight", 0.0)), 4.0) and int(biome_built.get("road_width", 0)) == 3, "biome builder aggregates weighted road blocks")
+	var meadow_commons_built: Dictionary = biome_built["sub_biomes"][0]
+	_check((meadow_commons_built.get("prefabs", []) as Array).size() == 1 and bool(meadow_commons_built["prefabs"][0].get("has_wild_bushes", false)) and bool(meadow_commons_built["prefabs"][0].get("bush_marker_found", false)) and (meadow_commons_built["prefabs"][0].get("bush_wild_encounters", []) as Array).size() == 2, "sub-biome builder resolves prefabs, bush marker and bush wild encounters")
+	_check(not biome_built.has("prefabs") and (biome_built["sub_biomes"][1].get("prefabs", []) as Array).size() == 1, "prefabs live only on sub-biomes")
+	var sample_level := VayloraContent.sample_biome_level(biome_built, 12.0, 34.0, 2027)
+	_check(sample_level == VayloraContent.sample_biome_level(biome_built, 12.0, 34.0, 2027) and sample_level >= 0 and sample_level < 4, "biome Perlin level sampling is deterministic and bounded")
+	var grid_levels := VayloraContent.sample_biome_level_grid(biome_built, 56, 22, 4.0, 0.0, 0.0, 2027)
+	var distinct_levels: Dictionary = {}
+	var heights_match := true
+	var allowed_heights: Array = biome_built.get("level_heights", [])
+	for row in grid_levels:
+		for level_value in row:
+			distinct_levels[int(level_value)] = true
+			if not allowed_heights.has(int(biome_built.get("base_height", 8)) + int(level_value) * int(biome_built.get("height_step", 5))):
+				heights_match = false
+	_check(distinct_levels.size() >= 2 and heights_match, "height grid produces multiple 5-voxel tiers and only authored heights")
+	_check(VayloraContent.choose_level_transition(biome_built, 0, 0).get("kind", "") == "flat" and VayloraContent.choose_level_transition(biome_built, 0, 1, 0).get("kind", "") == "slope" and VayloraContent.choose_level_transition(biome_built, 0, 1, 1).get("kind", "") == "stairs" and int(VayloraContent.choose_level_transition(biome_built, 0, 2, 1).get("rise", 0)) == 10, "level transition helper picks slopes/stairs with height rise")
+	_check(VayloraContent.bush_prefabs_for(meadow_commons_built, 3).size() == 1 and (VayloraContent.bush_prefabs_for(meadow_commons_built, 3)[0].get("bush_wild_encounters", []) as Array).size() == 2, "bush_prefabs_for exposes wild-bush prefabs and encounters")
 	var town_built: Dictionary = pack.build_content("town", "hearthvale")
 	_check(str(town_built.get("biome_name", "")) == "Prairies de Verdant" and str(town_built.get("arena_name", "")) == "Halle de Braise" and bool(town_built.get("prefab_ok", false)), "town builder resolves biome/arena names and prefab")
 	var region_built: Dictionary = pack.build_content("region", "vaylora_heartlands")
@@ -165,20 +195,22 @@ func _run() -> void:
 
 	# Ability
 	pack.set_content_def("ability", "test_bad_ability", {
-		"name": "", "element": "fire", "kind": "nuke", "target_type": "world", "ap_cost": 11,
-		"range_min": 5, "range_max": 2, "line_of_sight": "yes", "area_radius": 9, "power": -1,
-		"scaling_stat": "luck", "gauge_seconds": 50.0, "gauge_percent": 150.0, "status_id": "burn",
-		"status_duration": 0, "cooldown": 25, "push_distance": 9,
+		"name": "", "element": "fire", "kind": "nuke", "target_type": "world", "damage_type": "sound",
+		"pattern": "spiral", "ap_cost": 11, "range_min": 5, "range_max": 2, "line_of_sight": "yes",
+		"area_radius": 9, "power": -1, "accuracy": 150, "crit_allowed": "yes", "hits": 0,
+		"status_chance": -1, "scaling_stat": "luck", "gauge_seconds": 50.0, "gauge_percent": 150.0,
+		"status_id": "burn", "status_duration": 0, "cooldown": 25, "push_distance": 9,
 	})
 	var errs := pack.validate_content_entry("ability", "test_bad_ability")
-	_check(errs.size() >= 15 and _has_error(errs, "nom") and _has_error(errs, "Élément invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and (_has_error(errs, "Statut") or _has_error(errs, "statut")), "ability validator rejects every invalid field")
+	_check(errs.size() >= 21 and _has_error(errs, "nom") and _has_error(errs, "Élément invalide") and _has_error(errs, "Type d'attaque invalide") and _has_error(errs, "Type de dégâts invalide") and _has_error(errs, "Forme d'attaque invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and _has_error(errs, "précision") and _has_error(errs, "nombre de coups") and _has_error(errs, "chance de statut") and (_has_error(errs, "Statut") or _has_error(errs, "statut")), "attack validator rejects every invalid field")
 	pack.set_content_def("ability", "test_bad_ability", {
-		"name": "Valide", "element": "neutral", "kind": "damage", "target_type": "enemy", "ap_cost": 1,
-		"range_min": 0, "range_max": 1, "line_of_sight": false, "area_radius": 0, "power": 10,
+		"name": "Valide", "element": "neutral", "kind": "damage", "target_type": "enemy", "damage_type": "physical",
+		"pattern": "line", "ap_cost": 1, "range_min": 0, "range_max": 1, "line_of_sight": false,
+		"area_radius": 0, "power": 10, "accuracy": 85, "crit_allowed": false, "hits": 2, "status_chance": 50,
 		"scaling_stat": "attack", "gauge_seconds": 0.0, "gauge_percent": 0.0, "status_id": "",
 		"status_duration": 1, "cooldown": 0, "push_distance": 0,
 	})
-	_check(pack.validate_content_entry("ability", "test_bad_ability").is_empty(), "ability validator accepts a corrected entry")
+	_check(pack.validate_content_entry("ability", "test_bad_ability").is_empty(), "attack validator accepts a corrected entry")
 	pack.delete_content("ability", "test_bad_ability")
 
 	# AI profile
@@ -191,7 +223,7 @@ func _run() -> void:
 		"ability_rules": [{"ability": "nope", "priority": 200, "condition": "whenever", "threshold": -1}],
 	})
 	errs = pack.validate_content_entry("ai_profile", "test_bad_ai")
-	_check(errs.size() >= 14 and _has_error(errs, "nom") and _has_error(errs, "Archétype") and _has_error(errs, "capacité introuvable") and _has_error(errs, "priorité"), "AI validator rejects invalid options and rules")
+	_check(errs.size() >= 14 and _has_error(errs, "nom") and _has_error(errs, "Archétype") and _has_error(errs, "attaque introuvable") and _has_error(errs, "priorité"), "AI validator rejects invalid options and rules")
 	pack.set_content_def("ai_profile", "test_bad_ai", {
 		"name": "Valide", "archetype": "aggressive", "target_policy": "nearest", "movement_policy": "approach",
 		"preferred_range_min": 1, "preferred_range_max": 2, "ap_reserve": 0, "mp_reserve": 0,
@@ -214,7 +246,7 @@ func _run() -> void:
 		],
 	})
 	errs = pack.validate_content_entry("species", "test_bad_species")
-	_check(errs.size() >= 15 and _has_error(errs, "forme de base") and _has_error(errs, "Entité visuelle introuvable") and _has_error(errs, "Capacité de base introuvable") and _has_error(errs, "condition de capture") and _has_error(errs, "cercle 0"), "species validator rejects invalid identity, stats, capture and Feat Board")
+	_check(errs.size() >= 15 and _has_error(errs, "forme de base") and _has_error(errs, "Entité visuelle introuvable") and _has_error(errs, "Attaque de base introuvable") and _has_error(errs, "condition de capture") and _has_error(errs, "cercle 0"), "species validator rejects invalid identity, stats, capture and Feat Board")
 	pack.set_content_def("species", "test_bad_species", {
 		"name": "Test", "base_form": "Test", "element": "neutral", "role": "striker", "rarity": 1,
 		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
@@ -242,15 +274,18 @@ func _run() -> void:
 			{"id": "root", "name": "Base", "circle": 0, "kind": "ability", "description": "", "requires": [], "ability": "", "stat": "hp", "modifier": 0.0, "evolution_species": "", "feat_conditions": []},
 			{"id": "dup", "name": "A", "circle": 1, "kind": "ability", "requires": [], "ability": "", "feat_conditions": []},
 			{"id": "dup", "name": "B", "circle": 1, "kind": "passive", "description": "", "requires": ["ghost"], "feat_conditions": []},
-			{"id": "stat0", "name": "S", "circle": 1, "kind": "stat", "requires": ["root"], "stat": "luck", "modifier": 0.0, "feat_conditions": [{"event": "bogus", "count": 0, "scope": "bogus", "target": "bogus"}]},
+			{"id": "stat0", "name": "S", "circle": 1, "kind": "stat", "requires": ["root"], "stat": "luck", "modifier": 0.0, "pos": "bad", "feat_conditions": [{"event": "bogus", "count": 0, "scope": "bogus", "target": "bogus"}]},
+			{"id": "cycle_a", "name": "CA", "circle": 1, "kind": "stat", "requires": ["cycle_b"], "stat": "hp", "modifier": 1.0, "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "any"}]},
+			{"id": "cycle_b", "name": "CB", "circle": 1, "kind": "stat", "requires": ["cycle_a"], "stat": "hp", "modifier": 1.0, "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "any"}]},
 			{"id": "evo0", "name": "E", "circle": 0, "kind": "evolution", "requires": ["root"], "evolution_species": "test_bad_species", "feat_conditions": [{"event": "battles_won", "count": 1, "scope": "cumulative", "target": "any"}]},
 			{"id": "evo_missing", "name": "E2", "circle": 2, "kind": "evolution", "requires": ["ghost"], "evolution_species": "missing_species", "feat_conditions": [{"event": "battles_won", "count": 1, "scope": "cumulative", "target": "any"}]},
 			{"id": "selfreq", "name": "Self", "circle": 1, "kind": "ability", "requires": ["selfreq"], "ability": "strike", "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "single"}]},
 		],
 	})
 	errs = pack.validate_content_entry("species", "test_bad_species")
-	_check(_has_error(errs, "pourcentage de PV") and _has_error(errs, "statut obligatoire") and _has_error(errs, "élément invalide") and _has_error(errs, "capacité introuvable"), "species capture-condition validator checks type-specific values")
-	_check(_has_error(errs, "identifiant de nœud en double") and _has_error(errs, "prérequis introuvable") and _has_error(errs, "capacité obligatoire") and _has_error(errs, "passif doit décrire") and _has_error(errs, "statistique invalide") and _has_error(errs, "modification de statistique") and _has_error(errs, "évolution doit être placée") and _has_error(errs, "évoluer vers elle-même") and _has_error(errs, "espèce d'évolution introuvable") and _has_error(errs, "se requérir lui-même"), "Feat Board validator rejects broken nodes, prerequisites, conditions and evolutions")
+	_check(_has_error(errs, "pourcentage de PV") and _has_error(errs, "statut obligatoire") and _has_error(errs, "élément invalide") and _has_error(errs, "attaque introuvable"), "species capture-condition validator checks type-specific values")
+	_check(_has_error(errs, "identifiant de nœud en double") and _has_error(errs, "prérequis introuvable") and _has_error(errs, "attaque obligatoire") and _has_error(errs, "passif doit décrire") and _has_error(errs, "statistique invalide") and _has_error(errs, "modification de statistique") and _has_error(errs, "évolution doit être placée") and _has_error(errs, "évoluer vers elle-même") and _has_error(errs, "espèce d'évolution introuvable") and _has_error(errs, "se requérir lui-même"), "Feat Board validator rejects broken nodes, prerequisites, conditions and evolutions")
+	_check(_has_error(errs, "cycle de prérequis") and _has_error(errs, "position invalide"), "Feat Board validator rejects prerequisite cycles and invalid node positions")
 	pack.delete_content("species", "test_bad_species")
 	pack.set_content_def("species", "test_no_root", {
 		"name": "NoRoot", "base_form": "NoRoot", "element": "neutral", "role": "striker", "rarity": 1,
@@ -371,30 +406,59 @@ func _run() -> void:
 	pack.set_content_def("biome", "test_bad_biome", {
 		"name": "", "temperature": 2.0, "humidity": -1.0, "weather": "any", "surface_voxel": "ghost",
 		"grass_tint": "green", "tree_density": 99,
+		"prefabs": [{"prefab": "wild_bush_thicket"}],
+		"strata": [
+			{"name": "", "voxel": "ghost", "thickness": 0},
+			{"name": "Terre", "voxel": "dirt", "thickness": 2},
+		],
+		"height_step": 0, "base_height": 200, "height_levels": 99,
+		"perlin_layers": [{"seed_offset": 999999, "frequency": 0.0, "octaves": 0, "persistence": 2.0, "lacunarity": 0.5, "weight": 0.0, "offset": 5.0}],
+		"stairs_voxels": [], "slope_voxels": ["ghost"], "road_width": 0,
+		"road_blocks": [{"voxel": "ghost", "weight": 0.0}, {"voxel": "planks", "weight": 1.0}, {"voxel": "planks", "weight": 1.0}],
 		"sub_biomes": [
 			{"id": "Bad ID", "name": "", "weight": 0.0, "min_badges": 5, "max_badges": 2, "encounter_rate": 200.0, "surface_voxel": "ghost", "wild_encounters": []},
 			{"id": "dup", "name": "A", "weight": 1.0, "min_badges": 0, "max_badges": 8, "encounter_rate": 10.0, "surface_voxel": "", "wild_encounters": [
 				{"encounter": "ghost", "weight": 0.0, "min_badges": 0, "max_badges": 8, "time": "noon", "weather": "hail"},
 				{"encounter": "trainer_lyra", "weight": 1.0, "min_badges": 6, "max_badges": 3, "time": "day", "weather": "clear"},
+			], "prefabs": [
+				{"prefab": "missing_prefab", "weight": 0.0, "has_wild_bushes": true, "bush_marker": "", "bush_wild_encounters": []},
 			]},
 			{"id": "dup", "name": "B", "weight": 1.0, "min_badges": 0, "max_badges": 8, "encounter_rate": 10.0, "surface_voxel": "", "wild_encounters": [
 				{"encounter": "wild_flameling", "weight": 1.0, "min_badges": 0, "max_badges": 8, "time": "any", "weather": "any"},
 				{"encounter": "wild_flameling", "weight": 1.0, "min_badges": 0, "max_badges": 8, "time": "any", "weather": "any"},
+			], "prefabs": [
+				{"prefab": "wild_bush_thicket", "weight": 1.0, "has_wild_bushes": true, "bush_marker": "no_such_marker", "bush_wild_encounters": [
+					{"encounter": "trainer_lyra", "weight": 1.0, "min_badges": 4, "max_badges": 2},
+					{"encounter": "ghost", "weight": 0.0, "min_badges": 0, "max_badges": 8},
+					{"encounter": "wild_flameling", "weight": 1.0, "min_badges": 0, "max_badges": 8},
+					{"encounter": "wild_flameling", "weight": 1.0, "min_badges": 0, "max_badges": 8},
+				]},
 			]},
 		],
 	})
 	errs = pack.validate_content_entry("biome", "test_bad_biome")
-	_check(errs.size() >= 16 and _has_error(errs, "température") and _has_error(errs, "humidité") and _has_error(errs, "Météo invalide") and _has_error(errs, "Voxel de surface introuvable") and _has_error(errs, "au moins un combat sauvage") and _has_error(errs, "identifiant de sous-biome en double") and _has_error(errs, "n'est pas de type sauvage") and _has_error(errs, "combat en double") and _has_error(errs, "min_badges ne peut pas dépasser"), "biome validator rejects invalid climate, sub-biomes and wild tables")
+	_check(errs.size() >= 35 and _has_error(errs, "température") and _has_error(errs, "humidité") and _has_error(errs, "Météo invalide") and _has_error(errs, "Voxel de surface introuvable") and _has_error(errs, "au moins un combat sauvage") and _has_error(errs, "identifiant de sous-biome en double") and _has_error(errs, "n'est pas de type sauvage") and _has_error(errs, "combat en double") and _has_error(errs, "min_badges ne peut pas dépasser"), "biome validator rejects invalid climate, sub-biomes and wild tables")
+	_check(_has_error(errs, "uniquement dans les sous-biomes") and _has_error(errs, "seule la dernière strate peut être infinie") and _has_error(errs, "Perlin 1") and _has_error(errs, "height_step") and _has_error(errs, "Voxels d'escalier") and _has_error(errs, "Voxels de pente") and _has_error(errs, "voxel en double") and _has_error(errs, "prefab introuvable : missing_prefab"), "biome validator rejects invalid strata, Perlin, height, road blocks and sub-biome prefabs")
+	_check(_has_error(errs, "aucun marqueur de buisson") and _has_error(errs, "combat sauvage de buisson") and _has_error(errs, "n'est pas de type sauvage") and _has_error(errs, "combat en double"), "biome validator validates wild bush markers and bush encounter tables")
 	pack.set_content_def("biome", "test_bad_biome", {
 		"name": "Valide", "temperature": 0.0, "humidity": 0.5, "weather": "clear", "surface_voxel": "grass",
 		"grass_tint": [0.4, 0.7, 0.3, 1], "tree_density": 5,
+		"strata": [{"name": "Terre", "voxel": "dirt", "thickness": 4}, {"name": "Roche", "voxel": "stone", "thickness": 0}],
+		"height_step": 5, "base_height": 8, "height_levels": 3,
+		"perlin_layers": [{"seed_offset": 0, "frequency": 0.02, "octaves": 2, "persistence": 0.5, "lacunarity": 2.0, "weight": 1.0, "offset": 0.0}],
+		"stairs_voxels": ["stairs_stone"], "slope_voxels": ["slope_stone"],
+		"road_width": 3, "road_blocks": [{"voxel": "planks", "weight": 1.0}],
 		"sub_biomes": [
 			{"id": "sub_a", "name": "A", "description": "", "weight": 1.0, "min_badges": 0, "max_badges": 8, "encounter_rate": 15.0, "surface_voxel": "", "wild_encounters": [
 				{"encounter": "wild_flameling", "weight": 1.0, "min_badges": 0, "max_badges": 8, "time": "any", "weather": "any"},
+			], "prefabs": [
+				{"prefab": "wild_bush_thicket", "weight": 1.0, "has_wild_bushes": true, "bush_marker": "bush", "bush_wild_encounters": [
+					{"encounter": "wild_flameling", "weight": 1.0, "min_badges": 0, "max_badges": 8},
+				]},
 			]},
 		],
 	})
-	_check(pack.validate_content_entry("biome", "test_bad_biome").is_empty(), "biome validator accepts a valid biome with sub-biome wild table")
+	_check(pack.validate_content_entry("biome", "test_bad_biome").is_empty(), "biome validator accepts a valid biome with strata, Perlin, roads, sub-biome wild table and bush prefab")
 	pack.delete_content("biome", "test_bad_biome")
 
 	# Region

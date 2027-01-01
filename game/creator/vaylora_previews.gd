@@ -177,6 +177,7 @@ static func ability_preview(page, id: String, data: Dictionary) -> Control:
 	_title_row(box, str(data.get("name", id)), [
 		[D.choice_label(D.ELEMENT_CHOICES, element), Color("#38BDF8")],
 		[D.choice_label(D.ABILITY_KIND_CHOICES, kind), Color("#A78BFA")],
+		[D.choice_label(D.DAMAGE_TYPE_CHOICES, str(data.get("damage_type", "elemental"))), Color("#34D399")],
 	])
 	var stats := _card()
 	box.add_child(stats["panel"])
@@ -189,20 +190,32 @@ static func ability_preview(page, id: String, data: Dictionary) -> Control:
 		range_min, range_max,
 		" · ligne de vue" if bool(data.get("line_of_sight", false)) else "",
 	])
-	_kv(stats_box, "Puissance", "%d · %s" % [
+	_kv(stats_box, "Forme", "%s · rayon %d" % [
+		D.choice_label(D.ATTACK_PATTERN_CHOICES, str(data.get("pattern", "single"))),
+		int(data.get("area_radius", 0)),
+	])
+	_kv(stats_box, "Puissance", "%d · %s · %d coup(s)" % [
 		int(data.get("power", 0)),
 		D.choice_label(D.SCALING_STAT_CHOICES, str(data.get("scaling_stat", "none"))),
+		int(data.get("hits", 1)),
 	])
-	_kv(stats_box, "Zone", "rayon %d" % int(data.get("area_radius", 0)))
+	_kv(stats_box, "Précision / critiques", "%d %% · %s" % [
+		int(data.get("accuracy", 100)),
+		"critiques autorisés" if bool(data.get("crit_allowed", true)) else "sans critique",
+	])
 	_kv(stats_box, "Jauge", "%+.2f s · %+.0f %%" % [float(data.get("gauge_seconds", 0.0)), float(data.get("gauge_percent", 0.0))])
 	var status_id := str(data.get("status_id", ""))
 	if status_id != "":
-		_kv(stats_box, "Statut", "%s · %d tour(s)" % [status_id, int(data.get("status_duration", 1))])
+		_kv(stats_box, "Statut", "%s · %d tour(s) · %d %% de chance" % [
+			status_id,
+			int(data.get("status_duration", 1)),
+			int(data.get("status_chance", 100)),
+		])
 	_kv(stats_box, "Cooldown / poussée", "%d tour(s) · %d tuile(s)" % [int(data.get("cooldown", 0)), int(data.get("push_distance", 0))])
 	var description := str(data.get("description", "")).strip_edges()
 	if description != "":
 		box.add_child(Ui.wrapped_muted(description))
-	_id_footer(box, "Capacité", id, page.pack)
+	_id_footer(box, "Attaque", id, page.pack)
 	return built["root"]
 
 
@@ -229,6 +242,55 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 		str(data.get("base_form", "—")),
 		_ref_name(pack, "entity", str(data.get("visual_entity", ""))),
 	]))
+	var description := str(data.get("description", "")).strip_edges()
+	if description != "":
+		box.add_child(Ui.wrapped_muted(description))
+
+	# ---- Feat Board graph editor (embedded in the species definition) ----------
+	var raw_nodes = data.get("feat_nodes", [])
+	var feat_nodes: Array = raw_nodes if raw_nodes is Array else []
+	var board_card := _card()
+	box.add_child(board_card["panel"])
+	var board_box: VBoxContainer = board_card["box"]
+	var board_header := Ui.hbox(6)
+	var board_title := Ui.section("FEAT BOARD — ARBRE DE DÉBLOCAGE")
+	board_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board_header.add_child(board_title)
+	board_header.add_child(Ui.badge("%d feat(s)" % feat_nodes.size(), Color("#38BDF8")))
+	board_box.add_child(board_header)
+	var toolbar := Ui.hbox(6)
+	var add_feat_button := Ui.button("+ Nouveau nœud", false, false, true)
+	add_feat_button.name = "FeatAddNode"
+	add_feat_button.tooltip_text = "Ajouter un feat relié au nœud sélectionné"
+	add_feat_button.pressed.connect(func() -> void:
+		if page != null and page.has_method("feat_add_node"):
+			page.feat_add_node()
+	)
+	toolbar.add_child(add_feat_button)
+	var delete_feat_button := Ui.button("Supprimer", false, true)
+	delete_feat_button.name = "FeatDeleteNode"
+	delete_feat_button.disabled = feat_nodes.size() <= 1
+	delete_feat_button.pressed.connect(func() -> void:
+		if page != null and page.has_method("feat_remove_node"):
+			page.feat_remove_node(page.get_selected_feat_node_id())
+	)
+	toolbar.add_child(delete_feat_button)
+	var auto_layout_button := Ui.button("Disposition auto", false, false, true)
+	auto_layout_button.name = "FeatAutoLayout"
+	auto_layout_button.tooltip_text = "Effacer les positions manuelles et recalculer l'arbre radial"
+	auto_layout_button.pressed.connect(func() -> void:
+		if page != null and page.has_method("feat_auto_layout"):
+			page.feat_auto_layout()
+	)
+	toolbar.add_child(auto_layout_button)
+	board_box.add_child(toolbar)
+	board_box.add_child(Ui.wrapped_muted("Clic : sélectionner · Glisser : déplacer · Maj+clic sur un autre nœud : ajouter/retirer un prérequis (le nœud sélectionné exige le nœud cliqué). Liens stockés dans l'espèce (feat_nodes / requires)."))
+	var graph := VayloraFeatBoardGraph.new()
+	graph.name = "FeatBoardGraph"
+	graph.setup(page, id, feat_nodes)
+	board_box.add_child(graph)
+
+	# ---- Base stats / capture --------------------------------------------------
 	var card := _card()
 	box.add_child(card["panel"])
 	var card_box: VBoxContainer = card["box"]
@@ -243,14 +305,11 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 		["Critique", "%d %%" % int(round(float(data.get("crit_chance", 0.0)) * 100.0))],
 	]))
 	card_box.add_child(Ui.divider())
-	_kv(card_box, "Capacité de base", _ref_name(pack, D.TYPE_ABILITY, str(data.get("base_ability", ""))))
+	_kv(card_box, "Attaque de base", _ref_name(pack, D.TYPE_ABILITY, str(data.get("base_ability", ""))))
 	var capture_count_text := "—"
 	if data.get("capture_conditions", []) is Array:
 		capture_count_text = "%d condition(s) requise(s) (ET)" % (data.get("capture_conditions", []) as Array).size()
 	_kv(card_box, "Condition de capture", capture_count_text)
-	var description := str(data.get("description", "")).strip_edges()
-	if description != "":
-		box.add_child(Ui.wrapped_muted(description))
 
 	var capture_card := _card()
 	box.add_child(capture_card["panel"])
@@ -262,65 +321,6 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 			if condition is Dictionary:
 				capture_lines.append(_condition_text(condition))
 	_bullets(capture_box, capture_lines, "Aucune condition de capture.")
-
-	var board_card := _card()
-	box.add_child(board_card["panel"])
-	var board_box: VBoxContainer = board_card["box"]
-	board_box.add_child(Ui.section("FEAT BOARD"))
-	var raw_nodes = data.get("feat_nodes", [])
-	var circles: Dictionary = {}
-	if raw_nodes is Array:
-		for node in raw_nodes:
-			if node is Dictionary:
-				var circle := int(node.get("circle", 0))
-				if not circles.has(circle):
-					circles[circle] = []
-				circles[circle].append(node)
-	var circle_keys: Array = circles.keys()
-	circle_keys.sort()
-	for circle in circle_keys:
-		var circle_label := Ui.label("CERCLE %d" % int(circle), "CalloutLabel")
-		board_box.add_child(circle_label)
-		for node in circles[circle]:
-			var node_panel := PanelContainer.new()
-			var node_box := Ui.vbox(3)
-			node_panel.add_child(node_box)
-			var header := Ui.hbox(6)
-			var node_name := Ui.label(str(node.get("name", node.get("id", "?"))), "BoldLabel")
-			node_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			header.add_child(node_name)
-			header.add_child(Ui.badge(D.choice_label(D.FEAT_KIND_CHOICES, str(node.get("kind", ""))), Color("#38BDF8")))
-			node_box.add_child(header)
-			var node_id := str(node.get("id", ""))
-			var requires = node.get("requires", [])
-			var requires_text := ", ".join(PackedStringArray(requires)) if requires is Array and not requires.is_empty() else "aucun"
-			node_box.add_child(Ui.wrapped_muted("id : %s · requiert : %s" % [node_id, requires_text]))
-			var detail_parts: Array = []
-			var node_kind := str(node.get("kind", ""))
-			if node_kind == "ability":
-				var ability_id := str(node.get("ability", "")).strip_edges()
-				if ability_id == "" and int(circle) == 0:
-					ability_id = str(data.get("base_ability", ""))
-				detail_parts.append("Capacité : %s" % _ref_name(pack, D.TYPE_ABILITY, ability_id))
-			elif node_kind == "stat":
-				detail_parts.append("%s %s" % [D.choice_label(D.FEAT_STAT_CHOICES, str(node.get("stat", ""))), _signed(float(node.get("modifier", 0.0)))])
-			elif node_kind == "evolution":
-				detail_parts.append("Évolution → %s" % _ref_name(pack, D.TYPE_SPECIES, str(node.get("evolution_species", ""))))
-			var node_description := str(node.get("description", "")).strip_edges()
-			if node_description != "":
-				detail_parts.append(node_description)
-			if not detail_parts.is_empty():
-				var detail_label := Ui.label(" · ".join(PackedStringArray(detail_parts)), "BodyLabel")
-				detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				node_box.add_child(detail_label)
-			var conditions = node.get("feat_conditions", [])
-			if conditions is Array and not conditions.is_empty():
-				var condition_lines: Array = []
-				for condition in conditions:
-					if condition is Dictionary:
-						condition_lines.append(_feat_condition_text(condition, pack))
-				_bullets(node_box, condition_lines)
-			board_box.add_child(node_panel)
 	_id_footer(box, "Espèce", id, pack)
 	return built["root"]
 
@@ -361,7 +361,7 @@ static func ai_preview(page, id: String, data: Dictionary) -> Control:
 	var rules_card := _card()
 	box.add_child(rules_card["panel"])
 	var rules_box: VBoxContainer = rules_card["box"]
-	rules_box.add_child(Ui.section("RÈGLES DE CAPACITÉ"))
+	rules_box.add_child(Ui.section("RÈGLES D'ATTAQUE"))
 	var raw_rules = data.get("ability_rules", [])
 	var rules: Array = []
 	if raw_rules is Array:
@@ -479,7 +479,7 @@ static func creature_preview(page, id: String, data: Dictionary) -> Control:
 	for ability_id in abilities:
 		ability_names.append(_ref_name(pack, D.TYPE_ABILITY, str(ability_id)))
 	feats_box.add_child(Ui.divider())
-	_kv(feats_box, "Capacités", ", ".join(PackedStringArray(ability_names)) if not ability_names.is_empty() else "—")
+	_kv(feats_box, "Attaques", ", ".join(PackedStringArray(ability_names)) if not ability_names.is_empty() else "—")
 	if not species.is_empty() and species.get("capture_conditions", []) is Array:
 		var capture_lines: Array = []
 		for condition in species.get("capture_conditions", []):
@@ -715,7 +715,11 @@ static func biome_preview(page, id: String, data: Dictionary) -> Control:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
 	title_row.add_child(Ui.badge(D.choice_label(D.BIOME_WEATHER_CHOICES, str(data.get("weather", "clear"))), Color("#38BDF8")))
+	title_row.add_child(Ui.badge("%d voxels / palier" % int(data.get("height_step", 5)), Color("#F59E0B")))
 	box.add_child(title_row)
+	var description := str(data.get("description", "")).strip_edges()
+	if description != "":
+		box.add_child(Ui.wrapped_muted(description))
 	var climate_card := _card()
 	box.add_child(climate_card["panel"])
 	var climate_box: VBoxContainer = climate_card["box"]
@@ -726,9 +730,89 @@ static func biome_preview(page, id: String, data: Dictionary) -> Control:
 		["Arbres", int(data.get("tree_density", 0))],
 		["Surface", _ref_name(pack, "voxel", str(data.get("surface_voxel", "")))],
 	]))
-	var description := str(data.get("description", "")).strip_edges()
-	if description != "":
-		box.add_child(Ui.wrapped_muted(description))
+
+	# ---- Relief: Perlin layers, 5-voxel plateaus, stairs/slopes ---------------
+	var height_card := _card()
+	box.add_child(height_card["panel"])
+	var height_box: VBoxContainer = height_card["box"]
+	height_box.add_child(Ui.section("RELIEF — PERLIN, PALIERS DE %d VOXELS, ESCALIERS ET PENTES" % int(data.get("height_step", 5))))
+	var heights := VayloraContent.biome_level_heights(data)
+	var heights_text := " / ".join(PackedStringArray(_int_array_to_strings(heights)))
+	height_box.add_child(_stat_tiles([
+		["Hauteur de base", str(int(data.get("base_height", 8)))],
+		["Paliers", str(int(data.get("height_levels", 4)))],
+		["Hauteurs (y)", heights_text],
+		["Largeur route", "%d tuiles" % int(data.get("road_width", 3))],
+	]))
+	var height_map := VayloraBiomeHeightMap.new()
+	height_map.name = "BiomeHeightMap"
+	height_map.setup(data, pack, 1337)
+	height_box.add_child(height_map)
+	var perlin_lines: Array = []
+	if data.get("perlin_layers", []) is Array:
+		for layer_variant in data.get("perlin_layers", []):
+			if not (layer_variant is Dictionary):
+				continue
+			var layer: Dictionary = layer_variant
+			perlin_lines.append("graine %+d · fréquence %.4f · %d octave(s) · persistance %.2f · lacunarité %.2f · poids %.2f · offset %.2f" % [
+				int(layer.get("seed_offset", 0)),
+				float(layer.get("frequency", 0.02)),
+				int(layer.get("octaves", 2)),
+				float(layer.get("persistence", 0.5)),
+				float(layer.get("lacunarity", 2.0)),
+				float(layer.get("weight", 1.0)),
+				float(layer.get("offset", 0.0)),
+			])
+	height_box.add_child(Ui.section("COUCHES DE PERLIN (%d)" % perlin_lines.size()))
+	_bullets(height_box, perlin_lines, "Aucune couche de Perlin.")
+	var stairs_names: Array = []
+	if data.get("stairs_voxels", []) is Array:
+		for value in data.get("stairs_voxels", []):
+			stairs_names.append(_ref_name(pack, "voxel", str(value)))
+	var slope_names: Array = []
+	if data.get("slope_voxels", []) is Array:
+		for value in data.get("slope_voxels", []):
+			slope_names.append(_ref_name(pack, "voxel", str(value)))
+	_kv(height_box, "Escaliers", ", ".join(PackedStringArray(stairs_names)) if not stairs_names.is_empty() else "—")
+	_kv(height_box, "Pentes", ", ".join(PackedStringArray(slope_names)) if not slope_names.is_empty() else "—")
+
+	# ---- Geological strata + roads -------------------------------------------
+	var geology_card := _card()
+	box.add_child(geology_card["panel"])
+	var geology_box: VBoxContainer = geology_card["box"]
+	geology_box.add_child(Ui.section("STRATES GÉOLOGIQUES (HAUT → BAS)"))
+	var strata_lines: Array = []
+	if data.get("strata", []) is Array:
+		for layer_variant in data.get("strata", []):
+			if not (layer_variant is Dictionary):
+				continue
+			var layer: Dictionary = layer_variant
+			var thickness := int(layer.get("thickness", 0))
+			strata_lines.append("%s — %s × %s" % [
+				str(layer.get("name", "Strate")),
+				_ref_name(pack, "voxel", str(layer.get("voxel", ""))),
+				"∞" if thickness == 0 else str(thickness),
+			])
+	_bullets(geology_box, strata_lines, "Aucune strate géologique.")
+	geology_box.add_child(Ui.divider())
+	geology_box.add_child(Ui.section("ROUTES — BLOCS PONDÉRÉS"))
+	var road_lines: Array = []
+	var road_total := 0.0
+	if data.get("road_blocks", []) is Array:
+		for road_variant in data.get("road_blocks", []):
+			if road_variant is Dictionary and (road_variant.get("weight", 1.0) is int or road_variant.get("weight", 1.0) is float):
+				road_total += float(road_variant.get("weight", 1.0))
+	if data.get("road_blocks", []) is Array:
+		for road_variant in data.get("road_blocks", []):
+			if not (road_variant is Dictionary):
+				continue
+			var road: Dictionary = road_variant
+			var weight := float(road.get("weight", 1.0)) if (road.get("weight", 1.0) is int or road.get("weight", 1.0) is float) else 1.0
+			var chance := int(round(weight / road_total * 100.0)) if road_total > 0.0 else 0
+			road_lines.append("%s — poids %.2f (%d %%)" % [_ref_name(pack, "voxel", str(road.get("voxel", ""))), weight, chance])
+	_bullets(geology_box, road_lines, "Aucun bloc de route.")
+
+	# ---- Sub-biomes: wild table + prefabs / wild bushes -----------------------
 	var sub_biomes = data.get("sub_biomes", [])
 	var sub_list: Array = sub_biomes if sub_biomes is Array else []
 	var total_sub_weight := 0.0
@@ -737,7 +821,9 @@ static func biome_preview(page, id: String, data: Dictionary) -> Control:
 			var weight = sub.get("weight", 1.0)
 			if weight is int or weight is float:
 				total_sub_weight += float(weight)
-	box.add_child(Ui.section("SOUS-BIOMES ET COMBATS SAUVAGES (%d)" % sub_list.size()))
+	var sub_header := Ui.section("SOUS-BIOMES, COMBATS SAUVAGES ET PREFABS (%d)" % sub_list.size())
+	sub_header.name = "BiomeSubBiomesHeader"
+	box.add_child(sub_header)
 	if sub_list.is_empty():
 		box.add_child(Ui.wrapped_muted("Aucun sous-biome défini."))
 	for sub_index in sub_list.size():
@@ -745,7 +831,9 @@ static func biome_preview(page, id: String, data: Dictionary) -> Control:
 		if not (sub is Dictionary):
 			continue
 		var card := _card()
-		box.add_child(card["panel"])
+		var sub_card_panel: Control = card["panel"]
+		sub_card_panel.name = "BiomeSubBiome_%d" % sub_index
+		box.add_child(sub_card_panel)
 		var card_box: VBoxContainer = card["box"]
 		var header := Ui.hbox(6)
 		var sub_name := Ui.label(str(sub.get("name", "Sous-biome %d" % (sub_index + 1))), "BoldLabel")
@@ -794,8 +882,63 @@ static func biome_preview(page, id: String, data: Dictionary) -> Control:
 				filter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				row.add_child(filter_label)
 				card_box.add_child(row)
+		# Sub-biome prefabs (only defined on sub-biomes) + wild bush encounters.
+		var prefabs = sub.get("prefabs", [])
+		var prefab_list: Array = prefabs if prefabs is Array else []
+		card_box.add_child(Ui.divider())
+		card_box.add_child(Ui.muted("Prefabs du sous-biome (%d)" % prefab_list.size()))
+		if prefab_list.is_empty():
+			card_box.add_child(Ui.wrapped_muted("Aucun prefab placé dans ce sous-biome."))
+		for prefab_index in prefab_list.size():
+			var prefab_entry = prefab_list[prefab_index]
+			if not (prefab_entry is Dictionary):
+				continue
+			var prefab_id := str(prefab_entry.get("prefab", ""))
+			var prefab_data := D.load_prefab(prefab_id)
+			var prefab_name := str(prefab_data.get("name", prefab_id))
+			var prefab_weight := float(prefab_entry.get("weight", 1.0)) if (prefab_entry.get("weight", 1.0) is int or prefab_entry.get("weight", 1.0) is float) else 1.0
+			var prefab_row := Ui.hbox(6)
+			prefab_row.add_child(Ui.badge("poids %.2f" % prefab_weight, Color("#38BDF8")))
+			var prefab_label := Ui.label("%s (%s)" % [prefab_name, prefab_id], "BoldLabel")
+			prefab_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			prefab_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			prefab_row.add_child(prefab_label)
+			if bool(prefab_entry.get("has_wild_bushes", false)):
+				prefab_row.add_child(Ui.badge("Buisson sauvage · %s" % str(prefab_entry.get("bush_marker", "bush")), Color("#F59E0B")))
+			card_box.add_child(prefab_row)
+			if bool(prefab_entry.get("has_wild_bushes", false)):
+				var bush_entries = prefab_entry.get("bush_wild_encounters", [])
+				var bush_list: Array = bush_entries if bush_entries is Array else []
+				var bush_total := 0.0
+				for bush in bush_list:
+					if bush is Dictionary and (bush.get("weight", 1.0) is int or bush.get("weight", 1.0) is float):
+						bush_total += float(bush.get("weight", 1.0))
+				if bush_list.is_empty():
+					card_box.add_child(Ui.wrapped_muted("Aucun combat de buisson défini."))
+				for bush in bush_list:
+					if not (bush is Dictionary):
+						continue
+					var bush_weight := float(bush.get("weight", 1.0)) if (bush.get("weight", 1.0) is int or bush.get("weight", 1.0) is float) else 1.0
+					var bush_chance := int(round(bush_weight / bush_total * 100.0)) if bush_total > 0.0 else 0
+					var bush_row := Ui.hbox(6)
+					bush_row.add_child(Ui.badge("%d %%" % bush_chance, Color("#F59E0B")))
+					var bush_label := Ui.label("Buisson → %s" % _ref_name(pack, D.TYPE_ENCOUNTER, str(bush.get("encounter", ""))), "BodyLabel")
+					bush_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					bush_row.add_child(bush_label)
+					var bush_filters := "poids %.2f · badges %d–%d" % [bush_weight, int(bush.get("min_badges", 0)), int(bush.get("max_badges", D.MAX_BADGES))]
+					var bush_filter_label := Ui.muted(bush_filters)
+					bush_filter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+					bush_row.add_child(bush_filter_label)
+					card_box.add_child(bush_row)
 	_id_footer(box, "Biome", id, pack)
 	return built["root"]
+
+
+static func _int_array_to_strings(values: Array) -> Array:
+	var out: Array = []
+	for value in values:
+		out.append(str(value))
+	return out
 
 
 # ---------------------------------------------------------------------------

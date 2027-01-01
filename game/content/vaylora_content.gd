@@ -50,7 +50,7 @@ static func content_schemas() -> Dictionary:
 			"folder": D.TYPE_SPECS[D.TYPE_ABILITY]["folder"],
 			"label": D.TYPE_SPECS[D.TYPE_ABILITY]["label"],
 			"plural": D.TYPE_SPECS[D.TYPE_ABILITY]["plural"],
-			"description": "Capacité tactique : coût AP, portée, dégâts/soin/statut/jauge de readiness.",
+			"description": "Attaque ou capacité active : coût AP, portée, dégâts, précision, crits, multi-coups, statut et jauge de readiness.",
 			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
 				return Validators.validate_ability(data, p, id),
 			"build": func(_p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
@@ -211,3 +211,115 @@ static func wild_entries_for(biome: Dictionary, badges: int, time: String = "any
 			copy["sub_biome"] = str(sub.get("id", ""))
 			result.append(copy)
 	return result
+
+## Returns the Y heights of each discrete plateau level: [base, base+step, ...].
+static func biome_level_heights(biome: Dictionary) -> Array:
+	var step := maxi(1, int(biome.get("height_step", 5)))
+	var base := int(biome.get("base_height", 8))
+	var levels := maxi(1, int(biome.get("height_levels", 4)))
+	var result: Array = []
+	for level in levels:
+		result.append(base + level * step)
+	return result
+
+
+## Samples the biome Perlin layers at world (x, z) and returns the discrete plateau level
+## index (0 .. height_levels-1). Deterministic for a given biome, coordinates and world seed.
+static func sample_biome_level(biome: Dictionary, x: float, z: float, world_seed: int = 0) -> int:
+	var raw_layers = biome.get("perlin_layers", [])
+	if not (raw_layers is Array) or raw_layers.is_empty():
+		return 0
+	var weighted := 0.0
+	var weight_total := 0.0
+	for layer_variant in raw_layers:
+		if not (layer_variant is Dictionary):
+			continue
+		var layer: Dictionary = layer_variant
+		var weight := float(layer.get("weight", 1.0))
+		if is_zero_approx(weight):
+			continue
+		var noise := FastNoiseLite.new()
+		noise.noise_type = FastNoiseLite.TYPE_PERLIN
+		noise.seed = int(layer.get("seed_offset", 0)) + world_seed
+		noise.frequency = clampf(float(layer.get("frequency", 0.02)), 0.0001, 1.0)
+		noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+		noise.fractal_octaves = clampi(int(layer.get("octaves", 2)), 1, 8)
+		noise.fractal_gain = clampf(float(layer.get("persistence", 0.5)), 0.0, 1.0)
+		noise.fractal_lacunarity = clampf(float(layer.get("lacunarity", 2.0)), 1.0, 4.0)
+		var value := noise.get_noise_2d(x, z) + float(layer.get("offset", 0.0))
+		weighted += clampf(value, -1.0, 1.0) * weight
+		weight_total += absf(weight)
+	if weight_total <= 0.0:
+		return 0
+	var normalized := clampf(weighted / weight_total, -1.0, 1.0)
+	var t := clampf((normalized + 1.0) * 0.5, 0.0, 0.999999)
+	var levels := maxi(1, int(biome.get("height_levels", 4)))
+	return clampi(int(floor(t * float(levels))), 0, levels - 1)
+
+
+## Samples the biome terrain height in voxels: base_height + level * height_step
+## (the starter biomes use 5-voxel-tall levels).
+static func sample_biome_height(biome: Dictionary, x: float, z: float, world_seed: int = 0) -> int:
+	var step := maxi(1, int(biome.get("height_step", 5)))
+	var base := int(biome.get("base_height", 8))
+	return base + sample_biome_level(biome, x, z, world_seed) * step
+
+
+## Samples a width x depth grid of plateau level indices (rows along Z, columns along X).
+static func sample_biome_level_grid(biome: Dictionary, width: int, depth: int, cell_size: float = 4.0, origin_x: float = 0.0, origin_z: float = 0.0, world_seed: int = 0) -> Array:
+	var rows: Array = []
+	for row in maxi(1, depth):
+		var line: Array = []
+		for column in maxi(1, width):
+			line.append(sample_biome_level(biome, origin_x + float(column) * cell_size, origin_z + float(row) * cell_size, world_seed))
+		rows.append(line)
+	return rows
+
+
+## Picks a transition block between two adjacent plateau levels: slopes for gentle
+## one-level ramps (alternating by salt) and stairs otherwise. Returns
+## {kind, voxel, rise} where rise is the height difference in voxels.
+static func choose_level_transition(biome: Dictionary, from_level: int, to_level: int, salt: int = 0) -> Dictionary:
+	var step := maxi(1, int(biome.get("height_step", 5)))
+	var delta := to_level - from_level
+	if delta == 0:
+		return {"kind": "flat", "voxel": "", "rise": 0}
+	var stairs: Array = biome.get("stairs_voxels", []) if biome.get("stairs_voxels", []) is Array else []
+	var slopes: Array = biome.get("slope_voxels", []) if biome.get("slope_voxels", []) is Array else []
+	var use_slope := absi(delta) == 1 and posmod(salt, 2) == 0 and not slopes.is_empty()
+	var kind := "slope" if use_slope else "stairs"
+	var pool: Array = slopes if use_slope else stairs
+	if pool.is_empty():
+		pool = stairs if use_slope else slopes
+	var voxel := str(pool[posmod(salt, pool.size())]) if not pool.is_empty() else ""
+	return {"kind": kind, "voxel": voxel, "rise": absi(delta) * step}
+
+
+## Returns the available wild-bush prefab entries for a sub-biome at a badge count.
+static func bush_prefabs_for(sub_biome: Dictionary, badges: int) -> Array:
+	var result: Array = []
+	var prefabs = sub_biome.get("prefabs", [])
+	if not (prefabs is Array):
+		return result
+	for entry_variant in prefabs:
+		if not (entry_variant is Dictionary):
+			continue
+		var entry: Dictionary = entry_variant
+		if not bool(entry.get("has_wild_bushes", false)):
+			continue
+		var encounters: Array = []
+		var entries = entry.get("bush_wild_encounters", [])
+		if entries is Array:
+			for bush_variant in entries:
+				if not (bush_variant is Dictionary):
+					continue
+				var bush: Dictionary = bush_variant
+				if badges < int(bush.get("min_badges", 0)) or badges > int(bush.get("max_badges", D.MAX_BADGES)):
+					continue
+				encounters.append(bush.duplicate(true))
+		if not encounters.is_empty():
+			var copy: Dictionary = entry.duplicate(true)
+			copy["bush_wild_encounters"] = encounters
+			result.append(copy)
+	return result
+

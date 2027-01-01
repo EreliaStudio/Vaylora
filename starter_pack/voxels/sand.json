@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "cube_collision"
+  },
+  "id": "sand",
+  "material": "starter",
+  "name": "Sable",
+  "registry_id": 6.0,
+  "render": {
+    "shape": "cube"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 7.0
+    },
+    "side": {
+      "tile": 7.0
+    },
+    "top": {
+      "tile": 7.0
+    }
+  },
+  "tags": []
+}

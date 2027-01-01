@@ -1,0 +1,28 @@
+{
+  "alpha_mode": "opaque",
+  "atlas": {
+    "columns": 4.0,
+    "rows": 4.0,
+    "texture": "textures/materials/starter.png"
+  },
+  "cull_mode": "back",
+  "emission": {
+    "color": [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "energy": 0.0
+  },
+  "id": "starter",
+  "metallic": 0.0,
+  "name": "Starter Atlas",
+  "roughness": 0.85,
+  "tint": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+  ]
+}

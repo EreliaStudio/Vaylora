@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "post_collision"
+  },
+  "id": "post_wood",
+  "material": "starter",
+  "name": "Poteau en bois",
+  "registry_id": 13.0,
+  "render": {
+    "shape": "post"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 5.0
+    },
+    "side": {
+      "tile": 4.0
+    },
+    "top": {
+      "tile": 5.0
+    }
+  },
+  "tags": []
+}

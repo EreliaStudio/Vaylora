@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "cube_collision"
+  },
+  "id": "moss_stone",
+  "material": "starter",
+  "name": "Pierre moussue",
+  "registry_id": 9.0,
+  "render": {
+    "shape": "cube"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 10.0
+    },
+    "side": {
+      "tile": 10.0
+    },
+    "top": {
+      "tile": 10.0
+    }
+  },
+  "tags": []
+}

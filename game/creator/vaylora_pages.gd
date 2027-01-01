@@ -1,0 +1,407 @@
+class_name VayloraPages
+extends RefCounted
+## Creator page descriptors for every Vaylora content type. Registered on VoxelStudio via
+## VayloraCreator.install(); each page uses VayloraFormPage + VayloraPreviews.
+
+const D = preload("res://game/content/vaylora_defs.gd")
+
+
+static func all_page_specs() -> Array:
+	return [
+		ability_page_spec(),
+		species_page_spec(),
+		creature_page_spec(),
+		ai_page_spec(),
+		encounter_page_spec(),
+		arena_page_spec(),
+		town_page_spec(),
+		biome_page_spec(),
+		region_page_spec(),
+	]
+
+
+static func _common(content_type: String, default_name: String, id_prefix: String, title: String, preview: Callable) -> Dictionary:
+	return {
+		"content_type": content_type,
+		"default_name": default_name,
+		"id_prefix": id_prefix,
+		"open_tooltip": "Ouvrir : %s" % title.to_lower(),
+		"new_tooltip": "Nouveau : %s" % title.to_lower(),
+		"duplicate_tooltip": "Dupliquer",
+		"delete_tooltip": "Supprimer",
+		"preview": preview,
+	}
+
+
+static func _wrap(page_id: String, title: String, tooltip: String, order: int, config: Dictionary, right_width: int = 380) -> Dictionary:
+	config["right_width"] = right_width
+	return {
+		"id": page_id,
+		"title": title,
+		"tooltip": tooltip,
+		"script": VayloraFormPage,
+		"order": order,
+		"config": config,
+	}
+
+
+static func ability_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_ABILITY, "Nouvelle capacité", "ability", "Capacités", VayloraPreviews.ability_preview)
+	config["hint"] = "Définissez les capacités tactiques : coût AP, portée, dégâts/soin, statut et manipulation de la jauge de readiness."
+	config["fields"] = [
+		{"key": "element", "label": "Élément", "type": "option", "choices": D.ELEMENT_CHOICES, "default": "neutral", "section": "Identité"},
+		{"key": "kind", "label": "Type d'effet", "type": "option", "choices": D.ABILITY_KIND_CHOICES, "default": "damage"},
+		{"key": "target_type", "label": "Ciblage", "type": "option", "choices": D.TARGET_TYPE_CHOICES, "default": "enemy"},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "ap_cost", "label": "Coût en AP", "type": "int", "min": 0, "max": 10, "default": 1, "section": "Effets"},
+		{"key": "range_min", "label": "Portée min", "type": "int", "min": 0, "max": 12, "default": 0},
+		{"key": "range_max", "label": "Portée max", "type": "int", "min": 0, "max": 12, "default": 1},
+		{"key": "line_of_sight", "label": "Ligne de vue requise", "type": "bool", "default": false},
+		{"key": "area_radius", "label": "Rayon de zone", "type": "int", "min": 0, "max": 6, "default": 0},
+		{"key": "power", "label": "Puissance", "type": "int", "min": 0, "max": 999, "default": 30},
+		{"key": "scaling_stat", "label": "Statistique d'échelle", "type": "option", "choices": D.SCALING_STAT_CHOICES, "default": "attack"},
+		{"key": "gauge_seconds", "label": "Jauge (secondes, signé)", "type": "float", "min": -30.0, "max": 30.0, "step": 0.1, "default": 0.0, "suffix": " s"},
+		{"key": "gauge_percent", "label": "Jauge (%, signé)", "type": "float", "min": -100.0, "max": 100.0, "step": 1.0, "default": 0.0, "suffix": " %"},
+		{"key": "status_id", "label": "Statut appliqué", "type": "string", "default": "", "placeholder": "ex. burn, guard, rooted"},
+		{"key": "status_duration", "label": "Durée du statut", "type": "int", "min": 1, "max": 20, "default": 1, "suffix": " tours"},
+		{"key": "cooldown", "label": "Cooldown", "type": "int", "min": 0, "max": 20, "default": 0, "suffix": " tours"},
+		{"key": "push_distance", "label": "Distance de poussée", "type": "int", "min": 0, "max": 6, "default": 0, "suffix": " tuiles"},
+	]
+	return _wrap(D.PAGE_ABILITY, "Capacités", "Capacités tactiques : AP, portée, effets, statuts et jauge de readiness", 10, config)
+
+
+static func species_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèces", VayloraPreviews.species_preview)
+	config["hint"] = "Une espèce porte ses statistiques de base, sa capacité de base, ses conditions de capture tactiques et tout son Feat Board (cercles, nœuds, évolutions)."
+	config["new_defaults"] = {
+		"base_form": "Nouvelle espèce",
+		"feat_nodes": [
+			{
+				"id": "root",
+				"name": "Forme de base",
+				"circle": 0,
+				"kind": "ability",
+				"description": "",
+				"requires": [],
+				"ability": "",
+				"stat": "hp",
+				"modifier": 0.0,
+				"evolution_species": "",
+				"feat_conditions": [],
+			},
+		],
+	}
+	config["fields"] = [
+		{"key": "base_form", "label": "Forme de base", "type": "string", "default": "Forme de base", "section": "Identité"},
+		{"key": "element", "label": "Élément", "type": "option", "choices": D.ELEMENT_CHOICES, "default": "neutral"},
+		{"key": "role", "label": "Rôle", "type": "option", "choices": D.ROLE_CHOICES, "default": "striker"},
+		{"key": "rarity", "label": "Rareté (1–5)", "type": "int", "min": 1, "max": 5, "default": 1},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "visual_entity", "label": "Entité visuelle", "type": "content_ref", "content": "entity", "default": "", "section": "Visuel", "hint": "Entité du catalogue visuel (page Entités) utilisée pour représenter l'espèce."},
+		{"key": "tint", "label": "Teinte", "type": "color", "alpha": true, "default": [1.0, 1.0, 1.0, 1.0]},
+		{"key": "hp", "label": "PV de base", "type": "int", "min": 1, "max": 9999, "default": 70, "section": "Statistiques"},
+		{"key": "ap", "label": "AP de base", "type": "int", "min": 1, "max": 10, "default": 3},
+		{"key": "mp", "label": "MP de base", "type": "int", "min": 0, "max": 20, "default": 4},
+		{"key": "readiness_seconds", "label": "Readiness (durée de remplissage)", "type": "float", "min": 0.5, "max": 999.0, "step": 0.1, "default": 4.0, "suffix": " s"},
+		{"key": "attack", "label": "Attaque", "type": "int", "min": 0, "max": 999, "default": 20},
+		{"key": "defense", "label": "Défense", "type": "int", "min": 0, "max": 999, "default": 14},
+		{"key": "crit_chance", "label": "Chance de critique (0–1)", "type": "float", "min": 0.0, "max": 1.0, "step": 0.01, "default": 0.05},
+		{"key": "base_ability", "label": "Capacité de base", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "section": "Combat et capture"},
+		{
+			"key": "capture_conditions",
+			"label": "Conditions de capture",
+			"type": "list",
+			"item_title": "Condition",
+			"add_label": "Ajouter une condition de capture",
+			"empty_text": "Aucune condition de capture (au moins une requise).",
+			"default": [{"type": "hp_below", "value": "25", "description": ""}],
+			"hint": "Toutes les conditions listées doivent être remplies simultanément (ET).",
+			"item_fields": [
+				{"key": "type", "label": "Type", "type": "option", "choices": D.CAPTURE_TYPE_CHOICES, "default": "hp_below"},
+				{"key": "value", "label": "Valeur", "type": "string", "default": "", "placeholder": "25, burn, light, ability_id…"},
+				{"key": "description", "label": "Description / indice bestiaire", "type": "string", "default": ""},
+			],
+		},
+		{
+			"key": "feat_nodes",
+			"label": "Feat Board (nœuds)",
+			"type": "list",
+			"item_title": "Nœud",
+			"item_title_field": "name",
+			"add_label": "Ajouter un nœud de feat",
+			"empty_text": "Aucun nœud de Feat Board (un nœud racine cercle 0 est requis).",
+			"section": "Feat Board",
+			"default": [],
+			"hint": "Cercle 0 = forme de base et capacité de base. Les nœuds de cercle > 0 requièrent un parent et au moins une condition de feat. Les évolutions sont irréversibles et mutuellement exclusives par cercle.",
+			"item_fields": [
+				{"key": "id", "label": "Identifiant du nœud", "type": "string", "default": "", "placeholder": "root, ember_heart…"},
+				{"key": "name", "label": "Nom", "type": "string", "default": "Nouveau nœud"},
+				{"key": "circle", "label": "Cercle", "type": "int", "min": 0, "max": 8, "default": 0},
+				{"key": "kind", "label": "Type", "type": "option", "choices": D.FEAT_KIND_CHOICES, "default": "ability"},
+				{"key": "description", "label": "Description", "type": "text", "default": ""},
+				{
+					"key": "requires",
+					"label": "Prérequis (ids de nœuds)",
+					"type": "string_list",
+					"item_placeholder": "id du nœud parent",
+					"add_label": "Ajouter un prérequis",
+					"default": [],
+				},
+				{"key": "ability", "label": "Capacité débloquée", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "hint": "Obligatoire pour un nœud capacité hors racine ; vide en cercle 0 = capacité de base."},
+				{"key": "stat", "label": "Statistique (nœud stat)", "type": "option", "choices": D.FEAT_STAT_CHOICES, "default": "hp"},
+				{"key": "modifier", "label": "Modificateur", "type": "float", "min": -999.0, "max": 999.0, "step": 0.1, "default": 0.0},
+				{"key": "evolution_species", "label": "Espèce d'évolution", "type": "content_ref", "content": D.TYPE_SPECIES, "default": ""},
+				{
+					"key": "feat_conditions",
+					"label": "Conditions de feat",
+					"type": "list",
+					"item_title": "Condition de feat",
+					"add_label": "Ajouter une condition de feat",
+					"empty_text": "Aucune condition de feat.",
+					"default": [],
+					"item_fields": [
+						{"key": "event", "label": "Événement", "type": "option", "choices": D.FEAT_EVENT_CHOICES, "default": "damage_dealt"},
+						{"key": "count", "label": "Compteur", "type": "int", "min": 1, "max": 99999, "default": 1},
+						{"key": "scope", "label": "Portée", "type": "option", "choices": D.FEAT_SCOPE_CHOICES, "default": "battle"},
+						{"key": "target", "label": "Cible", "type": "option", "choices": D.FEAT_TARGET_CHOICES, "default": "any"},
+						{"key": "optional", "label": "Condition optionnelle", "type": "bool", "default": false},
+					],
+				},
+			],
+		},
+	]
+	return _wrap(D.PAGE_SPECIES, "Espèces", "Espèces : statistiques, capture tactique et Feat Boards", 20, config, 410)
+
+
+static func creature_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_CREATURE, "Nouvelle créature", "creature", "Créatures", VayloraPreviews.creature_preview)
+	config["hint"] = "Une créature unique configure un individu : espèce, profil d'IA, nœuds du Feat Board déjà débloqués et ajustements de statistiques. Les équipes des combats référencent ces créatures uniques."
+	config["fields"] = [
+		{"key": "species", "label": "Espèce", "type": "content_ref", "content": D.TYPE_SPECIES, "default": "", "section": "Identité"},
+		{"key": "ai_profile", "label": "Profil d'IA", "type": "content_ref", "content": D.TYPE_AI, "default": ""},
+		{"key": "role", "label": "Rôle dans les combats", "type": "option", "choices": D.CREATURE_ROLE_CHOICES, "default": "wild"},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{
+			"key": "feat_nodes",
+			"label": "Nœuds de Feat Board débloqués",
+			"type": "string_list",
+			"item_placeholder": "id du nœud (ex. ember_heart)",
+			"add_label": "Ajouter un nœud débloqué",
+			"empty_text": "Aucun nœud supplémentaire (forme de base uniquement).",
+			"default": [],
+			"section": "Progression",
+			"hint": "Chaque id doit exister dans le Feat Board de l'espèce sélectionnée. Le nœud racine cercle 0 est toujours actif.",
+		},
+		{"key": "mod_hp", "label": "Modificateur PV", "type": "int", "min": -999, "max": 999, "default": 0, "section": "Ajustements"},
+		{"key": "mod_attack", "label": "Modificateur Attaque", "type": "int", "min": -999, "max": 999, "default": 0},
+		{"key": "mod_defense", "label": "Modificateur Défense", "type": "int", "min": -999, "max": 999, "default": 0},
+		{"key": "mod_ap", "label": "Modificateur AP", "type": "int", "min": -5, "max": 5, "default": 0},
+		{"key": "mod_mp", "label": "Modificateur MP", "type": "int", "min": -10, "max": 10, "default": 0},
+		{"key": "mod_readiness_seconds", "label": "Modificateur Readiness", "type": "float", "min": -10.0, "max": 10.0, "step": 0.1, "default": 0.0, "suffix": " s"},
+		{"key": "scale", "label": "Échelle visuelle", "type": "float", "min": 0.25, "max": 4.0, "step": 0.05, "default": 1.0},
+		{"key": "tint", "label": "Teinte", "type": "color", "alpha": true, "default": [1.0, 1.0, 1.0, 1.0]},
+	]
+	return _wrap(D.PAGE_CREATURE, "Créatures", "Créatures uniques : espèce + IA + Feat Board débloqué + ajustements", 30, config)
+
+
+static func ai_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_AI, "Nouvelle IA", "ai", "IA", VayloraPreviews.ai_preview)
+	config["hint"] = "Un profil d'IA décrit une politique tactique réutilisable par plusieurs créatures uniques : ciblage, déplacement, réserves d'AP/MP, readiness, capture et règles de capacité."
+	config["fields"] = [
+		{"key": "archetype", "label": "Archétype", "type": "option", "choices": D.AI_ARCHETYPE_CHOICES, "default": "aggressive", "section": "Identité"},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "target_policy", "label": "Politique de ciblage", "type": "option", "choices": D.AI_TARGET_CHOICES, "default": "nearest", "section": "Ciblage et déplacement"},
+		{"key": "movement_policy", "label": "Politique de déplacement", "type": "option", "choices": D.AI_MOVEMENT_CHOICES, "default": "approach"},
+		{"key": "preferred_range_min", "label": "Portée préférée min", "type": "int", "min": 0, "max": 12, "default": 1},
+		{"key": "preferred_range_max", "label": "Portée préférée max", "type": "int", "min": 0, "max": 12, "default": 2},
+		{"key": "ap_reserve", "label": "Réserve d'AP", "type": "int", "min": 0, "max": 10, "default": 0},
+		{"key": "mp_reserve", "label": "Réserve de MP", "type": "int", "min": 0, "max": 12, "default": 0},
+		{"key": "flee_hp_percent", "label": "Seuil de fuite (PV %)", "type": "int", "min": 0, "max": 100, "default": 25, "suffix": " %"},
+		{"key": "fallback_action", "label": "Action de repli", "type": "option", "choices": D.AI_FALLBACK_CHOICES, "default": "basic_attack"},
+		{"key": "aggression", "label": "Agressivité (0–1)", "type": "float", "min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5, "section": "Priorités"},
+		{"key": "caution", "label": "Prudence (0–1)", "type": "float", "min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5},
+		{"key": "focus_fire", "label": "Concentration du feu (focus fire)", "type": "bool", "default": false},
+		{"key": "use_terrain", "label": "Utilise le terrain", "type": "bool", "default": true},
+		{"key": "avoid_end_turn_adjacent", "label": "Évite de finir son tour au contact", "type": "bool", "default": false},
+		{"key": "readiness_behavior", "label": "Comportement readiness", "type": "option", "choices": D.AI_READINESS_CHOICES, "default": "ignore"},
+		{"key": "capture_behavior", "label": "Comportement face aux cibles de capture", "type": "option", "choices": D.AI_CAPTURE_CHOICES, "default": "ignore"},
+		{
+			"key": "ability_rules",
+			"label": "Règles de capacité",
+			"type": "list",
+			"item_title": "Règle",
+			"add_label": "Ajouter une règle de capacité",
+			"empty_text": "Aucune règle de capacité : l'action de repli est utilisée.",
+			"section": "Règles de capacité",
+			"max_items": 32,
+			"default": [],
+			"hint": "Les règles sont évaluées par priorité décroissante. Le seuil sert aux conditions chiffrées (% de PV, nombre d'ennemis).",
+			"item_fields": [
+				{"key": "ability", "label": "Capacité", "type": "content_ref", "content": D.TYPE_ABILITY, "default": ""},
+				{"key": "priority", "label": "Priorité (0–100)", "type": "int", "min": 0, "max": 100, "default": 50},
+				{"key": "condition", "label": "Condition", "type": "option", "choices": D.AI_RULE_CONDITION_CHOICES, "default": "always"},
+				{"key": "threshold", "label": "Seuil", "type": "int", "min": 0, "max": 100, "default": 0},
+			],
+		},
+	]
+	return _wrap(D.PAGE_AI, "IA", "Profils d'IA tactique réutilisables par les créatures uniques", 40, config, 410)
+
+
+static func encounter_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_ENCOUNTER, "Nouveau combat", "encounter", "Combats", VayloraPreviews.encounter_preview)
+	config["hint"] = "Un combat sert aux rencontres sauvages, aux dresseurs, aux champions d'arène et à la Ligue. Composez chacune des 9 équipes (maximum 6 créatures uniques par équipe)."
+	config["new_defaults"] = {"teams": D.empty_teams()}
+	config["fields"] = [
+		{"key": "kind", "label": "Type de combat", "type": "option", "choices": D.ENCOUNTER_KIND_CHOICES, "default": "wild", "section": "Identité"},
+		{"key": "trainer_name", "label": "Nom du dresseur / champion", "type": "string", "default": "", "hint": "Requis pour un dresseur, un champion ou la Ligue."},
+		{"key": "trainer_title", "label": "Titre", "type": "string", "default": ""},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "intro_text", "label": "Texte d'introduction", "type": "text", "default": ""},
+		{"key": "arena", "label": "Arène (champion)", "type": "content_ref", "content": D.TYPE_ARENA, "default": "", "section": "Liens"},
+		{"key": "town", "label": "Ville", "type": "content_ref", "content": D.TYPE_TOWN, "default": ""},
+		{"key": "badge_id", "label": "Identifiant du badge (champion)", "type": "string", "default": ""},
+		{"key": "can_flee", "label": "Fuite autorisée", "type": "bool", "default": true, "hint": "Sauvage : oui (obligatoire). Champion / Ligue : non (obligatoire)."},
+		{
+			"key": "teams",
+			"label": "Composition des 9 équipes",
+			"type": "team_picker",
+			"content": D.TYPE_CREATURE,
+			"count": D.TEAM_COUNT,
+			"max_members": D.MAX_TEAM_MEMBERS,
+			"default": D.empty_teams(),
+			"section": "Les 9 équipes",
+			"hint": "Équipe 1 = 0 badge, équipe 2 = 1 badge, … équipe 8 = 7 badges, équipe 9 = 8 badges et plus. Un champion / la Ligue exige les 9 équipes ; un sauvage ou un dresseur peut laisser les paliers suivants vides (repli vers le palier inférieur).",
+		},
+	]
+	return _wrap(D.PAGE_ENCOUNTER, "Combats", "Combats sauvages, dresseurs, champions et Ligue — 9 équipes de 6 créatures", 50, config, 470)
+
+
+static func arena_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_ARENA, "Nouvelle arène", "arena", "Arènes", VayloraPreviews.arena_preview)
+	config["hint"] = "Une arène relie un badge, un champion, une ville et un prefab intérieur créé dans un document Prefab du Studio (marqueur d'entrée inclus)."
+	config["fields"] = [
+		{"key": "town", "label": "Ville", "type": "content_ref", "content": D.TYPE_TOWN, "default": "", "section": "Localisation et champion"},
+		{"key": "biome", "label": "Biome", "type": "content_ref", "content": D.TYPE_BIOME, "default": ""},
+		{"key": "champion", "label": "Combat de champion", "type": "content_ref", "content": D.TYPE_ENCOUNTER, "default": ""},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "badge_id", "label": "Identifiant du badge", "type": "string", "default": "badge_1", "section": "Badge et thème"},
+		{"key": "badge_name", "label": "Nom du badge", "type": "string", "default": "Nouveau badge"},
+		{"key": "theme_color", "label": "Couleur de thème", "type": "color", "alpha": true, "default": [0.95, 0.4, 0.2, 1.0]},
+		{"key": "music", "label": "Musique", "type": "string", "default": ""},
+		{"key": "order_index", "label": "Ordre", "type": "int", "min": 0, "max": 999, "default": 1},
+		{"key": "interior_prefab", "label": "Prefab intérieur du bâtiment", "type": "prefab_ref", "default": "", "section": "Bâtiment (prefab)", "hint": "Liste les prefabs de %s. Créez/éditez le prefab dans un document Prefab du Studio puis actualisez." % D.prefab_dir},
+		{"key": "interior_marker", "label": "Marqueur d'entrée", "type": "string", "default": "entry"},
+		{"key": "exterior_prefab", "label": "Prefab extérieur (optionnel)", "type": "prefab_ref", "default": ""},
+	]
+	return _wrap(D.PAGE_ARENA, "Arènes", "Arènes : badge, champion, ville et prefab intérieur du bâtiment", 60, config, 420)
+
+
+static func town_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_TOWN, "Nouvelle ville", "town", "Villes", VayloraPreviews.town_preview)
+	config["hint"] = "Une ville fournit le soin complet, l'accès à la réserve, les connexions de routes, et peut porter une arène et un prefab de ville."
+	config["fields"] = [
+		{"key": "biome", "label": "Biome", "type": "content_ref", "content": D.TYPE_BIOME, "default": "", "section": "Localisation"},
+		{"key": "arena", "label": "Arène", "type": "content_ref", "content": D.TYPE_ARENA, "default": ""},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "heal", "label": "Soin complet disponible", "type": "bool", "default": true, "section": "Services"},
+		{"key": "reserve", "label": "Réserve de créatures accessible", "type": "bool", "default": true},
+		{"key": "spawn_marker", "label": "Marqueur de spawn", "type": "string", "default": "spawn"},
+		{"key": "theme_color", "label": "Couleur de thème", "type": "color", "alpha": true, "default": [0.95, 0.65, 0.25, 1.0]},
+		{"key": "music", "label": "Musique", "type": "string", "default": ""},
+		{"key": "order_index", "label": "Ordre", "type": "int", "min": 0, "max": 999, "default": 1},
+		{"key": "prefab", "label": "Prefab de ville", "type": "prefab_ref", "default": "", "section": "Prefab et routes"},
+		{
+			"key": "connections",
+			"label": "Connexions de routes",
+			"type": "content_ref_list",
+			"content": D.TYPE_TOWN,
+			"add_label": "Ajouter une connexion",
+			"empty_text": "Aucune connexion de ville.",
+			"max_items": 32,
+			"default": [],
+		},
+	]
+	return _wrap(D.PAGE_TOWN, "Villes", "Villes : services, biome, arène, prefab et connexions", 70, config, 410)
+
+
+static func biome_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_BIOME, "Nouveau biome", "biome", "Biomes", VayloraPreviews.biome_preview)
+	config["hint"] = "Un biome contient des sous-biomes. Chaque sous-biome définit son poids, sa plage de badges, son taux de rencontre et ses combats sauvages (rencontres de type sauvage uniquement)."
+	var default_sub_biome := {
+		"id": "sub_biome_1",
+		"name": "Sous-biome 1",
+		"description": "",
+		"weight": 1.0,
+		"min_badges": 0,
+		"max_badges": D.MAX_BADGES,
+		"encounter_rate": 18.0,
+		"surface_voxel": "",
+		"wild_encounters": [],
+	}
+	config["new_defaults"] = {"sub_biomes": [default_sub_biome.duplicate(true)]}
+	config["fields"] = [
+		{"key": "temperature", "label": "Température (-1 à 1)", "type": "float", "min": -1.0, "max": 1.0, "step": 0.05, "default": 0.4, "section": "Climat"},
+		{"key": "humidity", "label": "Humidité (0 à 1)", "type": "float", "min": 0.0, "max": 1.0, "step": 0.05, "default": 0.5},
+		{"key": "weather", "label": "Météo", "type": "option", "choices": D.BIOME_WEATHER_CHOICES, "default": "clear"},
+		{"key": "surface_voxel", "label": "Voxel de surface", "type": "content_ref", "content": "voxel", "default": "grass"},
+		{"key": "grass_tint", "label": "Teinte d'herbe", "type": "color", "alpha": true, "default": [0.42, 0.72, 0.35, 1.0]},
+		{"key": "tree_density", "label": "Densité d'arbres (0–64)", "type": "int", "min": 0, "max": 64, "default": 12},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{
+			"key": "sub_biomes",
+			"label": "Sous-biomes",
+			"type": "list",
+			"item_title": "Sous-biome",
+			"item_title_field": "name",
+			"add_label": "Ajouter un sous-biome",
+			"empty_text": "Aucun sous-biome (au moins un requis).",
+			"section": "Sous-biomes et combats sauvages",
+			"default": [default_sub_biome.duplicate(true)],
+			"item_fields": [
+				{"key": "id", "label": "Identifiant du sous-biome", "type": "string", "default": "sub_biome", "placeholder": "ex. meadow_commons"},
+				{"key": "name", "label": "Nom", "type": "string", "default": "Nouveau sous-biome"},
+				{"key": "description", "label": "Description", "type": "text", "default": ""},
+				{"key": "weight", "label": "Poids", "type": "float", "min": 0.001, "max": 1000.0, "step": 0.05, "default": 1.0},
+				{"key": "min_badges", "label": "Badges min", "type": "int", "min": 0, "max": D.MAX_BADGES, "default": 0},
+				{"key": "max_badges", "label": "Badges max", "type": "int", "min": 0, "max": D.MAX_BADGES, "default": D.MAX_BADGES},
+				{"key": "encounter_rate", "label": "Taux de rencontre (%)", "type": "float", "min": 0.0, "max": 100.0, "step": 0.5, "default": 18.0, "suffix": " %"},
+				{"key": "surface_voxel", "label": "Voxel de surface (surcharge)", "type": "content_ref", "content": "voxel", "default": "", "empty_label": "(surface du biome)"},
+				{
+					"key": "wild_encounters",
+					"label": "Combats sauvages du sous-biome",
+					"type": "list",
+					"item_title": "Combat sauvage",
+					"add_label": "Ajouter un combat sauvage",
+					"empty_text": "Aucun combat sauvage (au moins un requis par sous-biome).",
+					"default": [],
+					"hint": "Chaque entrée doit référencer un combat de type sauvage.",
+					"item_fields": [
+						{"key": "encounter", "label": "Combat sauvage", "type": "content_ref", "content": D.TYPE_ENCOUNTER, "default": ""},
+						{"key": "weight", "label": "Poids", "type": "float", "min": 0.001, "max": 1000.0, "step": 0.05, "default": 1.0},
+						{"key": "min_badges", "label": "Badges min", "type": "int", "min": 0, "max": D.MAX_BADGES, "default": 0},
+						{"key": "max_badges", "label": "Badges max", "type": "int", "min": 0, "max": D.MAX_BADGES, "default": D.MAX_BADGES},
+						{"key": "time", "label": "Moment", "type": "option", "choices": D.TIME_CHOICES, "default": "any"},
+						{"key": "weather", "label": "Météo", "type": "option", "choices": D.ENCOUNTER_WEATHER_CHOICES, "default": "any"},
+					],
+				},
+			],
+		},
+	]
+	return _wrap(D.PAGE_BIOME, "Biomes", "Biomes et sous-biomes : climat, surface et combats sauvages par sous-biome", 80, config, 430)
+
+
+static func region_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_REGION, "Nouvelle région", "region", "Régions", VayloraPreviews.region_preview)
+	config["hint"] = "Une région finie regroupe une ville de départ, des villes, des biomes, des arènes et des régions voisines."
+	config["new_defaults"] = {"seed": 2027, "order_index": 1}
+	config["fields"] = [
+		{"key": "start_town", "label": "Ville de départ", "type": "content_ref", "content": D.TYPE_TOWN, "default": "", "section": "Identité"},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "seed", "label": "Graine", "type": "int", "min": -2147483647, "max": 2147483647, "default": 2027},
+		{"key": "order_index", "label": "Ordre", "type": "int", "min": 0, "max": 999, "default": 1},
+		{"key": "towns", "label": "Villes de la région", "type": "content_ref_list", "content": D.TYPE_TOWN, "add_label": "Ajouter une ville", "empty_text": "Aucune ville.", "section": "Contenu de la région", "default": []},
+		{"key": "biomes", "label": "Biomes de la région", "type": "content_ref_list", "content": D.TYPE_BIOME, "add_label": "Ajouter un biome", "empty_text": "Aucun biome.", "default": []},
+		{"key": "arenas", "label": "Arènes de la région", "type": "content_ref_list", "content": D.TYPE_ARENA, "add_label": "Ajouter une arène", "empty_text": "Aucune arène.", "default": []},
+		{"key": "neighbors", "label": "Régions voisines", "type": "content_ref_list", "content": D.TYPE_REGION, "add_label": "Ajouter une région voisine", "empty_text": "Aucune région voisine.", "default": []},
+	]
+	return _wrap(D.PAGE_REGION, "Régions", "Régions finies : ville de départ, villes, biomes, arènes et voisins", 90, config, 400)

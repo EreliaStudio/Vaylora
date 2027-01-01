@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "cube_collision"
+  },
+  "id": "grass",
+  "material": "starter",
+  "name": "Herbe",
+  "registry_id": 3.0,
+  "render": {
+    "shape": "cube"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 1.0
+    },
+    "side": {
+      "tile": 3.0
+    },
+    "top": {
+      "tile": 2.0
+    }
+  },
+  "tags": []
+}

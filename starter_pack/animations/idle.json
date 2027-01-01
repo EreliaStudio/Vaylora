@@ -1,0 +1,145 @@
+{
+  "duration": 2.4,
+  "id": "idle",
+  "loop": true,
+  "model": "golem",
+  "name": "Respiration",
+  "tracks": [
+    {
+      "keys": [
+        {
+          "interpolation": "quadratic",
+          "time": 0.0,
+          "value": [
+            0.0,
+            -14.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "quadratic",
+          "time": 1.2,
+          "value": [
+            0.0,
+            14.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 2.4,
+          "value": [
+            0.0,
+            -14.0,
+            0.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "head",
+      "target": "rotation"
+    },
+    {
+      "keys": [
+        {
+          "interpolation": "linear",
+          "time": 0.0,
+          "value": [
+            4.0,
+            0.0,
+            4.0
+          ]
+        },
+        {
+          "interpolation": "quadratic",
+          "time": 1.2,
+          "value": [
+            7.0,
+            0.0,
+            9.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 2.4,
+          "value": [
+            4.0,
+            0.0,
+            4.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "arm_l",
+      "target": "rotation"
+    },
+    {
+      "keys": [
+        {
+          "interpolation": "linear",
+          "time": 0.0,
+          "value": [
+            4.0,
+            0.0,
+            -4.0
+          ]
+        },
+        {
+          "interpolation": "quadratic",
+          "time": 1.2,
+          "value": [
+            7.0,
+            0.0,
+            -9.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 2.4,
+          "value": [
+            4.0,
+            0.0,
+            -4.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "arm_r",
+      "target": "rotation"
+    },
+    {
+      "keys": [
+        {
+          "interpolation": "linear",
+          "time": 0.0,
+          "value": [
+            0.9,
+            0.9,
+            0.9
+          ]
+        },
+        {
+          "interpolation": "quadratic",
+          "time": 1.2,
+          "value": [
+            1.1,
+            1.18,
+            1.1
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 2.4,
+          "value": [
+            0.9,
+            0.9,
+            0.9
+          ]
+        }
+      ],
+      "node": "crystal",
+      "slot": "",
+      "target": "scale"
+    }
+  ]
+}

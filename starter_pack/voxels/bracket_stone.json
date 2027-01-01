@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "bracket_collision"
+  },
+  "id": "bracket_stone",
+  "material": "starter",
+  "name": "Étagère de pierre",
+  "registry_id": 16.0,
+  "render": {
+    "shape": "bracket"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 9.0
+    },
+    "side": {
+      "tile": 9.0
+    },
+    "top": {
+      "tile": 9.0
+    }
+  },
+  "tags": []
+}

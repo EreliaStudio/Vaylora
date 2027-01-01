@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "cube_collision"
+  },
+  "id": "planks",
+  "material": "starter",
+  "name": "Planches",
+  "registry_id": 7.0,
+  "render": {
+    "shape": "cube"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 8.0
+    },
+    "side": {
+      "tile": 8.0
+    },
+    "top": {
+      "tile": 8.0
+    }
+  },
+  "tags": []
+}

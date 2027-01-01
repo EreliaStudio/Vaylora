@@ -1,0 +1,478 @@
+class_name VoxelCreator
+extends Control
+## Full-screen in-game content creator. Ships seven built-in pages (Material, Shape,
+## Collision, Voxel, Part, Model, Animation) and lets each game register its own content pages (see
+## `register_page()` and `VoxelCreatorPage`). Edits a VoxelContentPack (data only), saves
+## it and asks the game to reload the world.
+
+signal pack_saved(pack: VoxelContentPack)
+signal closed()
+signal dirty_changed(is_dirty: bool)
+signal pages_changed()
+
+const Ui = preload("res://addons/voxel_framework/runtime/creator/ui_helpers.gd")
+const ThemeBuilder = preload("res://addons/voxel_framework/runtime/theme.gd")
+const CreatorPage = preload("res://addons/voxel_framework/runtime/creator/creator_page.gd")
+const PAGE_SCRIPTS := [
+	{"id": "material", "title": "Matériaux", "script": preload("res://addons/voxel_framework/runtime/creator/material_page.gd"), "order": 0},
+	{"id": "shape", "title": "Forme", "script": preload("res://addons/voxel_framework/runtime/creator/shape_page.gd"), "order": 1},
+	{"id": "collision_shape", "title": "Collision", "script": preload("res://addons/voxel_framework/runtime/creator/collision_shape_page.gd"), "order": 2},
+	{"id": "voxel", "title": "Voxel", "script": preload("res://addons/voxel_framework/runtime/creator/voxel_page.gd"), "order": 3},
+	{"id": "part", "title": "Partie", "script": preload("res://addons/voxel_framework/runtime/creator/part_page.gd"), "order": 4},
+	{"id": "model", "title": "Modèle", "script": preload("res://addons/voxel_framework/runtime/creator/model_page.gd"), "order": 5},
+	{"id": "animation", "title": "Animation", "script": preload("res://addons/voxel_framework/runtime/creator/animation_page.gd"), "order": 6},
+]
+const BUILTIN_PAGE_IDS := ["material", "shape", "collision_shape", "voxel", "part", "model", "animation"]
+
+var pack: VoxelContentPack
+var current_page_id := ""
+var dirty := false
+var _pages: Dictionary = {}
+var _page_specs: Array[Dictionary] = []
+var _specs_ready := false
+var _next_page_order := 100
+var _next_page_serial := 0
+var _page_host: Control
+var _tab_row: HBoxContainer
+var _tab_scroll: ScrollContainer
+var _tabs: Dictionary = {}
+var _status_label: Label
+var _message_label: Label
+var _save_button: Button
+var _subtitle: Label
+var _validation_errors: Array = []
+var _embedded := false
+var _shell_root: VBoxContainer
+var _background: ColorRect
+var _title_label: Label
+var _close_button: Button
+var _last_emitted_dirty := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = ThemeBuilder.build()
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_shell()
+
+
+func setup(p_pack: VoxelContentPack, embedded: bool = false, top_inset: float = 58.0) -> void:
+	_ensure_page_specs()
+	pack = p_pack
+	_embedded = embedded
+	if _page_host == null:
+		_build_shell()
+	if _shell_root != null:
+		_shell_root.offset_top = top_inset if embedded else 0.0
+	if _title_label != null:
+		_title_label.text = "Éditeur de contenu" if embedded else "Voxel Creator"
+	if _close_button != null:
+		_close_button.visible = not embedded
+	if _background != null:
+		_background.color = Color("#070D18") if embedded else Color("#070D18F7")
+	_build_pages()
+	_rebuild_tabs()
+	for id in _pages:
+		var page: Control = _pages[id]
+		if page.has_method("prepare_pack"):
+			page.prepare_pack(pack)
+	var subtitle_tail := "" if embedded else " · IDs stables JSON + PNG (data-only)"
+	_subtitle.text = "%s · v%s%s" % [str(pack.manifest.get("name", "Pack")), str(pack.manifest.get("version", "1.0.0")), subtitle_tail]
+	dirty = false
+	var page_ids := get_page_ids()
+	var target := current_page_id if _pages.has(current_page_id) else (str(page_ids[0]) if not page_ids.is_empty() else "")
+	if target != "":
+		open_page(target)
+	_refresh_validation()
+	_emit_dirty_changed()
+
+
+# ---------------------------------------------------------------------------
+# Page registry (built-in pages and game-defined custom pages)
+# ---------------------------------------------------------------------------
+
+func _ensure_page_specs() -> void:
+	if _specs_ready:
+		return
+	_specs_ready = true
+	for entry_variant in PAGE_SCRIPTS:
+		var entry: Dictionary = (entry_variant as Dictionary).duplicate()
+		entry["_builtin"] = true
+		entry["seq"] = _next_page_serial
+		_next_page_serial += 1
+		_page_specs.append(entry)
+
+
+## Checks a page descriptor before instantiation: id/title and `script` or `factory`.
+static func validate_page_spec(spec: Dictionary) -> bool:
+	if not (spec is Dictionary):
+		return false
+	var page_id := str(spec.get("id", "")).strip_edges()
+	if page_id == "" or page_id.contains(" ") or page_id.contains("/") or page_id.contains("\\"):
+		return false
+	for builtin_id in BUILTIN_PAGE_IDS:
+		if page_id == builtin_id:
+			return false
+	var has_script := spec.has("script") and spec["script"] != null
+	var has_factory := spec.has("factory")
+	if not has_script and not has_factory:
+		return false
+	if has_script:
+		var script_ref = spec["script"]
+		if not (script_ref is Script):
+			if not (script_ref is String and ResourceLoader.exists(script_ref)):
+				return false
+	if has_factory and not (spec["factory"] is Callable and (spec["factory"] as Callable).is_valid()):
+		return false
+	return true
+
+
+func _sorted_page_specs() -> Array:
+	var sorted := _page_specs.duplicate()
+	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var order_a := int(a.get("order", 100))
+		var order_b := int(b.get("order", 100))
+		if order_a != order_b:
+			return order_a < order_b
+		var seq_a := int(a.get("seq", 0))
+		var seq_b := int(b.get("seq", 0))
+		if seq_a != seq_b:
+			return seq_a < seq_b
+		return str(a["id"]) < str(b["id"])
+	)
+	return sorted
+
+
+func _create_page_node(spec: Dictionary) -> Control:
+	var page: Control = null
+	if spec.has("factory"):
+		var factory: Callable = spec["factory"]
+		if factory.is_valid():
+			var made = factory.call(spec)
+			if made is Control:
+				page = made
+	elif spec.has("script"):
+		var script_ref = spec["script"]
+		var page_script: Script = null
+		if script_ref is Script:
+			page_script = script_ref
+		elif script_ref is String and ResourceLoader.exists(script_ref):
+			page_script = load(script_ref) as Script
+		if page_script != null:
+			var made = page_script.new()
+			if made is Control:
+				page = made
+	if page == null:
+		return null
+	page.name = "Page_" + str(spec["id"])
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.visible = false
+	if page is CreatorPage:
+		(page as CreatorPage).page_id = str(spec["id"])
+		if spec.has("config") and page.has_method("configure"):
+			page.configure(spec["config"])
+	spec["_node"] = page
+	return page
+
+
+## Registers a custom creator page. Descriptor:
+## `{id, title, script: Script|path OR factory: Callable, config?: Dictionary,
+##   order?: int, tooltip?: String}`. Returns false for duplicate/invalid descriptors.
+## Can be called before or after `setup()` / `_ready()`.
+func register_page(spec: Dictionary) -> bool:
+	_ensure_page_specs()
+	if not validate_page_spec(spec):
+		return false
+	var page_id := str(spec.get("id", "")).strip_edges()
+	for existing in _page_specs:
+		if str(existing["id"]) == page_id:
+			return false
+	var entry: Dictionary = spec.duplicate(true)
+	entry["id"] = page_id
+	entry["title"] = str(spec.get("title", page_id.capitalize()))
+	var has_order := spec.has("order")
+	entry["order"] = int(spec.get("order", _next_page_order))
+	if not has_order:
+		_next_page_order += 1
+	entry["seq"] = _next_page_serial
+	_next_page_serial += 1
+	entry["_builtin"] = false
+	var page := _create_page_node(entry)
+	if page == null:
+		return false
+	_page_specs.append(entry)
+	if _page_host != null:
+		if page.get_parent() == null:
+			_page_host.add_child(page)
+		_pages[page_id] = page
+		if pack != null:
+			if page.has_method("prepare_pack"):
+				page.prepare_pack(pack)
+			_refresh_validation()
+			_emit_dirty_changed()
+	_rebuild_tabs()
+	pages_changed.emit()
+	return true
+
+
+## Removes a game-defined page (built-in pages cannot be removed).
+func unregister_page(page_id: String) -> bool:
+	_ensure_page_specs()
+	var index := -1
+	for i in _page_specs.size():
+		if str(_page_specs[i]["id"]) == page_id:
+			index = i
+			break
+	if index < 0 or bool(_page_specs[index].get("_builtin", false)):
+		return false
+	var spec: Dictionary = _page_specs[index]
+	_page_specs.remove_at(index)
+	var page := spec.get("_node") as Control
+	if page != null:
+		if page.get_parent() != null:
+			page.get_parent().remove_child(page)
+		page.queue_free()
+	_pages.erase(page_id)
+	_tabs.erase(page_id)
+	if current_page_id == page_id:
+		current_page_id = ""
+		var remaining := get_page_ids()
+		if pack != null and not remaining.is_empty():
+			open_page("shape" if _pages.has("shape") else str(remaining[0]))
+	_rebuild_tabs()
+	pages_changed.emit()
+	return true
+
+
+func get_page_ids() -> Array:
+	_ensure_page_specs()
+	var ids: Array = []
+	for entry in _sorted_page_specs():
+		ids.append(str(entry["id"]))
+	return ids
+
+
+func get_page_specs() -> Array:
+	_ensure_page_specs()
+	var result: Array = []
+	for entry in _sorted_page_specs():
+		result.append({
+			"id": str(entry["id"]),
+			"title": str(entry.get("title", entry["id"])),
+			"order": int(entry.get("order", 100)),
+			"builtin": bool(entry.get("_builtin", false)),
+			"tooltip": str(entry.get("tooltip", "")),
+			"has_config": entry.has("config"),
+		})
+	return result
+
+
+func _build_pages() -> void:
+	_ensure_page_specs()
+	if _page_host == null:
+		return
+	for spec in _sorted_page_specs():
+		var page_id := str(spec["id"])
+		if _pages.has(page_id):
+			continue
+		var page: Control = spec.get("_node") as Control
+		if page == null:
+			page = _create_page_node(spec)
+			if page == null:
+				continue
+		if page.get_parent() == null:
+			_page_host.add_child(page)
+		_pages[page_id] = page
+
+
+func _rebuild_tabs() -> void:
+	if _tab_row == null:
+		return
+	for child in _tab_row.get_children():
+		_tab_row.remove_child(child)
+		child.queue_free()
+	_tabs.clear()
+	var group := ButtonGroup.new()
+	for entry in _sorted_page_specs():
+		var tab := Button.new()
+		tab.text = str(entry.get("title", entry["id"]))
+		tab.theme_type_variation = "TabButton"
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.custom_minimum_size.y = 34
+		tab.add_theme_font_size_override("font_size", 12)
+		if entry.has("tooltip") and str(entry["tooltip"]) != "":
+			tab.tooltip_text = str(entry["tooltip"])
+		var page_id := str(entry["id"])
+		tab.pressed.connect(func(): open_page(page_id))
+		_tab_row.add_child(tab)
+		_tabs[page_id] = tab
+	if _tabs.has(current_page_id):
+		(_tabs[current_page_id] as Button).button_pressed = true
+		if _tab_scroll != null:
+			_tab_scroll.ensure_control_visible(_tabs[current_page_id])
+
+
+func get_active_page() -> Control:
+	return _pages.get(current_page_id)
+
+
+func _emit_dirty_changed() -> void:
+	if dirty != _last_emitted_dirty:
+		_last_emitted_dirty = dirty
+		dirty_changed.emit(dirty)
+
+
+func _build_shell() -> void:
+	if _page_host != null:
+		return
+	_background = ColorRect.new()
+	_background.color = Color("#070D18F7")
+	_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_background)
+
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	add_child(root)
+	_shell_root = root
+
+	var top := PanelContainer.new()
+	top.theme_type_variation = "PageBar"
+	top.custom_minimum_size.y = 58
+	root.add_child(top)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	top.add_child(margin)
+	var row := Ui.hbox(10)
+	margin.add_child(row)
+	var title_box := Ui.vbox(0)
+	title_box.custom_minimum_size.x = 196
+	_title_label = Ui.title("Voxel Creator")
+	_title_label.clip_text = true
+	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_box.add_child(_title_label)
+	_subtitle = Ui.muted("Pack")
+	_subtitle.clip_text = true
+	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_box.add_child(_subtitle)
+	row.add_child(title_box)
+	var spacer := Control.new()
+	spacer.custom_minimum_size.x = 6
+	row.add_child(spacer)
+	# Tabs live in a horizontal scroll container so games with many custom pages never
+	# widen the creator shell past the viewport (the inspector stays fully visible).
+	_tab_scroll = ScrollContainer.new()
+	_tab_scroll.name = "TabScroll"
+	_tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_tab_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tab_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_scroll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tab_scroll.custom_minimum_size = Vector2(0, 42)
+	row.add_child(_tab_scroll)
+	_tab_row = Ui.hbox(4)
+	_tab_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tab_scroll.add_child(_tab_row)
+	_message_label = Ui.muted("")
+	_message_label.custom_minimum_size.x = 0
+	_message_label.clip_text = true
+	_message_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(_message_label)
+	_status_label = Ui.label("Prêt", "CalloutLabel")
+	_status_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.add_child(_status_label)
+	_save_button = Ui.button("Enregistrer", true)
+	_save_button.pressed.connect(save_pack)
+	row.add_child(_save_button)
+	_close_button = Ui.button("Fermer (F7)", false, false, true)
+	_close_button.pressed.connect(close_creator)
+	row.add_child(_close_button)
+
+	_page_host = Control.new()
+	_page_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_child(_page_host)
+	_rebuild_tabs()
+
+
+func get_page(page_id: String) -> Control:
+	return _pages.get(page_id)
+
+
+func open_page(page_id: String) -> void:
+	if pack == null or not _pages.has(page_id):
+		return
+	if current_page_id != "" and current_page_id != page_id and _pages.has(current_page_id):
+		var previous: Control = _pages[current_page_id]
+		if previous.has_method("on_hidden"):
+			previous.on_hidden()
+	current_page_id = page_id
+	for id in _pages:
+		(_pages[id] as Control).visible = id == page_id
+	if _tabs.has(page_id):
+		(_tabs[page_id] as Button).button_pressed = true
+	var page: Control = _pages[page_id]
+	if page.has_method("setup"):
+		page.setup(pack, self)
+	if page.has_method("on_shown"):
+		page.on_shown()
+
+
+func open_creator(p_pack: VoxelContentPack = null) -> void:
+	if p_pack != null:
+		pack = p_pack
+	setup(pack)
+	visible = true
+
+
+func close_creator() -> void:
+	if dirty:
+		save_pack()
+	visible = false
+	emit_signal("closed")
+
+
+func notify_changed(message: String = "", mark_dirty: bool = true) -> void:
+	if message != "" and _message_label != null:
+		_message_label.text = message
+	if mark_dirty:
+		dirty = true
+	_refresh_validation()
+	_emit_dirty_changed()
+
+
+func _refresh_validation() -> void:
+	if pack == null or _status_label == null:
+		return
+	_validation_errors = pack.validate()
+	dirty = dirty or not _validation_errors.is_empty()
+	if _validation_errors.is_empty():
+		_status_label.text = "✓ Pack valide"
+		_status_label.add_theme_color_override("font_color", Color("#34D399"))
+		_status_label.tooltip_text = "Aucune erreur de validation."
+	else:
+		_status_label.text = "⚠ %d erreur(s)" % _validation_errors.size()
+		_status_label.add_theme_color_override("font_color", Color("#F87171"))
+		_status_label.tooltip_text = "\n".join(_validation_errors.slice(0, 12))
+	_save_button.text = "Enregistrer *" if dirty else "Enregistrer"
+
+
+func save_pack() -> bool:
+	if pack == null:
+		return false
+	var errors := pack.validate()
+	pack.save()
+	dirty = false
+	_validation_errors = errors
+	_message_label.text = "Pack enregistré · %d erreur(s) de validation" % errors.size()
+	_save_button.text = "Enregistrer"
+	_refresh_validation()
+	_emit_dirty_changed()
+	emit_signal("pack_saved", pack)
+	return true

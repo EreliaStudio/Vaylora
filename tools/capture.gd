@@ -1,0 +1,121 @@
+extends SceneTree
+## Capture helper for Vaylora creator screenshots. Uses a fresh temporary data pack
+## (seeded starter content + prefabs) so screenshots are reproducible.
+## Usage (windowed/Xvfb):
+##   godot --path . -s tools/capture.gd -- --page arenas --item arena_ember_hall --out docs/screenshots/xxx/arenas.png
+##   godot --path . -s tools/capture.gd -- --launcher --out docs/screenshots/xxx/launcher.png
+
+var _out := ""
+var _page := ""
+var _item := ""
+var _frames := 40
+var _launcher := false
+var _width := 1400
+var _height := 900
+var _scroll_field := ""
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var index := 0
+	while index < args.size():
+		match args[index]:
+			"--out":
+				index += 1
+				_out = args[index] if index < args.size() else ""
+			"--page":
+				index += 1
+				_page = args[index] if index < args.size() else ""
+			"--item":
+				index += 1
+				_item = args[index] if index < args.size() else ""
+			"--frames":
+				index += 1
+				_frames = int(args[index]) if index < args.size() else 40
+			"--launcher":
+				_launcher = true
+			"--width":
+				index += 1
+				_width = int(args[index]) if index < args.size() else 1400
+			"--height":
+				index += 1
+				_height = int(args[index]) if index < args.size() else 900
+			"--scroll-field":
+				index += 1
+				_scroll_field = args[index] if index < args.size() else ""
+		index += 1
+	call_deferred("_run")
+
+
+func _remove_tree(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	for file_name in dir.get_files():
+		DirAccess.remove_absolute(path.path_join(file_name))
+	for sub in dir.get_directories():
+		_remove_tree(path.path_join(sub))
+	DirAccess.remove_absolute(path)
+
+
+func _run() -> void:
+	DisplayServer.window_set_size(Vector2i(_width, _height))
+	root.size = Vector2i(_width, _height)
+	var capture_pack_dir := "user://vaylora_capture_pack"
+	var capture_prefab_dir := "user://vaylora_capture_prefabs"
+	if not _launcher:
+		VayloraDefs.prefab_dir = capture_prefab_dir
+		_remove_tree(capture_pack_dir)
+		_remove_tree(capture_prefab_dir)
+		var pack := VoxelContentPack.load_or_create(capture_pack_dir, "res://starter_pack")
+		VayloraContent.install(pack, true)
+		var snapshot := pack.build_snapshot(true)
+		var studio := VoxelStudio.new()
+		root.add_child(studio)
+		studio.setup(pack, snapshot)
+		VayloraCreator.install(studio, pack)
+		studio.open_studio()
+		for _i in 4:
+			await process_frame
+		var editor: VoxelCreator = studio.get_pack_editor()
+		if _page != "":
+			editor.open_page(_page)
+			for _i in 4:
+				await process_frame
+			var page = editor.get_page(_page)
+			if page != null and _item != "" and page.has_method("select_entry"):
+				page.select_entry(_item)
+			for _i in 4:
+				await process_frame
+			if page != null and _scroll_field != "" and page.has_method("_find_field"):
+				var field = page._find_field(_scroll_field)
+				var entry: Dictionary = page._field_nodes.get(_scroll_field, {})
+				if not field.is_empty() and not entry.is_empty() and page._right_panel != null and page._right_panel.get_child_count() > 0:
+					var scroll = page._right_panel.get_child(0)
+					if scroll is ScrollContainer and entry.has("wrapper"):
+						scroll.scroll_vertical = int((entry["wrapper"] as Control).position.y) - 8
+						await process_frame
+	else:
+		var scene: PackedScene = load("res://game/main.tscn")
+		var main: Node = scene.instantiate()
+		root.add_child(main)
+		for _i in 12:
+			await process_frame
+		main.call("_on_studio_closed")
+		var studio_node = main.get("studio")
+		if studio_node != null and studio_node.has_method("close_studio"):
+			studio_node.close_studio()
+		for _i in 6:
+			await process_frame
+	for _i in maxi(4, _frames):
+		await process_frame
+	if _out != "":
+		var image := root.get_texture().get_image()
+		var target := _out
+		if not target.begins_with("/") and not target.begins_with("res://") and not target.begins_with("user://"):
+			target = "res://" + target
+		var absolute := ProjectSettings.globalize_path(target)
+		DirAccess.make_dir_recursive_absolute(absolute.get_base_dir())
+		var result := image.save_png(absolute)
+		print("[capture] saved ", absolute, " result=", result)
+	quit(0)

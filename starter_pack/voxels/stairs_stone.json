@@ -1,0 +1,27 @@
+{
+  "collision": {
+    "shape": "stairs_collision"
+  },
+  "id": "stairs_stone",
+  "material": "starter",
+  "name": "Escalier en pierre",
+  "registry_id": 24.0,
+  "render": {
+    "shape": "stairs"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 0.0
+    },
+    "profile": {
+      "tile": 0.0
+    },
+    "side": {
+      "tile": 0.0
+    },
+    "top": {
+      "tile": 0.0
+    }
+  },
+  "tags": []
+}

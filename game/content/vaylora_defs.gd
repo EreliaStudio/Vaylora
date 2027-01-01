@@ -1,0 +1,354 @@
+class_name VayloraDefs
+extends RefCounted
+## Shared Vaylora content definitions: content type ids, option choices, stable labels and
+## small runtime helpers (team selection, prefab lookup). Kept free of framework imports so
+## validators, seed data and creator pages can all reference it without cycles.
+
+const TYPE_ABILITY := "ability"
+const TYPE_SPECIES := "species"
+const TYPE_AI := "ai_profile"
+const TYPE_CREATURE := "creature"
+const TYPE_ENCOUNTER := "encounter"
+const TYPE_ARENA := "arena"
+const TYPE_TOWN := "town"
+const TYPE_BIOME := "biome"
+const TYPE_REGION := "region"
+
+const ALL_TYPES := [
+	TYPE_ABILITY, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE, TYPE_ENCOUNTER,
+	TYPE_ARENA, TYPE_TOWN, TYPE_BIOME, TYPE_REGION,
+]
+
+const TYPE_SPECS := {
+	TYPE_ABILITY: {"folder": "abilities", "label": "Capacité", "plural": "Capacités"},
+	TYPE_SPECIES: {"folder": "species", "label": "Espèce", "plural": "Espèces"},
+	TYPE_AI: {"folder": "ai_profiles", "label": "IA de créature", "plural": "IA de créatures"},
+	TYPE_CREATURE: {"folder": "creatures", "label": "Créature unique", "plural": "Créatures uniques"},
+	TYPE_ENCOUNTER: {"folder": "encounters", "label": "Combat", "plural": "Combats"},
+	TYPE_ARENA: {"folder": "arenas", "label": "Arène", "plural": "Arènes"},
+	TYPE_TOWN: {"folder": "towns", "label": "Ville", "plural": "Villes"},
+	TYPE_BIOME: {"folder": "biomes", "label": "Biome", "plural": "Biomes"},
+	TYPE_REGION: {"folder": "regions", "label": "Région", "plural": "Régions"},
+}
+
+const PAGE_ABILITY := "abilities"
+const PAGE_SPECIES := "species"
+const PAGE_CREATURE := "creatures"
+const PAGE_AI := "ai_profiles"
+const PAGE_ENCOUNTER := "encounters"
+const PAGE_ARENA := "arenas"
+const PAGE_TOWN := "towns"
+const PAGE_BIOME := "biomes"
+const PAGE_REGION := "regions"
+
+const TEAM_COUNT := 9
+const MAX_TEAM_MEMBERS := 6
+const MAX_BADGES := 8
+
+const TEAM_TIER_LABELS := [
+	"0 badge",
+	"1 badge",
+	"2 badges",
+	"3 badges",
+	"4 badges",
+	"5 badges",
+	"6 badges",
+	"7 badges",
+	"8 badges",
+]
+
+const ELEMENT_CHOICES := [
+	{"id": "neutral", "label": "Neutre"},
+	{"id": "flame", "label": "Braise"},
+	{"id": "tide", "label": "Onde"},
+	{"id": "leaf", "label": "Feuille"},
+	{"id": "stone", "label": "Roche"},
+	{"id": "storm", "label": "Tempête"},
+	{"id": "umbra", "label": "Ombre"},
+	{"id": "light", "label": "Lumière"},
+]
+
+const ABILITY_KIND_CHOICES := [
+	{"id": "damage", "label": "Dégâts"},
+	{"id": "heal", "label": "Soin"},
+	{"id": "status", "label": "Statut"},
+	{"id": "gauge", "label": "Jauge de readiness"},
+	{"id": "buff", "label": "Bonus"},
+	{"id": "debuff", "label": "Malus"},
+	{"id": "shield", "label": "Bouclier"},
+	{"id": "push", "label": "Poussée"},
+	{"id": "pull", "label": "Attirance"},
+	{"id": "swap", "label": "Échange de position"},
+]
+
+const TARGET_TYPE_CHOICES := [
+	{"id": "enemy", "label": "Ennemi"},
+	{"id": "ally", "label": "Allié"},
+	{"id": "self", "label": "Soi-même"},
+	{"id": "tile", "label": "Tuile"},
+	{"id": "any", "label": "Toute cible"},
+]
+
+const SCALING_STAT_CHOICES := [
+	{"id": "attack", "label": "Attaque"},
+	{"id": "defense", "label": "Défense"},
+	{"id": "readiness_seconds", "label": "Readiness"},
+	{"id": "none", "label": "Aucune"},
+]
+
+const ROLE_CHOICES := [
+	{"id": "striker", "label": "Frappeur"},
+	{"id": "bruiser", "label": "Briseur"},
+	{"id": "tank", "label": "Gardien"},
+	{"id": "support", "label": "Soutien"},
+	{"id": "controller", "label": "Contrôleur"},
+	{"id": "skirmisher", "label": "Escarmoucheur"},
+]
+
+const CREATURE_ROLE_CHOICES := [
+	{"id": "wild", "label": "Sauvage"},
+	{"id": "trainer", "label": "Dresseur"},
+	{"id": "champion", "label": "Champion"},
+	{"id": "league", "label": "Ligue"},
+	{"id": "ace", "label": "Ace / Boss"},
+]
+
+const CAPTURE_TYPE_CHOICES := [
+	{"id": "hp_below", "label": "PV sous un pourcentage"},
+	{"id": "hp_above", "label": "PV au-dessus d'un pourcentage"},
+	{"id": "has_status", "label": "Porte un statut"},
+	{"id": "no_status", "label": "Sans aucun statut"},
+	{"id": "survived_turns", "label": "Survit depuis N tours"},
+	{"id": "adjacent_enemies_max", "label": "Au plus N ennemis adjacents"},
+	{"id": "adjacent_allies_min", "label": "Au moins N alliés adjacents"},
+	{"id": "damaged_by_element", "label": "Touché par un élément"},
+	{"id": "used_ability", "label": "A utilisé une capacité"},
+	{"id": "alone", "label": "Isolé (aucun allié adjacent)"},
+]
+
+const FEAT_KIND_CHOICES := [
+	{"id": "ability", "label": "Capacité"},
+	{"id": "passive", "label": "Passif"},
+	{"id": "stat", "label": "Statistique"},
+	{"id": "evolution", "label": "Évolution"},
+]
+
+const FEAT_STAT_CHOICES := [
+	{"id": "hp", "label": "PV"},
+	{"id": "attack", "label": "Attaque"},
+	{"id": "defense", "label": "Défense"},
+	{"id": "ap", "label": "AP"},
+	{"id": "mp", "label": "MP"},
+	{"id": "readiness_seconds", "label": "Readiness (secondes)"},
+]
+
+const FEAT_EVENT_CHOICES := [
+	{"id": "damage_dealt", "label": "Dégâts infligés"},
+	{"id": "damage_taken", "label": "Dégâts subis"},
+	{"id": "healing_done", "label": "Soins prodigués"},
+	{"id": "status_applied", "label": "Statuts appliqués"},
+	{"id": "enemies_affected", "label": "Ennemis affectés"},
+	{"id": "turns_survived", "label": "Tours survécus"},
+	{"id": "battles_won", "label": "Combats remportés"},
+	{"id": "captures", "label": "Captures réussies"},
+	{"id": "ko_enemies", "label": "Ennemis mis à terre"},
+]
+
+const FEAT_SCOPE_CHOICES := [
+	{"id": "cumulative", "label": "Cumulatif"},
+	{"id": "battle", "label": "Un seul combat"},
+	{"id": "turn", "label": "Un seul tour"},
+	{"id": "action", "label": "Une seule action"},
+]
+
+const FEAT_TARGET_CHOICES := [
+	{"id": "single", "label": "Cible unique"},
+	{"id": "multi", "label": "Multi-cibles combinées"},
+	{"id": "any", "label": "Peu importe"},
+]
+
+const AI_ARCHETYPE_CHOICES := [
+	{"id": "aggressive", "label": "Agressif"},
+	{"id": "defensive", "label": "Défensif"},
+	{"id": "support", "label": "Soutien"},
+	{"id": "controller", "label": "Contrôleur"},
+	{"id": "opportunist", "label": "Opportuniste"},
+	{"id": "scripted", "label": "Scripté"},
+]
+
+const AI_TARGET_CHOICES := [
+	{"id": "nearest", "label": "Le plus proche"},
+	{"id": "lowest_hp", "label": "PV les plus bas"},
+	{"id": "lowest_hp_percent", "label": "Pourcentage de PV le plus bas"},
+	{"id": "highest_attack", "label": "Attaque la plus haute"},
+	{"id": "lowest_defense", "label": "Défense la plus basse"},
+	{"id": "support_first", "label": "Soutiens d'abord"},
+	{"id": "focus_marked", "label": "Cible marquée"},
+	{"id": "random", "label": "Aléatoire"},
+]
+
+const AI_MOVEMENT_CHOICES := [
+	{"id": "approach", "label": "Approcher"},
+	{"id": "keep_range", "label": "Garder ses distances"},
+	{"id": "kite", "label": "Kiter"},
+	{"id": "hold", "label": "Rester en place"},
+	{"id": "flank", "label": "Contourner"},
+	{"id": "escort", "label": "Escorter un allié"},
+]
+
+const AI_READINESS_CHOICES := [
+	{"id": "ignore", "label": "Ignorer la jauge"},
+	{"id": "accelerate_self", "label": "Accélérer sa propre jauge"},
+	{"id": "delay_enemies", "label": "Retarder les ennemis"},
+	{"id": "transfer_to_ally", "label": "Transférer à un allié"},
+]
+
+const AI_CAPTURE_CHOICES := [
+	{"id": "ignore", "label": "Ignorer"},
+	{"id": "avoid_marked", "label": "Éviter les cibles marquées"},
+	{"id": "pursue_marked", "label": "Poursuivre les cibles marquées"},
+	{"id": "protect_others", "label": "Protéger les autres"},
+]
+
+const AI_FALLBACK_CHOICES := [
+	{"id": "end_turn", "label": "Terminer le tour"},
+	{"id": "basic_attack", "label": "Attaque de base"},
+	{"id": "move_then_attack", "label": "Bouger puis attaquer"},
+]
+
+const AI_RULE_CONDITION_CHOICES := [
+	{"id": "always", "label": "Toujours"},
+	{"id": "enemy_below_hp", "label": "Ennemi sous X % PV"},
+	{"id": "ally_below_hp", "label": "Allié sous X % PV"},
+	{"id": "target_has_status", "label": "Cible porte un statut"},
+	{"id": "self_has_status", "label": "Soi-même porte un statut"},
+	{"id": "enemy_count_at_least", "label": "Au moins N ennemis"},
+	{"id": "off_cooldown", "label": "Hors cooldown"},
+]
+
+const ENCOUNTER_KIND_CHOICES := [
+	{"id": "wild", "label": "Sauvage"},
+	{"id": "trainer", "label": "Dresseur"},
+	{"id": "champion", "label": "Champion d'arène"},
+	{"id": "league_elite", "label": "Élite de la Ligue"},
+	{"id": "league_champion", "label": "Champion de la Ligue"},
+]
+
+const BIOME_WEATHER_CHOICES := [
+	{"id": "clear", "label": "Dégagé"},
+	{"id": "rain", "label": "Pluie"},
+	{"id": "snow", "label": "Neige"},
+	{"id": "storm", "label": "Tempête"},
+	{"id": "fog", "label": "Brouillard"},
+]
+
+const ENCOUNTER_WEATHER_CHOICES := [
+	{"id": "any", "label": "Toutes météos"},
+	{"id": "clear", "label": "Dégagé"},
+	{"id": "rain", "label": "Pluie"},
+	{"id": "snow", "label": "Neige"},
+	{"id": "storm", "label": "Tempête"},
+	{"id": "fog", "label": "Brouillard"},
+]
+
+const TIME_CHOICES := [
+	{"id": "any", "label": "Tout le temps"},
+	{"id": "day", "label": "Jour"},
+	{"id": "night", "label": "Nuit"},
+]
+
+## Directory containing Studio prefabs used to validate arena/town prefab references.
+## Games/tests may override it before validating content.
+static var prefab_dir: String = PrefabStore.DEFAULT_DIR
+
+
+static func choice_ids(choices: Array) -> Array:
+	var ids: Array = []
+	for choice in choices:
+		if choice is Dictionary:
+			ids.append(str(choice.get("id", "")))
+		else:
+			ids.append(str(choice))
+	return ids
+
+
+static func is_choice(choices: Array, value) -> bool:
+	return choice_ids(choices).has(str(value))
+
+
+static func choice_label(choices: Array, value: String) -> String:
+	for choice in choices:
+		if choice is Dictionary:
+			if str(choice.get("id", "")) == value:
+				return str(choice.get("label", value))
+		elif str(choice) == value:
+			return value
+	return value
+
+
+static func is_identifier(text: String) -> bool:
+	return text != "" and VoxelContentPack.slug(text, "") == text
+
+
+static func empty_teams() -> Array:
+	var teams: Array = []
+	for _index in TEAM_COUNT:
+		teams.append({"creatures": []})
+	return teams
+
+
+static func normalize_teams(raw) -> Array:
+	var teams: Array = []
+	var source: Array = raw if raw is Array else []
+	for index in TEAM_COUNT:
+		var entry: Dictionary = {}
+		if index < source.size() and source[index] is Dictionary:
+			entry = source[index]
+		var members: Array = []
+		var raw_members = entry.get("creatures", [])
+		if raw_members is Array:
+			for member in raw_members:
+				members.append(str(member))
+		teams.append({"creatures": members})
+	return teams
+
+
+static func team_tier_label(index: int) -> String:
+	if index >= 0 and index < TEAM_TIER_LABELS.size():
+		return TEAM_TIER_LABELS[index]
+	return "%d badges" % index
+
+
+## Returns the team played against `badges` held badges. Index 0..7 maps to 0..7 badges,
+## index 8 maps to 8+ badges. Empty tiers fall back to the nearest lower authored tier;
+## wild encounters only author the first tier in the seed data.
+static func team_for_badges(encounter: Dictionary, badges: int) -> Array:
+	var teams := normalize_teams(encounter.get("teams", []))
+	var wanted := clampi(badges, 0, TEAM_COUNT - 1)
+	for index in range(wanted, -1, -1):
+		var members: Array = teams[index].get("creatures", [])
+		if not members.is_empty():
+			return members.duplicate()
+	return []
+
+
+static func prefab_path(prefab_id: String) -> String:
+	return prefab_dir.path_join(PrefabStore.sanitize_id(prefab_id) + ".json")
+
+
+static func prefab_exists(prefab_id: String) -> bool:
+	var clean := prefab_id.strip_edges()
+	if clean == "":
+		return false
+	return FileAccess.file_exists(prefab_path(clean))
+
+
+static func load_prefab(prefab_id: String) -> Dictionary:
+	var clean := prefab_id.strip_edges()
+	if clean == "":
+		return {}
+	var result := PrefabStore.load_file(prefab_path(clean))
+	if not bool(result.get("ok", false)):
+		return {}
+	var data = result.get("data", {})
+	return data if data is Dictionary else {}

@@ -1,0 +1,111 @@
+{
+  "id": "statue",
+  "name": "Statue au marteau",
+  "nodes": [
+    {
+      "name": "body",
+      "parent": -1.0,
+      "part_id": "body",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": ""
+    },
+    {
+      "name": "head",
+      "parent": 0.0,
+      "part_id": "head",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "head"
+    },
+    {
+      "name": "crystal",
+      "parent": 1.0,
+      "part_id": "crystal",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "top"
+    },
+    {
+      "name": "arm_r",
+      "parent": 0.0,
+      "part_id": "arm",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -55.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "arm_r"
+    },
+    {
+      "name": "hammer",
+      "parent": 3.0,
+      "part_id": "anvil",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        90.0
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ],
+      "slot": "hand"
+    }
+  ]
+}

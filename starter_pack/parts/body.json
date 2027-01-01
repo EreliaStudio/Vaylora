@@ -1,0 +1,101 @@
+{
+  "base_color": [
+    0.340000003576279,
+    0.5,
+    0.699999988079071,
+    1.0
+  ],
+  "forms": [
+    {
+      "kind": "box",
+      "op": "add",
+      "position": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sides": 6.0,
+      "size": [
+        2.0,
+        2.0,
+        1.1
+      ]
+    }
+  ],
+  "id": "body",
+  "name": "Torse",
+  "pixels_per_unit": 64.0,
+  "slots": [
+    {
+      "name": "head",
+      "position": [
+        0.0,
+        3.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "arm_l",
+      "position": [
+        -1.08,
+        2.75,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "arm_r",
+      "position": [
+        1.08,
+        2.75,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "leg_l",
+      "position": [
+        -0.5,
+        1.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "leg_r",
+      "position": [
+        0.5,
+        1.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "texture": "textures/parts/body.png"
+}

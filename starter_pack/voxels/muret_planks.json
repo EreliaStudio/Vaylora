@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "muret_collision"
+  },
+  "id": "muret_planks",
+  "material": "starter",
+  "name": "Muret en bois",
+  "registry_id": 23.0,
+  "render": {
+    "shape": "muret"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 8.0
+    },
+    "side": {
+      "tile": 8.0
+    },
+    "top": {
+      "tile": 8.0
+    }
+  },
+  "tags": []
+}

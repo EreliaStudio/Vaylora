@@ -1,0 +1,69 @@
+{
+  "base_color": [
+    0.259999990463257,
+    0.389999985694885,
+    0.560000002384186,
+    1.0
+  ],
+  "forms": [
+    {
+      "kind": "box",
+      "op": "add",
+      "position": [
+        0.0,
+        -0.95,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sides": 6.0,
+      "size": [
+        0.55,
+        1.9,
+        0.55
+      ]
+    },
+    {
+      "kind": "box",
+      "op": "add",
+      "position": [
+        0.0,
+        -1.95,
+        0.08
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sides": 6.0,
+      "size": [
+        0.68,
+        0.32,
+        0.68
+      ]
+    }
+  ],
+  "id": "arm",
+  "name": "Bras",
+  "pixels_per_unit": 64.0,
+  "slots": [
+    {
+      "name": "hand",
+      "position": [
+        0.0,
+        -2.15,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "texture": "textures/parts/arm.png"
+}

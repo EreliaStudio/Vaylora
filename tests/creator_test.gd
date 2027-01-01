@@ -1,0 +1,497 @@
+extends SceneTree
+## Vaylora creator tests: studio page registration, previews, CRUD, nested list editors,
+## 9-team encounter composer, prefab picker, references, validation feedback and save flow.
+
+var _passed := 0
+var _failed := 0
+
+
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		_passed += 1
+		print("[creator] ok   ", label)
+	else:
+		_failed += 1
+		print("[creator] FAIL ", label)
+
+
+func _remove_tree(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	for file_name in dir.get_files():
+		DirAccess.remove_absolute(path.path_join(file_name))
+	for sub in dir.get_directories():
+		_remove_tree(path.path_join(sub))
+	DirAccess.remove_absolute(path)
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _find_button(root: Node, node_name: String) -> BaseButton:
+	var node := root.find_child(node_name, true, false)
+	if node == null or not (node is BaseButton):
+		return null
+	return node
+
+
+func _find_control(root: Node, node_name: String) -> Control:
+	var node := root.find_child(node_name, true, false)
+	if node == null or not (node is Control):
+		return null
+	return node
+
+
+func _select_option(option: OptionButton, wanted_id: String) -> bool:
+	if option == null:
+		return false
+	for index in option.item_count:
+		if str(option.get_item_metadata(index)) == wanted_id:
+			option.select(index)
+			option.item_selected.emit(index)
+			return true
+	return false
+
+
+func _first_option_button(root: Node) -> OptionButton:
+	if root is OptionButton:
+		return root
+	for child in root.get_children():
+		var found := _first_option_button(child)
+		if found != null:
+			return found
+	return null
+
+
+func _first_prefab_map(root: Node) -> VayloraPrefabMap:
+	if root is VayloraPrefabMap:
+		return root
+	for child in root.get_children():
+		var found := _first_prefab_map(child)
+		if found != null:
+			return found
+	return null
+
+
+func _run() -> void:
+	var pack_dir := "user://vaylora_test_creator_pack"
+	var prefab_dir := "user://vaylora_test_creator_prefabs"
+	VayloraDefs.prefab_dir = prefab_dir
+	_remove_tree(pack_dir)
+	_remove_tree(prefab_dir)
+	var pack := VoxelContentPack.load_or_create(pack_dir, "res://starter_pack")
+	VayloraContent.install(pack, true)
+	var snapshot := pack.build_snapshot(true)
+	var studio := VoxelStudio.new()
+	root.add_child(studio)
+	studio.setup(pack, snapshot)
+	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install registers pages on the studio")
+	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install is idempotent")
+	var custom_ids: Array = studio.get_custom_content_page_ids()
+	_check(custom_ids == ["entities", "abilities", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + visual entities page are registered in order")
+	studio.open_studio()
+	await process_frame
+	var editor: VoxelCreator = studio.get_pack_editor()
+	_check(studio.is_open() and editor != null and studio.get_active_document_id() == "pack", "studio opens on the content document")
+	var expected_types := {
+		"abilities": "ability",
+		"species": "species",
+		"creatures": "creature",
+		"ai_profiles": "ai_profile",
+		"encounters": "encounter",
+		"arenas": "arena",
+		"towns": "town",
+		"biomes": "biome",
+		"regions": "region",
+	}
+
+	# ------------------------------------------------------------------
+	# 1. Every page builds, selects an entry, renders its preview and validates clean.
+	# ------------------------------------------------------------------
+	for page_id in expected_types:
+		editor.open_page(page_id)
+		await process_frame
+		var page = editor.get_page(page_id)
+		var type_id: String = expected_types[page_id]
+		_check(page is VayloraFormPage and page.content_type == type_id and page.is_built, "page %s is a built VayloraFormPage bound to %s" % [page_id, type_id])
+		_check(page.get_selected_id() != "" and pack.has_content(type_id, page.get_selected_id()), "page %s selects an existing entry" % page_id)
+		_check(page._preview_host != null and page._preview_host.get_child_count() == 1, "page %s renders its preview control" % page_id)
+		_check(str(page._validation_label.text) == "✓ Valide", "page %s shows a valid badge" % page_id)
+		var popup: PopupMenu = page._document_bar.open_button.get_popup()
+		page._document_bar._populate(popup)
+		_check(popup.item_count == pack.get_content_defs(type_id).size(), "page %s Ouvrir menu lists every entry" % page_id)
+	for page_id in ["abilities", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
+		_check(editor.get_page_ids().has(page_id), "creator exposes custom page %s" % page_id)
+
+	# ------------------------------------------------------------------
+	# 2. Species page: nested Feat Board + capture conditions + CRUD.
+	# ------------------------------------------------------------------
+	editor.open_page("species")
+	await process_frame
+	var species_page: VayloraFormPage = editor.get_page("species")
+	species_page.select_entry("flameling")
+	_check(species_page.get_selected_id() == "flameling" and species_page._field_nodes.has("feat_nodes") and species_page._field_nodes["feat_nodes"]["type"] == "list", "species page selects flameling and exposes Feat Board list field")
+	_check(species_page._field_nodes.has("capture_conditions") and species_page._field_nodes["capture_conditions"]["type"] == "list", "species page exposes capture conditions list field")
+	var feat_root: VBoxContainer = species_page._field_nodes["feat_nodes"]["custom"]["root"]
+	_check(feat_root.get_child_count() == 5, "Feat Board renders 4 node cards + add button")
+	var add_feat := _find_button(feat_root, "AddList_feat_nodes")
+	_check(add_feat != null, "Feat Board add-node button exists")
+	add_feat.pressed.emit()
+	var flameling := pack.get_content_def("species", "flameling")
+	_check((flameling.get("feat_nodes", []) as Array).size() == 5, "clicking add-node appends a default node to the species")
+	_check(not pack.validate_content_entry("species", "flameling").is_empty() and str(species_page._validation_label.text).contains("erreur"), "invalid new node is reported live in the inspector")
+	var new_node_card: Node = feat_root.get_child(4)
+	var nested_add := _find_button(new_node_card, "NestedAddList_feat_conditions")
+	_check(nested_add != null, "new Feat node embeds a nested feat-conditions list editor")
+	nested_add.pressed.emit()
+	flameling = pack.get_content_def("species", "flameling")
+	_check((flameling["feat_nodes"][4].get("feat_conditions", []) as Array).size() == 1, "nested add-condition button appends a feat condition to the node")
+	var remove_feat := _find_button(feat_root, "RemoveList_feat_nodes_4")
+	_check(remove_feat != null, "Feat node remove button exists")
+	remove_feat.pressed.emit()
+	_check((pack.get_content_def("species", "flameling").get("feat_nodes", []) as Array).size() == 4 and pack.validate_content_entry("species", "flameling").is_empty(), "removing the new node restores a valid species")
+
+	var cap_root: VBoxContainer = species_page._field_nodes["capture_conditions"]["custom"]["root"]
+	_check(cap_root.get_child_count() == 2, "capture conditions render 1 card + add button")
+	var add_cap := _find_button(cap_root, "AddList_capture_conditions")
+	add_cap.pressed.emit()
+	_check((pack.get_content_def("species", "flameling").get("capture_conditions", []) as Array).size() == 2, "add capture condition button appends a condition")
+	_check(not pack.validate_content_entry("species", "flameling").is_empty(), "new capture condition with empty value is flagged")
+	var remove_cap := _find_button(cap_root, "RemoveList_capture_conditions_1")
+	remove_cap.pressed.emit()
+	_check((pack.get_content_def("species", "flameling").get("capture_conditions", []) as Array).size() == 1 and pack.validate_content_entry("species", "flameling").is_empty(), "remove capture condition restores validity")
+	_check(species_page.set_field_value("hp", 75) and int(pack.get_content_def("species", "flameling").get("hp", 0)) == 75, "set_field_value edits species stats")
+	_check(species_page.set_field_value("name", "") and str(species_page._validation_label.text).contains("nom"), "validation label reports empty species name")
+	species_page.set_field_value("name", "Flamillon")
+	species_page.set_field_value("hp", 68)
+	_check(pack.validate_content_entry("species", "flameling").is_empty() and species_page._preview_host.get_child_count() == 1, "fixing species fields clears validation and refreshes preview")
+
+	species_page._on_new()
+	var new_species_id := species_page.get_selected_id()
+	_check(new_species_id == "species" and pack.get_content_def("species", new_species_id).get("name", "") == "Nouvelle espèce", "new species button creates a default entry")
+	var new_species: Dictionary = pack.get_content_def("species", new_species_id)
+	_check((new_species.get("feat_nodes", []) as Array).size() == 1 and str(new_species["feat_nodes"][0].get("id", "")) == "root", "new species ships with a root Feat node")
+	_check((new_species.get("capture_conditions", []) as Array).size() == 1, "new species ships with a starter capture condition")
+	_check(not pack.validate_content_entry("species", new_species_id).is_empty(), "new species requires a base ability before validating")
+	_check(species_page.set_field_value("base_ability", "strike") and pack.validate_content_entry("species", new_species_id).is_empty(), "selecting a base ability makes the new species valid")
+	species_page._on_duplicate()
+	var species_copy_id := species_page.get_selected_id()
+	_check(species_copy_id == "species_copie" and str(pack.get_content_def("species", species_copy_id).get("name", "")).ends_with("(copie)"), "duplicate species deep-copies the entry")
+	species_page.select_entry(new_species_id)
+	species_page._on_delete()
+	species_page.select_entry(species_copy_id)
+	species_page._on_delete()
+	_check(species_page.get_selected_id() == "flameling" and pack.get_content_defs("species").size() == 4 and pack.has_content("species", "flameling"), "deleting new species entries restores the seeded count")
+	species_page.select_entry("flameling")
+
+	# ------------------------------------------------------------------
+	# 3. Encounter page: 9-team composer UI + CRUD.
+	# ------------------------------------------------------------------
+	editor.open_page("encounters")
+	await process_frame
+	var encounter_page: VayloraFormPage = editor.get_page("encounters")
+	encounter_page.select_entry("champion_ignis")
+	var original_champion: Dictionary = pack.get_content_def("encounter", "champion_ignis").duplicate(true)
+	_check(encounter_page._field_nodes.has("teams") and encounter_page._field_nodes["teams"]["type"] == "team_picker", "encounter page exposes the 9-team composer field")
+	var teams_root: VBoxContainer = encounter_page._field_nodes["teams"]["custom"]["root"]
+	_check(teams_root.find_child("TeamsCopyFirstAll", true, false) != null and teams_root.find_child("TeamsClearAll", true, false) != null, "team composer has copy-all and clear-all actions")
+	_check(_find_button(teams_root, "TeamAdd_8") != null and _find_button(teams_root, "TeamAdd_8").disabled, "team add button is disabled when the team already has 6 creatures")
+	_check(_find_button(teams_root, "TeamAdd_0") != null and not _find_button(teams_root, "TeamAdd_0").disabled, "team add button is enabled below 6 creatures")
+	_check(_find_button(teams_root, "TeamClear_0") != null and _find_button(teams_root, "TeamCopyFirst_1") != null, "team cards expose clear and copy-from-team-1 actions")
+	_check((encounter_page._field_nodes["teams"]["custom"]["state"] as Array).size() == 9, "team composer state always contains exactly 9 teams")
+
+	_find_button(teams_root, "TeamClear_0").pressed.emit()
+	_check((pack.get_content_def("encounter", "champion_ignis")["teams"][0]["creatures"] as Array).is_empty(), "clear team button empties the selected team")
+	_check(not pack.validate_content_entry("encounter", "champion_ignis").is_empty(), "empty champion team 1 is flagged by validation")
+	teams_root = encounter_page._field_nodes["teams"]["custom"]["root"]
+	_find_button(teams_root, "TeamAdd_0").pressed.emit()
+	_check((pack.get_content_def("encounter", "champion_ignis")["teams"][0]["creatures"] as Array).size() == 1, "add member button appends a slot to team 1")
+	var member_option := _find_control(teams_root, "TeamMember_0_0") as OptionButton
+	_check(member_option != null and _select_option(member_option, "flameling_ace"), "team member dropdown lists creatures and stores the chosen creature")
+	_check(pack.get_content_def("encounter", "champion_ignis")["teams"][0]["creatures"] == ["flameling_ace"] and pack.validate_content_entry("encounter", "champion_ignis").is_empty(), "selecting a creature makes the champion valid again")
+	teams_root = encounter_page._field_nodes["teams"]["custom"]["root"]
+	_find_button(teams_root, "TeamsCopyFirstAll").pressed.emit()
+	var copied_champion: Dictionary = pack.get_content_def("encounter", "champion_ignis")
+	var all_single := true
+	for index in 9:
+		if (copied_champion["teams"][index]["creatures"] as Array) != ["flameling_ace"]:
+			all_single = false
+	_check(all_single and pack.validate_content_entry("encounter", "champion_ignis").is_empty(), "copy-team-1-to-all-9 fills all 9 teams and keeps the champion valid")
+	teams_root = encounter_page._field_nodes["teams"]["custom"]["root"]
+	_find_button(teams_root, "TeamAdd_0").pressed.emit()
+	_check(pack.get_content_def("encounter", "champion_ignis")["teams"][0]["creatures"] == ["flameling_ace", ""] and not pack.validate_content_entry("encounter", "champion_ignis").is_empty(), "adding an empty member slot is flagged until a creature is chosen")
+	teams_root = encounter_page._field_nodes["teams"]["custom"]["root"]
+	var second_option := _find_control(teams_root, "TeamMember_0_1") as OptionButton
+	_check(second_option != null and _select_option(second_option, "solarion_alpha"), "second member slot can select another creature")
+	_check(pack.get_content_def("encounter", "champion_ignis")["teams"][0]["creatures"] == ["flameling_ace", "solarion_alpha"] and pack.validate_content_entry("encounter", "champion_ignis").is_empty(), "second distinct creature validates")
+	teams_root = encounter_page._field_nodes["teams"]["custom"]["root"]
+	_find_button(teams_root, "TeamClear_8").pressed.emit()
+	_check(pack.validate_content_entry("encounter", "champion_ignis").has("Équipe 9 (8 badges) : équipe vide (les 9 équipes sont requises pour ce type de combat)."), "clearing the 9th team reports the champion-specific required team error")
+	teams_root = encounter_page._field_nodes["teams"]["custom"]["root"]
+	_find_button(teams_root, "TeamCopyFirst_8").pressed.emit()
+	_check(pack.get_content_def("encounter", "champion_ignis")["teams"][8]["creatures"] == ["flameling_ace", "solarion_alpha"] and pack.validate_content_entry("encounter", "champion_ignis").is_empty(), "copy team 1 into team 9 restores validity")
+	_check(encounter_page.team_copy(0, 1) and pack.get_content_def("encounter", "champion_ignis")["teams"][1]["creatures"] == ["flameling_ace", "solarion_alpha"], "page.team_copy programmatic helper copies a team")
+	for creature_id in ["flameling_wild", "flameling_scout", "tidepup_healer", "tidepup_controller"]:
+		encounter_page.team_add_member(0, creature_id)
+	_check((pack.get_content_def("encounter", "champion_ignis")["teams"][0]["creatures"] as Array).size() == 6, "team composer fills up to 6 creatures")
+	_check(not encounter_page.team_add_member(0, "mosspod_guard"), "team composer refuses a 7th creature")
+	pack.set_content_def("encounter", "champion_ignis", original_champion)
+	encounter_page.refresh()
+	encounter_page.select_entry("champion_ignis")
+
+	encounter_page._on_new()
+	var new_encounter_id := encounter_page.get_selected_id()
+	_check(new_encounter_id == "encounter" and (pack.get_content_def("encounter", new_encounter_id).get("teams", []) as Array).size() == 9, "new encounter starts with 9 empty teams")
+	_check(not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "new wild encounter requires team 1")
+	_check(encounter_page.set_field_value("can_flee", false) and not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "wild encounter rejects can_flee = false")
+	encounter_page.set_field_value("can_flee", true)
+	_check(encounter_page.team_add_member(0, "flameling_wild") and pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "wild encounter validates with team 1 composed and flee allowed")
+	encounter_page.set_field_value("kind", "trainer")
+	_check(not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "switching to trainer requires a trainer name")
+	encounter_page.set_field_value("trainer_name", "Test Dresseur")
+	_check(pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "trainer encounter validates with only team 1 composed")
+	encounter_page.set_field_value("kind", "champion")
+	_check(not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "switching to champion requires arena, badge, no-flee and 9 teams")
+	encounter_page.set_field_value("arena", "arena_ember_hall")
+	encounter_page.set_field_value("badge_id", "badge_ember")
+	encounter_page.set_field_value("can_flee", false)
+	_check(not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "champion still requires teams 2–9")
+	for index in range(1, 9):
+		encounter_page.team_copy(0, index)
+	_check(pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "champion validates once all 9 teams are composed")
+	encounter_page.set_field_value("badge_id", "badge_wrong")
+	_check(not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "champion badge must match the arena badge")
+	encounter_page.set_field_value("badge_id", "badge_ember")
+	encounter_page.team_clear(4)
+	_check(not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "clearing one champion team makes the encounter invalid")
+	_check(encounter_page.team_fill_empty_from_first() and pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "team_fill_empty_from_first fills only empty tiers")
+	encounter_page._on_duplicate()
+	var encounter_copy_id := encounter_page.get_selected_id()
+	_check(encounter_copy_id == "encounter_copie" and pack.get_content_defs("encounter").size() == 9, "duplicate encounter creates a copy")
+	encounter_page.select_entry(new_encounter_id)
+	encounter_page._on_delete()
+	encounter_page.select_entry(encounter_copy_id)
+	encounter_page._on_delete()
+	_check(pack.get_content_defs("encounter").size() == 7 and pack.validate_content_entry("encounter", "champion_ignis").is_empty(), "deleting new encounters restores the seeded pack")
+	encounter_page.select_entry("champion_ignis")
+
+	# ------------------------------------------------------------------
+	# 4. Creature page: unique creature configuration references the species Feat Board.
+	# ------------------------------------------------------------------
+	editor.open_page("creatures")
+	await process_frame
+	var creature_page: VayloraFormPage = editor.get_page("creatures")
+	creature_page.select_entry("flameling_scout")
+	_check(creature_page._field_nodes["feat_nodes"]["type"] == "string_list" and pack.validate_content_entry("creature", "flameling_scout").is_empty(), "creature page edits unlocked Feat nodes as a string list")
+	var creature_root: VBoxContainer = creature_page._field_nodes["feat_nodes"]["custom"]["root"]
+	_find_button(creature_root, "AddString_feat_nodes").pressed.emit()
+	_check((pack.get_content_def("creature", "flameling_scout")["feat_nodes"] as Array).size() == 2 and not pack.validate_content_entry("creature", "flameling_scout").is_empty(), "adding an empty feat node is flagged")
+	var feat_line := _find_control(creature_page._field_nodes["feat_nodes"]["custom"]["root"], "StringItem_feat_nodes_1") as LineEdit
+	_check(feat_line != null, "unlocked feat text row exists")
+	if feat_line != null:
+		feat_line.text = "fast_ember"
+		feat_line.text_changed.emit("fast_ember")
+	_check(pack.get_content_def("creature", "flameling_scout")["feat_nodes"] == ["ember_heart", "fast_ember"] and pack.validate_content_entry("creature", "flameling_scout").is_empty(), "editing the feat row updates the creature and clears validation")
+	_find_button(creature_page._field_nodes["feat_nodes"]["custom"]["root"], "RemoveString_feat_nodes_1").pressed.emit()
+	_check(pack.get_content_def("creature", "flameling_scout")["feat_nodes"] == ["ember_heart"], "removing the feat row restores the creature")
+	_check(creature_page.set_field_value("species", "solarion") and _has_error_in(pack.validate_content_entry("creature", "flameling_scout"), "Nœud de feat introuvable dans l'espèce solarion : ember_heart"), "changing species revalidates unlocked feat nodes against the new Feat Board")
+	creature_page.set_field_value("feat_nodes", [])
+	_check(pack.validate_content_entry("creature", "flameling_scout").is_empty(), "clearing incompatible feat nodes makes the creature valid")
+	creature_page.set_field_value("species", "flameling")
+	creature_page.set_field_value("feat_nodes", ["ember_heart"])
+	creature_page._on_new()
+	var new_creature_id := creature_page.get_selected_id()
+	_check(new_creature_id == "creature" and not pack.validate_content_entry("creature", new_creature_id).is_empty(), "new creature requires species and AI profile")
+	creature_page.set_field_value("species", "flameling")
+	creature_page.set_field_value("ai_profile", "wild_instinct")
+	_check(pack.validate_content_entry("creature", new_creature_id).is_empty(), "new creature validates once species and AI are chosen")
+	creature_page._on_delete()
+	_check(creature_page.get_selected_id() == "flameling_ace" and pack.get_content_defs("creature").size() == 10, "deleting the new creature restores the seeded count")
+
+	# ------------------------------------------------------------------
+	# 5. AI profile page: ability-rule list editor + CRUD.
+	# ------------------------------------------------------------------
+	editor.open_page("ai_profiles")
+	await process_frame
+	var ai_page: VayloraFormPage = editor.get_page("ai_profiles")
+	ai_page.select_entry("controller")
+	var ai_root: VBoxContainer = ai_page._field_nodes["ability_rules"]["custom"]["root"]
+	_check(ai_root.get_child_count() == 5, "AI ability rules render 4 cards + add button")
+	_find_button(ai_root, "AddList_ability_rules").pressed.emit()
+	_check((pack.get_content_def("ai_profile", "controller")["ability_rules"] as Array).size() == 5, "add rule appends a default rule")
+	_check(not pack.validate_content_entry("ai_profile", "controller").is_empty(), "new rule without ability is flagged")
+	var rules_root: VBoxContainer = ai_page._field_nodes["ability_rules"]["custom"]["root"]
+	var new_rule_card: Node = rules_root.get_child(4)
+	var ability_option := _first_option_button(new_rule_card)
+	_check(ability_option != null and _select_option(ability_option, "strike"), "rule ability dropdown selects strike")
+	_check(pack.validate_content_entry("ai_profile", "controller").is_empty(), "selecting an ability makes the new rule valid")
+	rules_root = ai_page._field_nodes["ability_rules"]["custom"]["root"]
+	_find_button(rules_root, "MoveDownList_ability_rules_0").pressed.emit()
+	_check(str(pack.get_content_def("ai_profile", "controller")["ability_rules"][1].get("ability", "")) == "time_snare", "move down reorders AI ability rules")
+	_find_button(ai_page._field_nodes["ability_rules"]["custom"]["root"], "MoveUpList_ability_rules_1").pressed.emit()
+	_check(str(pack.get_content_def("ai_profile", "controller")["ability_rules"][0].get("ability", "")) == "time_snare", "move up restores AI ability rule order")
+	_find_button(ai_page._field_nodes["ability_rules"]["custom"]["root"], "RemoveList_ability_rules_4").pressed.emit()
+	_check((pack.get_content_def("ai_profile", "controller")["ability_rules"] as Array).size() == 4 and pack.validate_content_entry("ai_profile", "controller").is_empty(), "removing the new rule restores the AI profile")
+	ai_page._on_new()
+	_check(ai_page.get_selected_id() == "ai" and pack.validate_content_entry("ai_profile", "ai").is_empty(), "new AI profile defaults to a valid aggressive profile")
+	ai_page._on_delete()
+	_check(pack.get_content_defs("ai_profile").size() == 4, "deleting the new AI profile restores the seeded count")
+
+	# ------------------------------------------------------------------
+	# 6. Arena page: prefab picker + prefab map preview.
+	# ------------------------------------------------------------------
+	editor.open_page("arenas")
+	await process_frame
+	var arena_page: VayloraFormPage = editor.get_page("arenas")
+	arena_page.select_entry("arena_ember_hall")
+	var prefab_option := _find_control(arena_page, "PrefabOption_interior_prefab") as OptionButton
+	_check(prefab_option != null and prefab_option.item_count == PrefabStore.list_prefabs(VayloraDefs.prefab_dir).size() + 1, "arena prefab picker lists all Studio prefabs")
+	_check(VoxelCreatorUi.option_value(prefab_option) == "arena_ember_hall_interior", "arena prefab picker selects the seeded interior prefab")
+	var arena_map := _first_prefab_map(arena_page._preview_host)
+	_check(arena_map != null and not arena_map.prefab_data.is_empty() and arena_map.highlight_marker == "entry", "arena preview renders the interior prefab map and highlights the entry marker")
+	var refresh_prefab := _find_button(arena_page, "RefreshPrefab_interior_prefab")
+	_check(refresh_prefab != null, "arena prefab picker has a refresh button")
+	if refresh_prefab != null:
+		refresh_prefab.pressed.emit()
+		prefab_option = _find_control(arena_page, "PrefabOption_interior_prefab") as OptionButton
+		_check(VoxelCreatorUi.option_value(prefab_option) == "arena_ember_hall_interior", "refresh keeps the selected prefab")
+	_check(arena_page.set_field_value("interior_prefab", "missing_prefab") and _has_error_in(pack.validate_content_entry("arena", "arena_ember_hall"), "Prefab intérieur introuvable : missing_prefab"), "missing prefab reference is reported by validation")
+	prefab_option = _find_control(arena_page, "PrefabOption_interior_prefab") as OptionButton
+	_check(VoxelCreatorUi.option_value(prefab_option) == "missing_prefab", "stale prefab reference stays visible in the picker")
+	arena_map = _first_prefab_map(arena_page._preview_host)
+	_check(arena_map != null and arena_map.prefab_data.is_empty(), "preview shows an empty map for a missing prefab")
+	arena_page.set_field_value("interior_prefab", "arena_ember_hall_interior")
+	_check(pack.validate_content_entry("arena", "arena_ember_hall").is_empty(), "selecting an existing prefab restores arena validity")
+	arena_page._on_new()
+	var new_arena_id := arena_page.get_selected_id()
+	_check(new_arena_id == "arena" and pack.validate_content_entry("arena", new_arena_id).has("Prefab intérieur obligatoire."), "new arena requires an interior prefab")
+	arena_page.set_field_value("interior_prefab", "arena_ember_hall_interior")
+	_check(pack.validate_content_entry("arena", new_arena_id).is_empty(), "new arena validates with an interior prefab")
+	arena_page._on_delete()
+	_check(pack.get_content_defs("arena").size() == 1 and arena_page.get_selected_id() == "arena_ember_hall", "deleting the new arena restores the seeded arena")
+
+	# ------------------------------------------------------------------
+	# 7. Town page: services, prefab picker and connection list.
+	# ------------------------------------------------------------------
+	pack.set_content_def("town", "harbor_test", {
+		"name": "Port Test", "biome": "", "arena": "", "prefab": "", "spawn_marker": "spawn",
+		"heal": true, "reserve": true, "connections": [], "theme_color": [0.4, 0.6, 0.9, 1], "music": "", "order_index": 2,
+	})
+	editor.open_page("towns")
+	await process_frame
+	var town_page: VayloraFormPage = editor.get_page("towns")
+	town_page.refresh()
+	town_page.select_entry("hearthvale")
+	var town_prefab_option := _find_control(town_page, "PrefabOption_prefab") as OptionButton
+	_check(town_prefab_option != null and VoxelCreatorUi.option_value(town_prefab_option) == "town_hearthvale_square", "town prefab picker selects the town prefab")
+	_check(_first_prefab_map(town_page._preview_host) != null, "town preview renders the town prefab map")
+	var conn_root: VBoxContainer = town_page._field_nodes["connections"]["custom"]["root"]
+	_find_button(conn_root, "AddRef_connections").pressed.emit()
+	_check(pack.get_content_def("town", "hearthvale")["connections"] == ["harbor_test"] and pack.validate_content_entry("town", "hearthvale").is_empty(), "connection picker adds an available town and validates")
+	_find_button(town_page._field_nodes["connections"]["custom"]["root"], "RemoveRef_connections_0").pressed.emit()
+	_check((pack.get_content_def("town", "hearthvale")["connections"] as Array).is_empty(), "connection remove button removes the reference")
+	town_page._on_new()
+	_check(town_page.get_selected_id() == "town" and pack.validate_content_entry("town", "town").is_empty(), "new town defaults to a valid town")
+	town_page._on_delete()
+	pack.delete_content("town", "harbor_test")
+	_check(pack.get_content_defs("town").size() == 1 and pack.validate().is_empty(), "removing the test town restores a clean pack")
+
+	# ------------------------------------------------------------------
+	# 8. Biome page: sub-biomes + nested wild encounter tables.
+	# ------------------------------------------------------------------
+	editor.open_page("biomes")
+	await process_frame
+	var biome_page: VayloraFormPage = editor.get_page("biomes")
+	biome_page.select_entry("verdant_meadow")
+	var biome_root: VBoxContainer = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	_check(biome_root.get_child_count() == 3, "biome renders 2 sub-biome cards + add button")
+	_find_button(biome_root, "AddList_sub_biomes").pressed.emit()
+	var verdant := pack.get_content_def("biome", "verdant_meadow")
+	_check((verdant.get("sub_biomes", []) as Array).size() == 3, "add sub-biome appends a default sub-biome")
+	_check(not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "sub-biome without wild encounters is flagged")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	var new_sub_card: Node = biome_root.get_child(2)
+	var nested_wild_add := _find_button(new_sub_card, "NestedAddList_wild_encounters")
+	_check(nested_wild_add != null, "sub-biome embeds a nested wild encounters list editor")
+	nested_wild_add.pressed.emit()
+	verdant = pack.get_content_def("biome", "verdant_meadow")
+	_check((verdant["sub_biomes"][2].get("wild_encounters", []) as Array).size() == 1, "nested add wild encounter appends an entry")
+	_check(not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "wild encounter without encounter reference is flagged")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	var nested_wild_root := _find_button(new_sub_card, "NestedAddList_wild_encounters").get_parent()
+	var nested_wild_card: Node = nested_wild_root.get_child(0)
+	var encounter_option := _first_option_button(nested_wild_card)
+	_check(encounter_option != null and _select_option(encounter_option, "wild_flameling"), "wild encounter dropdown selects a wild encounter")
+	_check(pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "new sub-biome with a valid wild encounter validates")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	nested_wild_root = _find_button(new_sub_card, "NestedAddList_wild_encounters").get_parent()
+	nested_wild_card = nested_wild_root.get_child(0)
+	encounter_option = _first_option_button(nested_wild_card)
+	_select_option(encounter_option, "trainer_lyra")
+	_check(_has_error_in(pack.validate_content_entry("biome", "verdant_meadow"), "n'est pas de type sauvage"), "sub-biome wild table rejects non-wild encounters")
+	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
+	new_sub_card = biome_root.get_child(2)
+	nested_wild_root = _find_button(new_sub_card, "NestedAddList_wild_encounters").get_parent()
+	nested_wild_card = nested_wild_root.get_child(0)
+	_select_option(_first_option_button(nested_wild_card), "wild_flameling")
+	_check(pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "switching back to a wild encounter clears the error")
+	_find_button(biome_page._field_nodes["sub_biomes"]["custom"]["root"], "RemoveList_sub_biomes_2").pressed.emit()
+	_check((pack.get_content_def("biome", "verdant_meadow").get("sub_biomes", []) as Array).size() == 2 and pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "removing the test sub-biome restores the biome")
+	_check(biome_page.set_field_value("surface_voxel", "missing_voxel") and not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "biome surface voxel reference is validated")
+	biome_page.set_field_value("surface_voxel", "grass")
+	biome_page._on_new()
+	_check(biome_page.get_selected_id() == "biome" and not pack.validate_content_entry("biome", "biome").is_empty(), "new biome starts with a sub-biome that still needs a wild encounter")
+	biome_page._on_delete()
+	_check(pack.get_content_defs("biome").size() == 2 and pack.validate().is_empty(), "deleting the new biome restores the seeded biomes")
+
+	# ------------------------------------------------------------------
+	# 9. Region page: reference lists + CRUD.
+	# ------------------------------------------------------------------
+	editor.open_page("regions")
+	await process_frame
+	var region_page: VayloraFormPage = editor.get_page("regions")
+	region_page.select_entry("vaylora_heartlands")
+	_check(region_page._field_nodes["biomes"]["type"] == "content_ref_list" and region_page._field_nodes["towns"]["type"] == "content_ref_list", "region page uses reference list fields")
+	_find_button(region_page._field_nodes["biomes"]["custom"]["root"], "RemoveRef_biomes_1").pressed.emit()
+	_check(pack.get_content_def("region", "vaylora_heartlands")["biomes"] == ["verdant_meadow"] and pack.validate_content_entry("region", "vaylora_heartlands").is_empty(), "removing an optional biome reference keeps the region valid")
+	_find_button(region_page._field_nodes["biomes"]["custom"]["root"], "AddRef_biomes").pressed.emit()
+	_check((pack.get_content_def("region", "vaylora_heartlands")["biomes"] as Array).size() == 2 and pack.validate_content_entry("region", "vaylora_heartlands").is_empty(), "adding the available biome restores the region")
+	region_page._on_new()
+	var new_region_id := region_page.get_selected_id()
+	_check(new_region_id == "region" and not pack.validate_content_entry("region", new_region_id).is_empty(), "new region requires a start town and at least one town")
+	region_page.set_field_value("start_town", "hearthvale")
+	_check(not pack.validate_content_entry("region", new_region_id).is_empty(), "region still requires listing the start town")
+	_find_button(region_page._field_nodes["towns"]["custom"]["root"], "AddRef_towns").pressed.emit()
+	_check(pack.validate_content_entry("region", new_region_id).is_empty(), "region validates once the start town is in its town list")
+	region_page._on_delete()
+	_check(pack.get_content_defs("region").size() == 1, "deleting the new region restores the seeded count")
+
+	# ------------------------------------------------------------------
+	# 10. Save from creator + studio lifecycle.
+	# ------------------------------------------------------------------
+	_check(editor.save_pack(), "VoxelCreator.save_pack succeeds from a Vaylora page")
+	_check(FileAccess.file_exists(pack_dir.path_join("species/flameling.json")) and FileAccess.file_exists(pack_dir.path_join("encounters/champion_ignis.json")) and FileAccess.file_exists(pack_dir.path_join("biomes/verdant_meadow.json")) and FileAccess.file_exists(pack_dir.path_join("regions/vaylora_heartlands.json")), "saving persists every Vaylora custom folder")
+	_check(pack.validate().is_empty() and not editor.dirty, "pack validates and creator is clean after save")
+	studio.close_studio()
+	await process_frame
+	_check(not studio.is_open(), "studio closes cleanly")
+	studio.queue_free()
+	for _frame in 3:
+		await process_frame
+
+	_remove_tree(pack_dir)
+	_remove_tree(prefab_dir)
+	print("[creator] RESULT passed=%d failed=%d" % [_passed, _failed])
+	print("[creator] %s" % ("PASS" if _failed == 0 else "FAIL"))
+	quit(0 if _failed == 0 else 1)
+
+
+func _has_error_in(errors: Array, needle: String) -> bool:
+	for error in errors:
+		if str(error).contains(needle):
+			return true
+	return false

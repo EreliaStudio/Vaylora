@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "wall_collision"
+  },
+  "id": "wall_planks",
+  "material": "starter",
+  "name": "Mur en bois",
+  "registry_id": 22.0,
+  "render": {
+    "shape": "wall"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 8.0
+    },
+    "side": {
+      "tile": 8.0
+    },
+    "top": {
+      "tile": 8.0
+    }
+  },
+  "tags": []
+}

@@ -1,8 +1,59 @@
 # Vaylora — Agent instructions
 
-Before designing, implementing, modifying, or reviewing code in this repository, read and follow the coding style and architectural guidelines maintained in the EreliaStudio KnowledgeBase:
+Read this file and `README.md` before changing the project. Code, comments, docs and commit
+messages are written in **English**; the in-game Studio/creator UI strings and validation
+messages are **French** (matching the Godot Voxel Framework Studio conventions).
 
-- [AI Development and Code Review Guide](https://github.com/EreliaStudio/KnowledgeBase/blob/master/Sparkle/Legacy%20Documentation/docs/ai-development-guidelines.md)
-- [CODE_STYLE.md](https://github.com/EreliaStudio/KnowledgeBase/blob/master/Sparkle/Legacy%20Documentation/CODE_STYLE.md)
+## Architecture rules
 
-Consult the current versions of these documents for each coding task. If their contents cannot be accessed, report that limitation rather than assuming their rules. Apply their relevant conventions to Vaylora and perform the required self-review before considering the work complete.
+- `addons/voxel_framework/` is the **generic** Godot Voxel Framework addon copied from
+  `EreliaStudio/GodotVoxelFramework` (v0.50.1, commit `8f834ec`). It must stay game-agnostic:
+  never import Vaylora files or put Vaylora rules/content inside it. `scripts/test.sh` checks
+  this.
+- Vaylora is a consumer layer under `game/`:
+  - custom content types are registered through `VoxelContentPack.register_content_type()`
+    (folders: `abilities/`, `species/`, `ai_profiles/`, `creatures/`, `encounters/`,
+    `arenas/`, `towns/`, `biomes/`, `regions/` in the data-only pack at `user://pack`);
+  - creator pages are registered through `VoxelStudio.register_content_page()` via
+    `VayloraCreator.install()`; pages extend `VayloraFormPage` (itself extending the generic
+    `VoxelCreatorSchemaPage`) and previews live in `VayloraPreviews`.
+- Pack content is **data-only JSON** (no code in packs) and goes through the normal pack
+  save/load/hash/zip flow. Prefabs are Studio prefab JSON in `user://prefabs` (or
+  `VayloraDefs.prefab_dir`); bundled seeds are in `game/seed_prefabs/`.
+- Design reference: Vaylora GDD (single-player, finite interconnected regions, tile
+  exploration/combat on the existing world tiles, readiness gauge, AP/MP, Feat Boards without
+  XP, tactical capture conditions, no inventory, 8 champions in any order + League). The
+  current milestone is the **content creator/authoring layer**; gameplay runtime comes next.
+
+## Content semantics to preserve
+
+- **9 teams per encounter** (wild, trainer, champion, League): index 0..8 = 0..7 badges and
+  8+ badges. Champions and League require all 9 non-empty teams and `can_flee = false`;
+  wild/trainer require team 1 and fall back to the nearest lower authored tier at runtime.
+  Max 6 unique creatures per team, no duplicate unique creature id inside one team (duplicate
+  species are allowed via distinct `creature` entries). `can_flee = true` is mandatory for
+  wild encounters.
+- **Species** capture conditions are all required (AND). Feat Board requires a circle 0 root
+  node; circle > 0 nodes need at least one prerequisite and one feat condition; evolution
+  nodes are circle >= 1, target another species, and are exclusive per tier by design.
+- **Creature** is a unique individual (species + AI profile + unlocked feat node ids + stat
+  modifiers); encounter teams reference creature ids.
+- **Arena** requires an existing Studio interior prefab and entry marker; validation checks
+  the prefab file exists. **Town** prefab is optional. **Biome** sub-biomes require at least
+  one wild encounter entry and only accept encounters whose kind is `wild`.
+- Builder output (`pack.build_content` / snapshot `custom`) must stay useful to the future
+  runtime (resolved team tiers, merged creature stats + feat bonuses, prefab summary/bounds,
+  normalized sub-biome weights).
+
+## Workflow
+
+- Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
+  (1400×900) for windowed screenshots/captures.
+- Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
+  (import, 86 content assertions, 179 creator assertions, starter validation, main smoke,
+  addon generic check). Update tests and docs when behavior changes.
+- Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
+  `vaylora_creator_v02/`) and are never overwritten; use `tools/capture.gd`.
+- Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.
+- If the generic addon must change, make the change in `GodotVoxelFramework` first (tests,
+  docs/changelog/version, commit/push there), then copy the updated addon into Vaylora.

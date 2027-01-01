@@ -1,0 +1,231 @@
+{
+  "duration": 1.0,
+  "id": "walk",
+  "loop": true,
+  "model": "golem",
+  "name": "Marche",
+  "tracks": [
+    {
+      "keys": [
+        {
+          "interpolation": "linear",
+          "time": 0.0,
+          "value": [
+            28.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 0.5,
+          "value": [
+            -28.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 1.0,
+          "value": [
+            28.0,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "arm_l",
+      "target": "rotation"
+    },
+    {
+      "keys": [
+        {
+          "interpolation": "linear",
+          "time": 0.0,
+          "value": [
+            -28.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 0.5,
+          "value": [
+            28.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 1.0,
+          "value": [
+            -28.0,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "arm_r",
+      "target": "rotation"
+    },
+    {
+      "keys": [
+        {
+          "interpolation": "linear",
+          "time": 0.0,
+          "value": [
+            -22.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 0.5,
+          "value": [
+            22.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 1.0,
+          "value": [
+            -22.0,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "leg_l",
+      "target": "rotation"
+    },
+    {
+      "keys": [
+        {
+          "interpolation": "linear",
+          "time": 0.0,
+          "value": [
+            22.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 0.5,
+          "value": [
+            -22.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 1.0,
+          "value": [
+            22.0,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "leg_r",
+      "target": "rotation"
+    },
+    {
+      "keys": [
+        {
+          "interpolation": "linear",
+          "time": 0.0,
+          "value": [
+            0.0,
+            -10.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 0.5,
+          "value": [
+            0.0,
+            10.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 1.0,
+          "value": [
+            0.0,
+            -10.0,
+            0.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "head",
+      "target": "rotation"
+    },
+    {
+      "keys": [
+        {
+          "interpolation": "quadratic",
+          "time": 0.0,
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "quadratic",
+          "time": 0.25,
+          "value": [
+            0.0,
+            0.1,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "quadratic",
+          "time": 0.5,
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "quadratic",
+          "time": 0.75,
+          "value": [
+            0.0,
+            0.1,
+            0.0
+          ]
+        },
+        {
+          "interpolation": "linear",
+          "time": 1.0,
+          "value": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "node": "body",
+      "slot": "",
+      "target": "translation"
+    }
+  ]
+}

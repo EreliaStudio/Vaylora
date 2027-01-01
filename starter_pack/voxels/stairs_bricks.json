@@ -1,0 +1,27 @@
+{
+  "collision": {
+    "shape": "stairs_collision"
+  },
+  "id": "stairs_bricks",
+  "material": "starter",
+  "name": "Escalier en briques",
+  "registry_id": 25.0,
+  "render": {
+    "shape": "stairs"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 9.0
+    },
+    "profile": {
+      "tile": 9.0
+    },
+    "side": {
+      "tile": 9.0
+    },
+    "top": {
+      "tile": 9.0
+    }
+  },
+  "tags": []
+}

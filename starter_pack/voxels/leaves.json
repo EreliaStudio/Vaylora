@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "cube_collision"
+  },
+  "id": "leaves",
+  "material": "starter",
+  "name": "Feuilles",
+  "registry_id": 5.0,
+  "render": {
+    "shape": "cube"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 6.0
+    },
+    "side": {
+      "tile": 6.0
+    },
+    "top": {
+      "tile": 6.0
+    }
+  },
+  "tags": []
+}

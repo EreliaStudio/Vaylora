@@ -1,0 +1,153 @@
+{
+  "id": "golem",
+  "name": "Golem de pierre",
+  "nodes": [
+    {
+      "name": "body",
+      "parent": -1.0,
+      "part_id": "body",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": ""
+    },
+    {
+      "name": "head",
+      "parent": 0.0,
+      "part_id": "head",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "head"
+    },
+    {
+      "name": "crystal",
+      "parent": 1.0,
+      "part_id": "crystal",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "top"
+    },
+    {
+      "name": "arm_l",
+      "parent": 0.0,
+      "part_id": "arm",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "arm_l"
+    },
+    {
+      "name": "arm_r",
+      "parent": 0.0,
+      "part_id": "arm",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "arm_r"
+    },
+    {
+      "name": "leg_l",
+      "parent": 0.0,
+      "part_id": "leg",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "leg_l"
+    },
+    {
+      "name": "leg_r",
+      "parent": 0.0,
+      "part_id": "leg",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "slot": "leg_r"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "collision": {
+    "shape": "slope_collision"
+  },
+  "id": "slope_bricks",
+  "material": "starter",
+  "name": "Pente en briques",
+  "registry_id": 19.0,
+  "render": {
+    "shape": "slope"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 9.0
+    },
+    "profile": {
+      "tile": 9.0
+    },
+    "side": {
+      "tile": 9.0
+    },
+    "top": {
+      "tile": 9.0
+    }
+  },
+  "tags": []
+}

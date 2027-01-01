@@ -1,0 +1,24 @@
+{
+  "collision": {
+    "shape": "cube_collision"
+  },
+  "id": "ore",
+  "material": "starter",
+  "name": "Minerai",
+  "registry_id": 10.0,
+  "render": {
+    "shape": "cube"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 11.0
+    },
+    "side": {
+      "tile": 11.0
+    },
+    "top": {
+      "tile": 11.0
+    }
+  },
+  "tags": []
+}

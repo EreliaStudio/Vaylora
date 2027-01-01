@@ -1,0 +1,27 @@
+{
+  "collision": {
+    "shape": "slope_collision"
+  },
+  "id": "slope_planks",
+  "material": "starter",
+  "name": "Pente en bois",
+  "registry_id": 17.0,
+  "render": {
+    "shape": "slope"
+  },
+  "slots": {
+    "bottom": {
+      "tile": 8.0
+    },
+    "profile": {
+      "tile": 8.0
+    },
+    "side": {
+      "tile": 8.0
+    },
+    "top": {
+      "tile": 8.0
+    }
+  },
+  "tags": []
+}

@@ -125,7 +125,13 @@ func _run() -> void:
 				var field = page._find_field(_scroll_field)
 				var entry: Dictionary = page._field_nodes.get(_scroll_field, {})
 				if not field.is_empty() and not entry.is_empty() and entry.has("wrapper"):
-					(page_scroll as ScrollContainer).scroll_vertical = int((entry["wrapper"] as Control).position.y) - 8
+					if page.has_method("_expand_field_section"):
+						page._expand_field_section(_scroll_field)
+						await process_frame
+					var wrapper_control: Control = entry["wrapper"] as Control
+					var scroll_box: ScrollContainer = page_scroll as ScrollContainer
+					var wrapper_delta := int(wrapper_control.get_global_rect().position.y - scroll_box.get_global_rect().position.y)
+					scroll_box.scroll_vertical = maxi(0, scroll_box.scroll_vertical + wrapper_delta - 8)
 					await process_frame
 	else:
 		var scene: PackedScene = load("res://game/main.tscn")

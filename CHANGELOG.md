@@ -2,6 +2,24 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.5] — 2027-01-01
+
+- **Natural, localized automatic descriptions**: new `VayloraI18n` module (FR/EN) groups
+  consecutive effects sharing a timing into one natural sentence per group, with proper
+  pluralization/agreement, localized status/stat/damage labels, decimal comma in French,
+  readable gauge phrasing and buff/reduction verbs. `VayloraDefs.describe_effects` supports a
+  locale and `localized_descriptions()` returns `{fr, en}`; attack/passive builders now emit
+  `description` (default French) plus `descriptions`. The auto-description card gains a
+  `Langue` selector (Français / English) and refreshes both translations live while editing.
+- **Ergonomic creator forms (inspired by Modèle / Forme)**: every non-species page now groups
+  fields into collapsible section cards with a sticky page bar of section shortcuts and a
+  « Tout replier » toggle; simple fields use compact label-left rows, nested editors remain
+  full-width, field hints move to `?` tooltip indicators (no long inline paragraphs), color
+  pickers shrink instead of stretching, and the form column is wider (940 px). Document bar
+  icon actions remain unchanged.
+- Tests: content **132** (+2), creator **300** (+21); full suite **432 assertions** green.
+  Fresh v07 screenshots (`docs/screenshots/vaylora_creator_v07/`, 23 captures).
+
 ## [0.1.4] — 2027-01-01
 
 - **Visual effect definitions + attack/passive slots**: new `visual_effect` content type and

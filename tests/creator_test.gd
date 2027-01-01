@@ -158,6 +158,7 @@ func _run() -> void:
 			_check(page._preview_host != null and page._preview_host.get_child_count() == 1, "page %s keeps its Feat Board graph workspace" % page_id)
 		else:
 			_check(page._form_layout and page._form_scroll != null and page._preview_host == null and page._right_panel != null and not page._right_panel.visible and page._fields_box.visible, "page %s uses the full-width form layout without preview" % page_id)
+			_check(not page._section_cards.is_empty() and page._section_nav_bar != null and page._section_nav_buttons.size() == page._section_order.size() and page._section_cards.size() == page._section_order.size(), "page %s groups fields into collapsible section cards with a section nav bar" % page_id)
 		_check(str(page._validation_label.text) == "✓ Valide", "page %s shows a valid badge" % page_id)
 		var popup: PopupMenu = page._document_bar.open_button.get_popup()
 		page._document_bar._populate(popup)
@@ -178,8 +179,35 @@ func _run() -> void:
 	var attack_cast_visual := attack_page._field_nodes["visual_cast"]["node"] as OptionButton
 	_check(attack_cast_visual != null and attack_cast_visual.item_count == pack.get_content_defs("visual_effect").size() + 1 and VoxelCreatorUi.option_value(attack_cast_visual) == "ember_spark", "attack visual slot combo lists every visual effect and selects the seeded one")
 	var attack_desc_label := _find_control(attack_page, "AutoDescription_description") as Label
-	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige 42 dégâts élémentaires") and attack_desc_label.text.contains("applique le statut burn pendant 2 tour(s)"), "automatic attack description is rendered from the effects list")
+	_check(attack_desc_label != null and attack_desc_label.text == "À l'impact : inflige 42 dégâts élémentaires basés sur l'Attaque (précision 95 %), puis applique Brûlure pendant 2 tours (80 % de chance)." and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("fr", "")) == attack_desc_label.text, "automatic attack description is rendered with natural grouped French text")
+	var locale_option := _find_control(attack_page, "AutoDescriptionLocale") as OptionButton
+	_check(locale_option != null and locale_option.item_count == 2 and _select_option(locale_option, "en"), "automatic description exposes a FR/EN language selector")
+	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
+	_check(attack_desc_label != null and attack_desc_label.text == "On hit: deals 42 elemental damage based on Attack (accuracy 95%), then applies Burn for 2 turns (80% chance)." and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("en", "")) == attack_desc_label.text, "switching the description language shows the natural English translation")
+	_check(attack_page.set_auto_description_locale("fr") and _select_option(_find_control(attack_page, "AutoDescriptionLocale") as OptionButton, "fr"), "description language can be switched back to French")
+	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
+	_check(attack_desc_label != null and attack_desc_label.text.begins_with("À l'impact :"), "French description is restored after locale switch")
 	_check(not attack_page.set_field_value("description", "Description manuelle interdite") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 42 dégâts"), "attack auto description cannot be overwritten manually")
+	_check(attack_page._section_order == ["GÉNÉRAL", "IDENTITÉ", "PORTÉE ET ZONE", "EFFETS", "DESCRIPTION", "EFFETS VISUELS"] and attack_page._field_nodes["range_shape"]["wrapper"].get_child(0) is HBoxContainer and attack_page._field_nodes["range_shape"].has("label_node"), "attack page uses compact label-left rows grouped into named section cards")
+	_check(attack_page._field_nodes["visual_casting"]["label_node"].tooltip_text.contains("caster") and _find_button(attack_page, "SectionHeader_effets_visuels") != null, "field hints moved to tooltip indicators and section cards expose collapse headers")
+	attack_page._set_section_expanded("EFFETS VISUELS", false)
+	var visuals_body: VBoxContainer = attack_page._section_cards["EFFETS VISUELS"]["body"]
+	_check(not visuals_body.visible and _find_button(attack_page, "SectionHeader_effets_visuels").text.begins_with("▸"), "section headers collapse and expand their card body")
+	attack_page._scroll_to_section("EFFETS VISUELS")
+	await process_frame
+	_check(visuals_body.visible and _find_button(attack_page, "SectionHeader_effets_visuels").text.begins_with("▾"), "section nav button expands the target section")
+	attack_page._toggle_all_sections()
+	var all_collapsed := true
+	for title in attack_page._section_order:
+		if bool(attack_page._section_cards[title]["expanded"]):
+			all_collapsed = false
+	_check(all_collapsed, "toggle-all collapses every section card")
+	attack_page._toggle_all_sections()
+	var all_expanded := true
+	for title in attack_page._section_order:
+		if not bool(attack_page._section_cards[title]["expanded"]):
+			all_expanded = false
+	_check(all_expanded and attack_page._form_scroll.scroll_vertical >= 0, "toggle-all expands every section card again")
 	_check(attack_page._form_layout and attack_page._preview_host == null and attack_page._form_scroll != null, "attack page has no preview pane; fields live in the full-width form")
 	_check(attack_page.set_field_value("visual_projectile", "ghost_visual") and _has_error_in(pack.validate_content_entry("ability", "ember_spit"), "Effet visuel sur le projectile introuvable : ghost_visual"), "attack visual slot rejects a missing visual effect reference")
 	_check(attack_page.set_field_value("visual_projectile", "ember_projectile") and attack_page.set_field_value("visual_target_instant", "ember_impact") and pack.validate_content_entry("ability", "ember_spit").is_empty(), "attack visual slots accept existing visual effects and optional empty slots")
@@ -198,7 +226,7 @@ func _run() -> void:
 	power_spin.value_changed.emit(50.0)
 	_check(int(pack.get_content_def("ability", "ember_spit")["effects"][0].get("power", 0)) == 50 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "editing an effect value updates the attack definition")
 	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
-	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige 50 dégâts élémentaires") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 50 dégâts"), "editing an attack effect regenerates its automatic description live")
+	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige 50 dégâts élémentaires basés sur l'Attaque") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 50 dégâts") and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("en", "")).contains("50 elemental damage"), "editing an attack effect regenerates fr/en automatic descriptions live")
 	power_spin = _find_control(attack_page._field_nodes["effects"]["custom"]["root"], "EffectPower_0") as SpinBox
 	power_spin.set_value_no_signal(42.0)
 	power_spin.value_changed.emit(42.0)
@@ -224,7 +252,10 @@ func _run() -> void:
 	_check(passive_page._field_nodes.has("effects") and not passive_page._field_nodes.has("trigger") and passive_page._field_nodes.has("cooldown") and passive_page._field_nodes.has("visual_caster") and passive_page._field_nodes.has("visual_target") and str(passive_page._field_nodes["visual_caster"]["type"]) == "content_ref" and str(passive_page._field_nodes["visual_target"]["field"]["content"]) == "visual_effect", "passive page exposes timing+effect list without global trigger plus caster/target visual effect slots")
 	_check(passive_page._field_nodes.has("description") and str(passive_page._field_nodes["description"]["type"]) == "auto_description", "passive page replaces the manual description with an automatic description field")
 	var passive_desc_label := _find_control(passive_page, "AutoDescription_description") as Label
-	_check(passive_desc_label != null and passive_desc_label.text.contains("Après avoir infligé des dégâts") and passive_desc_label.text.contains("accorde +1 MP pendant 1 tour(s)"), "automatic passive description is rendered from the timing + effect list")
+	_check(passive_desc_label != null and passive_desc_label.text == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and str(pack.get_content_def("passive", "ember_instinct").get("descriptions", {}).get("en", "")) == "After dealing damage: grants +1 MP for 1 turn.", "automatic passive description is rendered with natural French and English text")
+	var passive_locale := _find_control(passive_page, "AutoDescriptionLocale") as OptionButton
+	_check(passive_locale != null and _select_option(passive_locale, "en") and (_find_control(passive_page, "AutoDescription_description") as Label).text == "After dealing damage: grants +1 MP for 1 turn.", "passive description language selector switches to English")
+	_select_option(_find_control(passive_page, "AutoDescriptionLocale") as OptionButton, "fr")
 	var passive_caster_option := passive_page._field_nodes["visual_caster"]["node"] as OptionButton
 	var passive_target_option := passive_page._field_nodes["visual_target"]["node"] as OptionButton
 	_check(passive_caster_option != null and VoxelCreatorUi.option_value(passive_caster_option) == "ember_spark" and passive_target_option != null and VoxelCreatorUi.option_value(passive_target_option) == "", "passive caster/target visual slots offer an empty none option and select seeded values")

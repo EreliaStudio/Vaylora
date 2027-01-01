@@ -16,6 +16,11 @@ var _feat_node_mode_box: VBoxContainer = null
 var _feat_board_species_id := ""
 var _form_layout := false
 var _form_scroll: ScrollContainer = null
+var _description_locale := "fr"
+var _section_cards: Dictionary = {}
+var _section_order: Array = []
+var _section_nav_bar: PanelContainer = null
+var _section_nav_buttons: Dictionary = {}
 
 
 func prepare_pack(p_pack: VoxelContentPack) -> void:
@@ -73,7 +78,7 @@ func _apply_form_first_layout() -> void:
 	left_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(left_spacer)
 	var right_box_control: Control = right_box
-	right_box_control.custom_minimum_size.x = int(page_config.get("form_width", 820))
+	right_box_control.custom_minimum_size.x = int(page_config.get("form_width", 940))
 	right_box_control.size_flags_horizontal = Control.SIZE_FILL
 	right_box_control.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_child(right_box_control)
@@ -87,6 +92,267 @@ func _apply_form_first_layout() -> void:
 	_center_box.add_child(right_scroll)
 	_right_panel.visible = false
 	_form_scroll = right_scroll as ScrollContainer
+	_restructure_form_into_sections()
+	_build_section_nav_bar()
+
+
+func _pretty_section(title: String) -> String:
+	var lower := title.to_lower()
+	if lower == "":
+		return title
+	return lower.substr(0, 1).to_upper() + lower.substr(1)
+
+
+func _section_slug(title: String) -> String:
+	return VoxelContentPack.slug(title, "section")
+
+
+func _hint_indicator(hint_text: String) -> Label:
+	var indicator := Ui.label("?", "MutedLabel")
+	indicator.tooltip_text = hint_text
+	indicator.mouse_filter = Control.MOUSE_FILTER_STOP
+	indicator.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	indicator.custom_minimum_size = Vector2(14, 0)
+	indicator.add_theme_color_override("font_color", Color("#38BDF8"))
+	return indicator
+
+
+func _compact_field_wrapper(wrapper: VBoxContainer, key: String) -> void:
+	if key == "" or not _field_nodes.has(key):
+		return
+	var entry: Dictionary = _field_nodes[key]
+	var field: Dictionary = entry.get("field", {})
+	var field_type := str(entry.get("type", "string"))
+	var control: Control = entry.get("node") as Control
+	var old_children := wrapper.get_children()
+	for child in old_children:
+		wrapper.remove_child(child)
+		if child != control:
+			child.queue_free()
+	wrapper.add_theme_constant_override("separation", 3)
+	var hint_text := str(field.get("hint", "")).strip_edges()
+	var label_text := str(field.get("label", key))
+	if field_type == "bool":
+		var bool_row := Ui.hbox(6)
+		bool_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if control != null:
+			control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if hint_text != "":
+				control.tooltip_text = hint_text
+			bool_row.add_child(control)
+		if hint_text != "":
+			bool_row.add_child(_hint_indicator(hint_text))
+		wrapper.add_child(bool_row)
+		return
+	var full_width := ["list", "content_ref_list", "string_list", "team_picker", "feat_board", "effects", "auto_description"].has(field_type)
+	if full_width:
+		var header := Ui.hbox(4)
+		header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var header_label := Ui.label(label_text, "MutedLabel")
+		header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if hint_text != "":
+			header_label.tooltip_text = hint_text
+		header.add_child(header_label)
+		if hint_text != "":
+			header.add_child(_hint_indicator(hint_text))
+		wrapper.add_child(header)
+		if control != null:
+			control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			wrapper.add_child(control)
+		return
+	var row := Ui.hbox(10)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var label_col := Ui.hbox(4)
+	label_col.custom_minimum_size.x = 236
+	label_col.size_flags_horizontal = Control.SIZE_FILL
+	label_col.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var label_node := Ui.label(label_text, "MutedLabel")
+	label_node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if hint_text != "":
+		label_node.tooltip_text = hint_text
+	label_col.add_child(label_node)
+	if hint_text != "":
+		label_col.add_child(_hint_indicator(hint_text))
+	row.add_child(label_col)
+	if control != null:
+		control.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if field_type == "color" else Control.SIZE_EXPAND_FILL
+		if field_type == "text":
+			control.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		else:
+			control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if hint_text != "":
+			control.tooltip_text = hint_text
+		row.add_child(control)
+	wrapper.add_child(row)
+	entry["label_node"] = label_node
+
+
+func _restructure_form_into_sections() -> void:
+	if _fields_box == null or _field_nodes.is_empty():
+		return
+	var wrapper_to_key: Dictionary = {}
+	for key_variant in _field_nodes:
+		var entry: Dictionary = _field_nodes[key_variant]
+		if entry.has("wrapper"):
+			wrapper_to_key[entry["wrapper"]] = str(key_variant)
+	var children: Array = []
+	for child in _fields_box.get_children():
+		_fields_box.remove_child(child)
+		children.append(child)
+	var groups: Array = []
+	var current: Dictionary = {}
+	var default_title := str(page_config.get("default_section", "Général")).to_upper()
+	for child in children:
+		if child is Label and (child as Label).theme_type_variation == "SectionLabel":
+			current = {"title": str((child as Label).text), "nodes": []}
+			groups.append(current)
+			(child as Node).queue_free()
+			continue
+		if current.is_empty():
+			current = {"title": default_title, "nodes": []}
+			groups.append(current)
+		(current["nodes"] as Array).append(child)
+	_fields_box.add_theme_constant_override("separation", 12)
+	_section_cards.clear()
+	_section_order.clear()
+	_section_nav_buttons.clear()
+	for group_variant in groups:
+		var group: Dictionary = group_variant
+		var title := str(group.get("title", default_title))
+		var body := Ui.vbox(9)
+		body.name = "SectionBody_%s" % _section_slug(title)
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for node_variant in group.get("nodes", []):
+			var node := node_variant as Control
+			if node is VBoxContainer and wrapper_to_key.has(node):
+				var key := str(wrapper_to_key[node])
+				_compact_field_wrapper(node as VBoxContainer, key)
+			body.add_child(node)
+		var card := PanelContainer.new()
+		card.name = "SectionCard_%s" % _section_slug(title)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_fields_box.add_child(card)
+		var card_box := Ui.vbox(4)
+		card.add_child(card_box)
+		var header := Button.new()
+		header.name = "SectionHeader_%s" % _section_slug(title)
+		header.theme_type_variation = "GhostButton"
+		header.focus_mode = Control.FOCUS_NONE
+		header.toggle_mode = true
+		header.button_pressed = true
+		header.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.custom_minimum_size.y = 30
+		header.text = "▾  %s" % title
+		header.tooltip_text = "Replier ou déplier la section"
+		card_box.add_child(header)
+		card_box.add_child(body)
+		header.toggled.connect(func(expanded: bool) -> void:
+			_set_section_expanded(title, expanded)
+		)
+		_section_cards[title] = {
+			"panel": card,
+			"body": body,
+			"header": header,
+			"expanded": true,
+		}
+		_section_order.append(title)
+
+
+func _set_section_expanded(title: String, expanded: bool) -> void:
+	if not _section_cards.has(title):
+		return
+	var data: Dictionary = _section_cards[title]
+	var header: Button = data["header"]
+	var body: VBoxContainer = data["body"]
+	if header.button_pressed != expanded:
+		header.set_pressed_no_signal(expanded)
+	body.visible = expanded
+	header.text = ("▾  " if expanded else "▸  ") + title
+	data["expanded"] = expanded
+
+
+func _scroll_to_section(title: String) -> void:
+	if not _section_cards.has(title):
+		return
+	_set_section_expanded(title, true)
+	call_deferred("_apply_scroll_to_section", title)
+
+
+func _apply_scroll_to_section(title: String) -> void:
+	if _form_scroll == null or not _section_cards.has(title):
+		return
+	var card: Control = _section_cards[title]["panel"]
+	var delta := int(card.get_global_rect().position.y - _form_scroll.get_global_rect().position.y)
+	_form_scroll.scroll_vertical = maxi(0, _form_scroll.scroll_vertical + delta - 8)
+
+
+func _toggle_all_sections() -> void:
+	var any_expanded := false
+	for title in _section_order:
+		if bool(_section_cards[title].get("expanded", true)):
+			any_expanded = true
+			break
+	var expand := not any_expanded
+	for title in _section_order:
+		_set_section_expanded(title, expand)
+	if _section_nav_bar != null:
+		var toggle := _section_nav_bar.find_child("SectionToggleAll", true, false) as Button
+		if toggle != null:
+			toggle.text = "Tout replier" if expand else "Tout déplier"
+
+
+func _build_section_nav_bar() -> void:
+	if _section_order.is_empty() or _center_box == null:
+		return
+	_section_nav_bar = PanelContainer.new()
+	_section_nav_bar.name = "SectionNavBar"
+	_section_nav_bar.theme_type_variation = "PageBar"
+	_section_nav_bar.custom_minimum_size.y = 42
+	var nav_row := Ui.hbox(6)
+	_section_nav_bar.add_child(nav_row)
+	var nav_scroll := ScrollContainer.new()
+	nav_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	nav_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	nav_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nav_scroll.custom_minimum_size.y = 32
+	nav_row.add_child(nav_scroll)
+	var buttons_row := Ui.hbox(4)
+	nav_scroll.add_child(buttons_row)
+	for title_variant in _section_order:
+		var title := str(title_variant)
+		var button := Ui.button(_pretty_section(title), false, false, true)
+		button.name = "SectionNav_%s" % _section_slug(title)
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		button.tooltip_text = "Aller à la section %s" % _pretty_section(title)
+		button.pressed.connect(func() -> void:
+			_scroll_to_section(title)
+		)
+		buttons_row.add_child(button)
+		_section_nav_buttons[title] = button
+	var toggle := Ui.button("Tout replier", false, false, true)
+	toggle.name = "SectionToggleAll"
+	toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	toggle.tooltip_text = "Replier ou déplier toutes les sections"
+	toggle.pressed.connect(_toggle_all_sections)
+	nav_row.add_child(toggle)
+	var scroll_index := _form_scroll.get_index()
+	_center_box.add_child(_section_nav_bar)
+	_center_box.move_child(_section_nav_bar, scroll_index)
+
+
+func _expand_field_section(key: String) -> void:
+	var entry: Dictionary = _field_nodes.get(key, {})
+	var wrapper = entry.get("wrapper")
+	if wrapper == null:
+		return
+	for title_variant in _section_cards:
+		var body = _section_cards[title_variant].get("body")
+		if body != null and (body == wrapper or (body as Node).is_ancestor_of(wrapper as Node)):
+			_set_section_expanded(str(title_variant), true)
+			return
 
 
 func _inspector_scroll() -> ScrollContainer:
@@ -97,6 +363,21 @@ func _inspector_scroll() -> ScrollContainer:
 	return null
 
 
+func _auto_description_fallback() -> String:
+	var field := _find_field("description")
+	return str(field.get("default_timing", "on_turn_start" if content_type == D.TYPE_PASSIVE else "on_hit"))
+
+
+func _auto_descriptions_for(data: Dictionary) -> Dictionary:
+	return D.localized_descriptions(data.get("effects", []), _auto_description_fallback())
+
+
+func _auto_description_for(data: Dictionary, locale: String = "") -> String:
+	var code := locale if locale != "" else _description_locale
+	var descriptions := _auto_descriptions_for(data)
+	return str(descriptions.get(code, descriptions.get(D.I18n.DEFAULT_LOCALE, "")))
+
+
 func _sync_auto_description_data() -> void:
 	if pack == null or _selected_id == "":
 		return
@@ -105,16 +386,18 @@ func _sync_auto_description_data() -> void:
 	var data := pack.get_content_def(content_type, _selected_id)
 	if data.is_empty():
 		return
-	var generated := _auto_description_for(data)
-	if str(data.get("description", "")) != generated:
-		data["description"] = generated
+	var descriptions := _auto_descriptions_for(data)
+	var changed := false
+	var existing = data.get("descriptions", null)
+	if not (existing is Dictionary) or existing != descriptions:
+		data["descriptions"] = descriptions
+		changed = true
+	var default_text := str(descriptions.get(D.I18n.DEFAULT_LOCALE, ""))
+	if str(data.get("description", "")) != default_text:
+		data["description"] = default_text
+		changed = true
+	if changed:
 		pack.invalidate()
-
-
-func _auto_description_for(data: Dictionary) -> String:
-	var field := _find_field("description")
-	var fallback := str(field.get("default_timing", "on_turn_start" if content_type == D.TYPE_PASSIVE else "on_hit"))
-	return D.describe_effects(data.get("effects", []), fallback)
 
 
 func _refresh_auto_description(entry: Dictionary) -> void:
@@ -124,6 +407,27 @@ func _refresh_auto_description(entry: Dictionary) -> void:
 		return
 	var data := get_selected_data()
 	label.text = _auto_description_for(data) if not data.is_empty() else "—"
+
+
+func _refresh_all_auto_descriptions() -> void:
+	var entry: Dictionary = _field_nodes.get("description", {})
+	if not entry.is_empty() and str(entry.get("type", "")) == "auto_description":
+		_refresh_auto_description(entry)
+
+
+func set_auto_description_locale(locale: String) -> bool:
+	var code := D.I18n.normalize_locale(locale)
+	if not D.I18n.LOCALES.has(code):
+		return false
+	_description_locale = code
+	var entry: Dictionary = _field_nodes.get("description", {})
+	if not entry.is_empty():
+		var custom: Dictionary = entry.get("custom", {})
+		var option: OptionButton = custom.get("locale_option")
+		if option != null:
+			VoxelCreatorUi.option_select(option, code)
+		_refresh_auto_description(entry)
+	return true
 
 
 func _refresh_props() -> void:
@@ -169,6 +473,26 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 		"auto_description":
 			var auto_box := Ui.vbox(4)
 			auto_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var locale_row := Ui.hbox(6)
+			var locale_spacer := Control.new()
+			locale_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			locale_row.add_child(locale_spacer)
+			locale_row.add_child(Ui.muted("Langue"))
+			var locale_option := OptionButton.new()
+			locale_option.name = "AutoDescriptionLocale"
+			locale_option.focus_mode = Control.FOCUS_NONE
+			locale_option.custom_minimum_size.x = 136
+			locale_option.tooltip_text = "Langue de la description automatique"
+			for locale in D.I18n.LOCALES:
+				locale_option.add_item(D.I18n.locale_label(locale))
+				locale_option.set_item_metadata(locale_option.item_count - 1, locale)
+			VoxelCreatorUi.option_select(locale_option, _description_locale)
+			locale_option.item_selected.connect(func(_index: int) -> void:
+				_description_locale = D.I18n.normalize_locale(VoxelCreatorUi.option_value(locale_option))
+				_refresh_all_auto_descriptions()
+			)
+			locale_row.add_child(locale_option)
+			auto_box.add_child(locale_row)
 			var auto_panel := PanelContainer.new()
 			auto_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			auto_box.add_child(auto_panel)
@@ -181,6 +505,7 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 				"type": "auto_description",
 				"root": auto_box,
 				"label": auto_label,
+				"locale_option": locale_option,
 			}
 			return auto_box
 		"prefab_ref":
@@ -300,13 +625,8 @@ func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool
 		return false
 	var stored := super._store_field_value(key, value, sync_control)
 	if stored and key == "effects" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
-		var data := get_selected_data()
-		if not data.is_empty():
-			data["description"] = _auto_description_for(data)
-			pack.invalidate()
-		var auto_entry: Dictionary = _field_nodes.get("description", {})
-		if not auto_entry.is_empty():
-			_refresh_auto_description(auto_entry)
+		_sync_auto_description_data()
+		_refresh_all_auto_descriptions()
 	return stored
 
 

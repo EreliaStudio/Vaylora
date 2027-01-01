@@ -123,10 +123,12 @@ static func build_visual_effect(id: String, data: Dictionary) -> Dictionary:
 static func build_ability(id: String, data: Dictionary) -> Dictionary:
 	var raw_effects = data.get("effects", null) if data.has("effects") else _legacy_ability_effects(data)
 	var normalized_effects := _normalize_effects(raw_effects)
+	var descriptions := D.localized_descriptions(normalized_effects, "on_hit")
 	var result := {
 		"id": id,
 		"name": str(data.get("name", id)),
-		"description": D.describe_effects(normalized_effects, "on_hit"),
+		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
+		"descriptions": descriptions,
 		"element": str(data.get("element", "neutral")),
 		"target_type": str(data.get("target_type", "enemy")),
 		"range_shape": str(data.get("range_shape", data.get("pattern", "single"))),
@@ -149,10 +151,12 @@ static func build_ability(id: String, data: Dictionary) -> Dictionary:
 
 static func build_passive(id: String, data: Dictionary) -> Dictionary:
 	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start")
+	var descriptions := D.localized_descriptions(normalized_effects, "on_turn_start")
 	return {
 		"id": id,
 		"name": str(data.get("name", id)),
-		"description": D.describe_effects(normalized_effects, "on_turn_start"),
+		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
+		"descriptions": descriptions,
 		"cooldown": _int(data.get("cooldown", 0)),
 		"effects": normalized_effects,
 		"visual_caster": str(data.get("visual_caster", "")),

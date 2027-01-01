@@ -4,6 +4,8 @@ extends RefCounted
 ## small runtime helpers (team selection, prefab lookup). Kept free of framework imports so
 ## validators, seed data and creator pages can all reference it without cycles.
 
+const I18n = preload("res://game/content/vaylora_i18n.gd")
+
 const TYPE_VISUAL_EFFECT := "visual_effect"
 const TYPE_PASSIVE := "passive"
 const TYPE_ABILITY := "ability"
@@ -360,116 +362,23 @@ static func choice_label(choices: Array, value: String) -> String:
 	return value
 
 
-static func _format_signed(value: float) -> String:
-	if is_equal_approx(value, round(value)):
-		return "%+d" % int(round(value))
-	if absf(value * 10.0 - round(value * 10.0)) < 0.0001:
-		return "%+.1f" % value
-	return "%+.2f" % value
+static func describe_effect(effect: Dictionary, locale: String = "fr") -> String:
+	return I18n.describe_effect(effect, locale)
 
 
-static func _lower_first(text: String) -> String:
-	if text == "":
-		return text
-	return text.substr(0, 1).to_lower() + text.substr(1)
+## Builds the natural localized description by grouping consecutive effects with the same
+## timing into one sentence per timing group.
+static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = "fr") -> String:
+	return I18n.describe_effects(effects, fallback_timing, locale)
 
 
-## Builds the French description of one effect from its type, timing and values.
-static func describe_effect(effect: Dictionary) -> String:
-	var effect_type := str(effect.get("type", ""))
-	match effect_type:
-		"damage":
-			var damage_type_id := str(effect.get("damage_type", "elemental"))
-			var damage_type := choice_label(DAMAGE_TYPE_CHOICES, damage_type_id).to_lower()
-			if damage_type_id == "physical":
-				damage_type += "s"
-			elif damage_type_id == "elemental":
-				damage_type += "s"
-			elif damage_type_id == "true":
-				damage_type = "purs"
-			var details: Array = []
-			var scaling := str(effect.get("scaling_stat", "attack"))
-			if scaling != "none":
-				details.append("échelle %s" % choice_label(SCALING_STAT_CHOICES, scaling))
-			var accuracy := int(round(float(effect.get("accuracy", 100))))
-			if accuracy != 100:
-				details.append("précision %d %%" % accuracy)
-			var hits := int(round(float(effect.get("hits", 1))))
-			if hits > 1:
-				details.append("%d coups" % hits)
-			if not bool(effect.get("crit_allowed", true)):
-				details.append("sans critique")
-			return "inflige %d dégâts %s%s" % [int(round(float(effect.get("power", 1)))), damage_type, (" (" + ", ".join(details) + ")") if not details.is_empty() else ""]
-		"heal":
-			var heal_scaling := str(effect.get("scaling_stat", "none"))
-			var heal_suffix := ""
-			if heal_scaling != "none":
-				heal_suffix = " (échelle %s)" % choice_label(SCALING_STAT_CHOICES, heal_scaling)
-			return "soigne %d PV%s" % [int(round(float(effect.get("power", 1)))), heal_suffix]
-		"status":
-			return "applique le statut %s pendant %d tour(s) (%d %% de chance)" % [
-				str(effect.get("status_id", "")),
-				int(round(float(effect.get("duration", 1)))),
-				int(round(float(effect.get("chance", 100)))),
-			]
-		"gauge":
-			var gauge_parts: Array = []
-			var gauge_seconds := float(effect.get("seconds", 0.0))
-			var gauge_percent := float(effect.get("percent", 0.0))
-			if not is_zero_approx(gauge_seconds):
-				gauge_parts.append("%s s" % _format_signed(gauge_seconds))
-			if not is_zero_approx(gauge_percent):
-				gauge_parts.append("%s %%" % _format_signed(gauge_percent))
-			if gauge_parts.is_empty():
-				gauge_parts.append("0 s")
-			return "modifie la jauge de readiness (%s)" % ", ".join(gauge_parts)
-		"shield":
-			var shield_scaling := str(effect.get("scaling_stat", "defense"))
-			var shield_suffix := ""
-			if shield_scaling != "none":
-				shield_suffix = " (échelle %s)" % choice_label(SCALING_STAT_CHOICES, shield_scaling)
-			return "accorde un bouclier de %d%s pendant %d tour(s)" % [
-				int(round(float(effect.get("power", 1)))),
-				shield_suffix,
-				int(round(float(effect.get("duration", 2)))),
-			]
-		"buff", "debuff":
-			var verb := "accorde" if effect_type == "buff" else "applique"
-			return "%s %s %s pendant %d tour(s) (%d %% de chance)" % [
-				verb,
-				_format_signed(float(effect.get("modifier", 0.0))),
-				choice_label(FEAT_STAT_CHOICES, str(effect.get("stat", "hp"))),
-				int(round(float(effect.get("duration", 2)))),
-				int(round(float(effect.get("chance", 100)))),
-			]
-		"push":
-			return "repousse la cible de %d tuile(s)" % int(round(float(effect.get("distance", 1))))
-		"pull":
-			return "attire la cible de %d tuile(s)" % int(round(float(effect.get("distance", 1))))
-		"swap":
-			return "échange la position de la cible avec le lanceur"
-		"cleanse":
-			return "dissipe %d statut(s)" % int(round(float(effect.get("count", 1))))
-	return "applique l'effet %s" % (effect_type if effect_type != "" else "inconnu")
+## Returns {fr: ..., en: ...} generated descriptions for the ordered effects list.
+static func localized_descriptions(effects, fallback_timing: String = "on_hit") -> Dictionary:
+	return I18n.localized_descriptions(effects, fallback_timing)
 
 
-## Builds the automatic description by iterating the ordered effects list. Each effect
-## becomes one sentence prefixed by its application timing.
-static func describe_effects(effects, fallback_timing: String = "on_hit") -> String:
-	if not (effects is Array) or (effects as Array).is_empty():
-		return "Aucun effet."
-	var sentences: Array = []
-	for effect_variant in effects:
-		if not (effect_variant is Dictionary):
-			continue
-		var effect: Dictionary = effect_variant
-		var timing := str(effect.get("timing", fallback_timing))
-		if timing == "":
-			timing = fallback_timing
-		var timing_label := choice_label(EFFECT_TIMING_CHOICES, timing)
-		sentences.append("%s : %s." % [timing_label, _lower_first(describe_effect(effect))])
-	return " ".join(sentences) if not sentences.is_empty() else "Aucun effet."
-
+static func locale_label(locale: String) -> String:
+	return I18n.locale_label(locale)
 
 static func is_identifier(text: String) -> bool:
 	return text != "" and VoxelContentPack.slug(text, "") == text

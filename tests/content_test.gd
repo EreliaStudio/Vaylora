@@ -98,8 +98,8 @@ func _run() -> void:
 	_check(str(built_passive.get("visual_caster", "")) == "ember_spark" and str(built_passive.get("visual_target", "x")) == "", "passive builder exposes optional caster/target visual slots")
 	var built_tide_ward: Dictionary = pack.build_content("passive", "tide_ward")
 	_check(str(built_tide_ward.get("visual_caster", "x")) == "" and str(built_tide_ward.get("visual_target", "")) == "tide_impact", "passive visual slots may leave caster empty and set target")
-	_check(str(built_attack.get("description", "")).begins_with("À l'impact (attaque reçue / infligée) :") and str(built_attack.get("description", "")).contains("inflige 42 dégâts élémentaires") and str(built_attack.get("description", "")).contains("précision 95 %") and str(built_attack.get("description", "")).contains("applique le statut burn pendant 2 tour(s) (80 % de chance)"), "attack description is generated automatically by iterating effects in order")
-	_check(str(built_passive.get("description", "")).contains("Après avoir infligé des dégâts") and str(built_passive.get("description", "")).contains("accorde +1 MP pendant 1 tour(s) (100 % de chance)"), "passive description is generated automatically from its timing + effect pairs")
+	_check(str(built_attack.get("description", "")) == "À l'impact : inflige 42 dégâts élémentaires basés sur l'Attaque (précision 95 %), puis applique Brûlure pendant 2 tours (80 % de chance)." and str(built_attack.get("descriptions", {}).get("fr", "")) == str(built_attack.get("description", "")) and str(built_attack.get("descriptions", {}).get("en", "")) == "On hit: deals 42 elemental damage based on Attack (accuracy 95%), then applies Burn for 2 turns (80% chance).", "attack builder generates natural fr/en descriptions grouped by timing")
+	_check(str(built_passive.get("description", "")) == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and str(built_passive.get("descriptions", {}).get("en", "")) == "After dealing damage: grants +1 MP for 1 turn.", "passive builder generates natural fr/en automatic descriptions")
 	var all_effect_summary := VayloraDefs.describe_effects([
 		{"timing": "on_hit", "type": "heal", "power": 28, "scaling_stat": "none"},
 		{"timing": "on_hit", "type": "gauge", "seconds": 1.5, "percent": 25.0},
@@ -110,7 +110,19 @@ func _run() -> void:
 		{"timing": "on_hit", "type": "swap"},
 		{"timing": "on_hit", "type": "cleanse", "count": 2},
 	], "on_hit")
-	_check(all_effect_summary.contains("soigne 28 PV") and all_effect_summary.contains("modifie la jauge de readiness (+1.5 s, +25 %)") and all_effect_summary.contains("accorde un bouclier de 24 (échelle Défense) pendant 2 tour(s)") and all_effect_summary.contains("applique -2 Attaque pendant 2 tour(s) (75 % de chance)") and all_effect_summary.contains("repousse la cible de 2 tuile(s)") and all_effect_summary.contains("attire la cible de 1 tuile(s)") and all_effect_summary.contains("échange la position de la cible avec le lanceur") and all_effect_summary.contains("dissipe 2 statut(s)") and VayloraDefs.describe_effects([]) == "Aucun effet.", "effect description generator covers every effect type and empty lists")
+	_check(all_effect_summary == "À l'impact : soigne 28 PV, accélère la jauge de readiness de 1,5 s et 25 %, accorde un bouclier de 24 points (selon la Défense) pendant 2 tours, réduit l'Attaque de 2 pendant 2 tours (75 % de chance), repousse la cible de 2 tuiles, attire la cible de 1 tuile, échange sa position avec celle de la cible, puis dissipe 2 statuts.", "natural French effect description covers every effect type and ordered grouping")
+	var all_effect_summary_en := VayloraDefs.describe_effects([
+		{"timing": "on_hit", "type": "heal", "power": 28, "scaling_stat": "none"},
+		{"timing": "on_hit", "type": "gauge", "seconds": 1.5, "percent": 25.0},
+		{"timing": "on_hit", "type": "shield", "power": 24, "scaling_stat": "defense", "duration": 2},
+		{"timing": "on_hit", "type": "debuff", "stat": "attack", "modifier": -2.0, "duration": 2, "chance": 75},
+		{"timing": "on_hit", "type": "push", "distance": 2},
+		{"timing": "on_hit", "type": "pull", "distance": 1},
+		{"timing": "on_hit", "type": "swap"},
+		{"timing": "on_hit", "type": "cleanse", "count": 2},
+	], "on_hit", "en")
+	_check(all_effect_summary_en == "On hit: restores 28 HP, speeds up the readiness gauge by 1.5 s and 25%, grants a 24-point shield (based on Defense) for 2 turns, reduces Attack by 2 for 2 turns (75% chance), pushes the target 2 tiles away, pulls the target 1 tile closer, swaps positions with the target, then cleanses 2 statuses.", "natural English effect description covers every effect type")
+	_check(VayloraDefs.describe_effects([]) == "Aucun effet." and VayloraDefs.describe_effects([], "on_hit", "en") == "No effects." and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "gauge", "seconds": -1.5, "percent": -20.0}], "on_hit", "fr") == "À l'impact : retarde la jauge de readiness de 1,5 s et 20 %." and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "gauge", "seconds": 1.0, "percent": -10.0}], "on_hit", "fr") == "À l'impact : modifie la jauge de readiness (+1 s, -10 %)." and VayloraDefs.locale_label("en") == "English", "effect descriptions handle empty lists, mixed gauge signs and localized labels")
 	var manual_attack_def: Dictionary = pack.get_content_def("ability", "ember_spit").duplicate(true)
 	manual_attack_def["description"] = "Ancienne description manuelle."
 	pack.set_content_def("ability", "desc_test", manual_attack_def)

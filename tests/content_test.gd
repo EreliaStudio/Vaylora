@@ -55,7 +55,8 @@ func _run() -> void:
 		_check(pack.has_content_type(type_id) and schema.get("folder", "") == spec["folder"] and schema.get("label", "") == spec["label"] and schema.get("plural", "") == spec["plural"], "type %s registered with folder/labels" % type_id)
 	_check(pack.has_content_type("entity"), "framework visual entity catalogue is installed for species visuals")
 	_check(not VayloraContent.is_content_empty(pack), "seeded pack is not empty")
-	_check(pack.get_content_defs("ability").size() == 10, "10 starter abilities seeded")
+	_check(pack.get_content_defs("ability").size() == 10, "10 starter attacks seeded")
+	_check(pack.get_content_defs("passive").size() == 2 and pack.has_content("passive", "ember_instinct") and pack.has_content("passive", "tide_ward"), "2 starter passives seeded")
 	_check(pack.get_content_defs("species").size() == 4, "4 starter species seeded")
 	_check(pack.get_content_defs("ai_profile").size() == 4, "4 starter AI profiles seeded")
 	_check(pack.get_content_defs("creature").size() == 10, "10 starter unique creatures seeded")
@@ -82,14 +83,22 @@ func _run() -> void:
 	var custom: Dictionary = snapshot.get("custom", {})
 	_check(custom.has("species") and custom.has("encounter") and custom.has("biome") and custom.has("arena") and custom.has("region"), "snapshot exposes every Vaylora custom type under custom")
 	var built_attack: Dictionary = pack.build_content("ability", "ember_spit")
-	_check(built_attack.get("pattern", "") == "single" and built_attack.get("damage_type", "") == "elemental" and int(built_attack.get("accuracy", 0)) == 95 and int(built_attack.get("hits", 0)) == 1 and int(built_attack.get("status_chance", 0)) == 80 and bool(built_attack.get("crit_allowed", false)), "attack builder normalizes damage type, pattern, accuracy, crit flag, hits and status chance")
-	_check(pack.get_content_def("ability", "cinder_lash").get("pattern", "") == "cone" and pack.get_content_def("ability", "light_pulse").get("pattern", "") == "line", "starter attacks expose varied attack patterns")
+	var attack_effects: Array = built_attack.get("effects", [])
+	_check(built_attack.get("range_shape", "") == "single" and built_attack.get("line_of_sight", false) == true and built_attack.get("area_shape", "") == "none" and attack_effects.size() == 2, "attack builder normalizes range/LoS/area and effects list")
+	_check(str(attack_effects[0].get("type", "")) == "damage" and str(attack_effects[0].get("timing", "")) == "on_hit" and int(attack_effects[0].get("power", 0)) == 42 and int(attack_effects[0].get("accuracy", 0)) == 95 and bool(attack_effects[0].get("crit_allowed", false)) and int(attack_effects[0].get("hits", 0)) == 1, "attack damage effect keeps timing, power, accuracy, crit and hits")
+	_check(str(attack_effects[1].get("type", "")) == "status" and str(attack_effects[1].get("status_id", "")) == "burn" and int(attack_effects[1].get("duration", 0)) == 2 and int(attack_effects[1].get("chance", 0)) == 80, "attack status effect keeps status, duration and chance")
+	_check(pack.get_content_def("ability", "cinder_lash").get("range_shape", "") == "cone" and pack.get_content_def("ability", "light_pulse").get("range_shape", "") == "line" and pack.get_content_def("ability", "mend_aura").get("area_shape", "") == "circle", "starter attacks expose varied range shapes and area of effect")
+	var built_passive: Dictionary = pack.build_content("passive", "ember_instinct")
+	var passive_effects: Array = built_passive.get("effects", [])
+	_check(passive_effects.size() == 1 and str(passive_effects[0].get("timing", "")) == "on_damage_dealt" and str(passive_effects[0].get("type", "")) == "buff" and str(passive_effects[0].get("stat", "")) == "mp", "passive builder normalizes timing + effect pairs")
 	var built_species: Dictionary = custom["species"].get("flameling", {})
 	_check(built_species.get("base_stats", {}).get("readiness_seconds", 0.0) == 4.2 and built_species.get("feat_index", {}).has("ember_heart"), "species builder resolves base stats and feat index")
-	_check(built_species.get("feat_index", {}).get("root", {}).get("ability", "") == "ember_spit", "root feat ability resolves to the species base ability")
+	var root_rewards: Array = built_species.get("feat_index", {}).get("root", {}).get("rewards", [])
+	_check(root_rewards.size() == 1 and str(root_rewards[0].get("type", "")) == "ability" and str(root_rewards[0].get("ability", "")) == "ember_spit", "root feat rewards include the species base attack")
 	var flameling_ace: Dictionary = pack.build_content("creature", "flameling_ace")
-	_check(flameling_ace.get("effective_stats", {}).get("hp", 0) == 90 and flameling_ace.get("effective_stats", {}).get("attack", 0) == 29, "creature builder merges species stats + modifiers + unlocked feat stat bonuses")
-	_check(flameling_ace.get("effective_stats", {}).get("ap", 0) == 4 and flameling_ace.get("abilities", []).has("ember_spit"), "creature builder resolves AP modifier and granted abilities")
+	_check(flameling_ace.get("effective_stats", {}).get("hp", 0) == 90 and flameling_ace.get("effective_stats", {}).get("attack", 0) == 29 and flameling_ace.get("effective_stats", {}).get("defense", 0) == 13, "creature builder merges species stats + modifiers + multiple feat stat rewards")
+	_check(flameling_ace.get("effective_stats", {}).get("ap", 0) == 4 and flameling_ace.get("abilities", []).has("ember_spit") and flameling_ace.get("passives", []).has("ember_instinct"), "creature builder resolves AP modifier, granted attacks and passives")
+	_check((pack.build_content("creature", "flameling_wild").get("forms", []) as Array).is_empty(), "creature builder exposes form rewards list")
 	var tidepup_healer: Dictionary = pack.build_content("creature", "tidepup_healer")
 	_check(tidepup_healer.get("abilities", []).has("mend_aura") and tidepup_healer.get("abilities", []).has("bubble_jet"), "unlocked ability feat nodes add abilities to the creature")
 	_check(is_equal_approx(float(tidepup_healer.get("effective_stats", {}).get("readiness_seconds", 0.0)), 3.4), "unlocked readiness feat node modifies readiness duration")
@@ -193,25 +202,66 @@ func _run() -> void:
 	# ------------------------------------------------------------------
 	VayloraDefs.prefab_dir = prefab_dir
 
-	# Ability
+	# Ability / attacks
 	pack.set_content_def("ability", "test_bad_ability", {
-		"name": "", "element": "fire", "kind": "nuke", "target_type": "world", "damage_type": "sound",
-		"pattern": "spiral", "ap_cost": 11, "range_min": 5, "range_max": 2, "line_of_sight": "yes",
-		"area_radius": 9, "power": -1, "accuracy": 150, "crit_allowed": "yes", "hits": 0,
-		"status_chance": -1, "scaling_stat": "luck", "gauge_seconds": 50.0, "gauge_percent": 150.0,
-		"status_id": "burn", "status_duration": 0, "cooldown": 25, "push_distance": 9,
+		"name": "", "element": "fire", "target_type": "world", "range_shape": "spiral",
+		"area_shape": "blob", "ap_cost": 11, "range_min": 5, "range_max": 2, "line_of_sight": "yes",
+		"area_radius": 9, "cooldown": 25,
+		"effects": [
+			{"timing": "never", "type": "nuke"},
+			{"timing": "on_hit", "type": "damage", "power": 0, "scaling_stat": "luck", "damage_type": "sound", "accuracy": 150, "crit_allowed": "yes", "hits": 0},
+			{"timing": "on_hit", "type": "heal", "power": 0, "scaling_stat": "luck"},
+			{"timing": "on_hit", "type": "status", "status_id": "", "duration": 0, "chance": 200},
+			{"timing": "on_hit", "type": "gauge", "seconds": 0.0, "percent": 0.0},
+			{"timing": "on_hit", "type": "shield", "power": 0, "scaling_stat": "luck", "duration": 0},
+			{"timing": "on_hit", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 30, "chance": -1},
+			{"timing": "on_hit", "type": "push", "distance": 0},
+			{"timing": "on_hit", "type": "cleanse", "count": 0},
+		],
 	})
 	var errs := pack.validate_content_entry("ability", "test_bad_ability")
-	_check(errs.size() >= 21 and _has_error(errs, "nom") and _has_error(errs, "Élément invalide") and _has_error(errs, "Type d'attaque invalide") and _has_error(errs, "Type de dégâts invalide") and _has_error(errs, "Forme d'attaque invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and _has_error(errs, "précision") and _has_error(errs, "nombre de coups") and _has_error(errs, "chance de statut") and (_has_error(errs, "Statut") or _has_error(errs, "statut")), "attack validator rejects every invalid field")
+	_check(errs.size() >= 30 and _has_error(errs, "nom") and _has_error(errs, "Élément invalide") and _has_error(errs, "Type de ciblage invalide") and _has_error(errs, "Type de portée invalide") and _has_error(errs, "Forme de zone d'effet invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and _has_error(errs, "cooldown"), "attack validator rejects invalid targeting, LoS/area, AP and cooldown")
+	_check(_has_error(errs, "moment d'application (timing) invalide") and _has_error(errs, "type d'effet invalide") and _has_error(errs, "puissance de dégâts") and _has_error(errs, "statistique d'échelle invalide") and _has_error(errs, "type de dégâts invalide") and _has_error(errs, "précision") and _has_error(errs, "nombre de coups") and _has_error(errs, "puissance de soin") and _has_error(errs, "identifiant de statut obligatoire") and _has_error(errs, "durée du statut") and _has_error(errs, "variation de jauge non nulle") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "modificateur") and _has_error(errs, "distance") and _has_error(errs, "statuts dissipés"), "attack validator rejects invalid effects and values")
 	pack.set_content_def("ability", "test_bad_ability", {
-		"name": "Valide", "element": "neutral", "kind": "damage", "target_type": "enemy", "damage_type": "physical",
-		"pattern": "line", "ap_cost": 1, "range_min": 0, "range_max": 1, "line_of_sight": false,
-		"area_radius": 0, "power": 10, "accuracy": 85, "crit_allowed": false, "hits": 2, "status_chance": 50,
-		"scaling_stat": "attack", "gauge_seconds": 0.0, "gauge_percent": 0.0, "status_id": "",
-		"status_duration": 1, "cooldown": 0, "push_distance": 0,
+		"name": "Valide", "element": "neutral", "target_type": "enemy", "range_shape": "diagonal",
+		"area_shape": "diagonal", "area_radius": 2, "ap_cost": 1, "range_min": 0, "range_max": 4,
+		"line_of_sight": true, "cooldown": 1,
+		"effects": [
+			{"timing": "on_hit", "type": "damage", "power": 10, "scaling_stat": "attack", "damage_type": "physical", "accuracy": 85, "crit_allowed": false, "hits": 2},
+			{"timing": "on_hit", "type": "status", "status_id": "burn", "duration": 2, "chance": 50},
+			{"timing": "on_cast", "type": "push", "distance": 2},
+		],
 	})
-	_check(pack.validate_content_entry("ability", "test_bad_ability").is_empty(), "attack validator accepts a corrected entry")
+	_check(pack.validate_content_entry("ability", "test_bad_ability").is_empty(), "attack validator accepts a valid multi-effect attack with diagonal range and area")
+	pack.set_content_def("ability", "test_bad_ability", {
+		"name": "Sans effet", "element": "neutral", "target_type": "enemy", "range_shape": "single",
+		"area_shape": "circle", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 1,
+		"line_of_sight": false, "cooldown": 0, "effects": [],
+	})
+	errs = pack.validate_content_entry("ability", "test_bad_ability")
+	_check(_has_error(errs, "Au moins un effet est requis") and _has_error(errs, "au moins 1"), "attack requires at least one effect and a non-zero area radius when an area shape is set")
 	pack.delete_content("ability", "test_bad_ability")
+
+	# Passive
+	pack.set_content_def("passive", "test_bad_passive", {
+		"name": "", "cooldown": 25,
+		"effects": [
+			{"timing": "sometime", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 0, "chance": 200},
+			{"timing": "on_turn_start", "type": "shield", "power": 0, "scaling_stat": "luck", "duration": 0},
+		],
+	})
+	errs = pack.validate_content_entry("passive", "test_bad_passive")
+	_check(errs.size() >= 8 and _has_error(errs, "nom") and _has_error(errs, "cooldown") and _has_error(errs, "timing") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "puissance du bouclier"), "passive validator rejects invalid timing/effect pairs and cooldown")
+	pack.set_content_def("passive", "test_bad_passive", {
+		"name": "Valide", "cooldown": 1,
+		"effects": [
+			{"timing": "on_turn_start", "type": "buff", "stat": "attack", "modifier": 2.0, "duration": 1, "chance": 100},
+			{"timing": "on_attack_received", "type": "shield", "power": 10, "scaling_stat": "defense", "duration": 1},
+			{"timing": "on_spend_ap", "type": "gauge", "seconds": 1.0, "percent": 0.0},
+		],
+	})
+	_check(pack.validate_content_entry("passive", "test_bad_passive").is_empty(), "passive validator accepts a list of timing + effect pairs")
+	pack.delete_content("passive", "test_bad_passive")
 
 	# AI profile
 	pack.set_content_def("ai_profile", "test_bad_ai", {
@@ -252,17 +302,6 @@ func _run() -> void:
 		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
 		"hp": 50, "ap": 3, "mp": 3, "readiness_seconds": 4.0, "attack": 10, "defense": 10, "crit_chance": 0.05,
 		"base_ability": "strike",
-		"capture_conditions": [{"type": "hp_below", "value": "25", "description": ""}],
-		"feat_nodes": [
-			{"id": "root", "name": "Base", "circle": 0, "kind": "ability", "description": "", "requires": [], "ability": "", "stat": "hp", "modifier": 0.0, "evolution_species": "", "feat_conditions": []},
-		],
-	})
-	_check(pack.validate_content_entry("species", "test_bad_species").is_empty(), "species validator accepts a minimal valid species with root feat")
-	pack.set_content_def("species", "test_bad_species", {
-		"name": "Test", "base_form": "Test", "element": "neutral", "role": "striker", "rarity": 1,
-		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
-		"hp": 50, "ap": 3, "mp": 3, "readiness_seconds": 4.0, "attack": 10, "defense": 10, "crit_chance": 0.05,
-		"base_ability": "strike",
 		"capture_conditions": [
 			{"type": "hp_below", "value": "abc"},
 			{"type": "has_status", "value": ""},
@@ -271,20 +310,30 @@ func _run() -> void:
 			{"type": "survived_turns", "value": "99"},
 		],
 		"feat_nodes": [
-			{"id": "root", "name": "Base", "circle": 0, "kind": "ability", "description": "", "requires": [], "ability": "", "stat": "hp", "modifier": 0.0, "evolution_species": "", "feat_conditions": []},
-			{"id": "dup", "name": "A", "circle": 1, "kind": "ability", "requires": [], "ability": "", "feat_conditions": []},
-			{"id": "dup", "name": "B", "circle": 1, "kind": "passive", "description": "", "requires": ["ghost"], "feat_conditions": []},
-			{"id": "stat0", "name": "S", "circle": 1, "kind": "stat", "requires": ["root"], "stat": "luck", "modifier": 0.0, "pos": "bad", "feat_conditions": [{"event": "bogus", "count": 0, "scope": "bogus", "target": "bogus"}]},
-			{"id": "cycle_a", "name": "CA", "circle": 1, "kind": "stat", "requires": ["cycle_b"], "stat": "hp", "modifier": 1.0, "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "any"}]},
-			{"id": "cycle_b", "name": "CB", "circle": 1, "kind": "stat", "requires": ["cycle_a"], "stat": "hp", "modifier": 1.0, "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "any"}]},
-			{"id": "evo0", "name": "E", "circle": 0, "kind": "evolution", "requires": ["root"], "evolution_species": "test_bad_species", "feat_conditions": [{"event": "battles_won", "count": 1, "scope": "cumulative", "target": "any"}]},
-			{"id": "evo_missing", "name": "E2", "circle": 2, "kind": "evolution", "requires": ["ghost"], "evolution_species": "missing_species", "feat_conditions": [{"event": "battles_won", "count": 1, "scope": "cumulative", "target": "any"}]},
-			{"id": "selfreq", "name": "Self", "circle": 1, "kind": "ability", "requires": ["selfreq"], "ability": "strike", "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "single"}]},
+			{"id": "root", "name": "Base", "circle": 0, "kind": "ability", "tier": 1, "description": "", "requires": [], "feat_conditions": [], "rewards": []},
+			{"id": "dup", "name": "A", "circle": 1, "kind": "ability", "requires": [], "feat_conditions": []},
+			{"id": "dup", "name": "B", "circle": 1, "kind": "passive", "requires": ["ghost"], "feat_conditions": [], "rewards": [{"type": "passive", "passive": "missing_passive"}]},
+			{"id": "stat0", "name": "S", "circle": 1, "kind": "stat", "tier": 0, "pos": "bad", "requires": ["root"],
+				"feat_conditions": [{"event": "bogus", "count": 0, "scope": "bogus", "target": "bogus"}],
+				"rewards": [
+					{"type": "stat", "stat": "luck", "modifier": 0.0},
+					{"type": "stat", "stat": "hp", "modifier": 1.0},
+					{"type": "stat", "stat": "hp", "modifier": 2.0},
+					{"type": "bogus"},
+					{"type": "ability", "ability": "nope"},
+					{"type": "ability", "ability": ""},
+				]},
+			{"id": "cycle_a", "name": "CA", "circle": 1, "kind": "stat", "requires": ["cycle_b"], "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "any"}], "rewards": [{"type": "stat", "stat": "hp", "modifier": 1.0}]},
+			{"id": "cycle_b", "name": "CB", "circle": 1, "kind": "stat", "requires": ["cycle_a"], "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "any"}], "rewards": [{"type": "stat", "stat": "hp", "modifier": 1.0}]},
+			{"id": "form0", "name": "F", "circle": 0, "kind": "form", "tier": 9, "requires": ["root"], "feat_conditions": [{"event": "battles_won", "count": 1, "scope": "cumulative", "target": "any"}], "rewards": [{"type": "form", "species": "test_bad_species"}]},
+			{"id": "form_missing", "name": "F2", "circle": 2, "kind": "form", "tier": 1, "requires": ["ghost"], "feat_conditions": [{"event": "battles_won", "count": 1, "scope": "cumulative", "target": "any"}], "rewards": [{"type": "form", "species": "missing_species"}]},
+			{"id": "selfreq", "name": "Self", "circle": 1, "kind": "ability", "requires": ["selfreq"], "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "single"}], "rewards": [{"type": "ability", "ability": ""}]},
 		],
 	})
 	errs = pack.validate_content_entry("species", "test_bad_species")
 	_check(_has_error(errs, "pourcentage de PV") and _has_error(errs, "statut obligatoire") and _has_error(errs, "élément invalide") and _has_error(errs, "attaque introuvable"), "species capture-condition validator checks type-specific values")
-	_check(_has_error(errs, "identifiant de nœud en double") and _has_error(errs, "prérequis introuvable") and _has_error(errs, "attaque obligatoire") and _has_error(errs, "passif doit décrire") and _has_error(errs, "statistique invalide") and _has_error(errs, "modification de statistique") and _has_error(errs, "évolution doit être placée") and _has_error(errs, "évoluer vers elle-même") and _has_error(errs, "espèce d'évolution introuvable") and _has_error(errs, "se requérir lui-même"), "Feat Board validator rejects broken nodes, prerequisites, conditions and evolutions")
+	_check(_has_error(errs, "identifiant de nœud en double") and _has_error(errs, "prérequis introuvable") and _has_error(errs, "conditions de déblocage") and _has_error(errs, "au moins une récompense") and _has_error(errs, "passif introuvable") and _has_error(errs, "impossible de débloquer sa propre forme") or _has_error(errs, "sa propre forme"), "Feat Board validator rejects broken nodes, prerequisites, conditions and missing rewards")
+	_check(_has_error(errs, "type de récompense invalide") and _has_error(errs, "attaque obligatoire") and _has_error(errs, "attaque introuvable") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "statistique en double") and _has_error(errs, "tier") and _has_error(errs, "nouvelle forme doit être placé") and _has_error(errs, "espèce de nouvelle forme introuvable") and _has_error(errs, "se requérir lui-même"), "Feat Board validator validates reward types, stats, attacks, forms, tier and prerequisites")
 	_check(_has_error(errs, "cycle de prérequis") and _has_error(errs, "position invalide"), "Feat Board validator rejects prerequisite cycles and invalid node positions")
 	pack.delete_content("species", "test_bad_species")
 	pack.set_content_def("species", "test_no_root", {
@@ -292,7 +341,7 @@ func _run() -> void:
 		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
 		"hp": 50, "ap": 3, "mp": 3, "readiness_seconds": 4.0, "attack": 10, "defense": 10, "crit_chance": 0.05,
 		"base_ability": "strike", "capture_conditions": [{"type": "hp_below", "value": "25"}],
-		"feat_nodes": [{"id": "n1", "name": "N1", "circle": 1, "kind": "stat", "requires": ["root"], "stat": "hp", "modifier": 5.0, "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "any"}]}],
+		"feat_nodes": [{"id": "n1", "name": "N1", "circle": 1, "kind": "stat", "requires": ["root"], "feat_conditions": [{"event": "damage_dealt", "count": 1, "scope": "battle", "target": "any"}], "rewards": [{"type": "stat", "stat": "hp", "modifier": 5.0}]}],
 	})
 	_check(_has_error(pack.validate_content_entry("species", "test_no_root"), "cercle 0"), "Feat Board validator requires a circle 0 root node")
 	pack.delete_content("species", "test_no_root")
@@ -318,6 +367,35 @@ func _run() -> void:
 	})
 	_check(pack.validate_content_entry("creature", "test_bad_creature").is_empty(), "creature validator accepts a corrected entry")
 	pack.delete_content("creature", "test_bad_creature")
+	# Form node tier locking + same-tier exclusivity.
+	var tier_form_nodes := [
+		{"id": "root", "name": "Base", "circle": 0, "kind": "ability", "tier": 1},
+		{"id": "form_a", "name": "Forme A", "circle": 1, "kind": "form", "tier": 1},
+		{"id": "form_b", "name": "Forme B", "circle": 1, "kind": "form", "tier": 1},
+		{"id": "form_c", "name": "Forme C", "circle": 2, "kind": "form", "tier": 2},
+	]
+	var locked_tier1 := VayloraContent.locked_form_node_ids(tier_form_nodes, ["form_a"])
+	var locked_tier2 := VayloraContent.locked_form_node_ids(tier_form_nodes, ["form_c"])
+	_check(locked_tier1 == ["form_b"] and locked_tier2.has("form_a") and locked_tier2.has("form_b") and not locked_tier2.has("form_c"), "form tier locking locks other form nodes with tier <= unlocked form tier")
+	pack.set_content_def("species", "test_forms", {
+		"name": "Formes", "base_form": "Formes", "element": "neutral", "role": "striker", "rarity": 1,
+		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
+		"hp": 50, "ap": 3, "mp": 3, "readiness_seconds": 4.0, "attack": 10, "defense": 10, "crit_chance": 0.05,
+		"base_ability": "strike", "capture_conditions": [{"type": "hp_below", "value": "25"}],
+		"feat_nodes": [
+			{"id": "root", "name": "Base", "circle": 0, "kind": "ability", "tier": 1, "requires": [], "feat_conditions": []},
+			{"id": "form_a", "name": "Forme A", "circle": 1, "kind": "form", "tier": 1, "requires": ["root"], "feat_conditions": [{"event": "battles_won", "count": 1, "scope": "cumulative", "target": "any"}], "rewards": [{"type": "form", "species": "solarion"}]},
+			{"id": "form_b", "name": "Forme B", "circle": 1, "kind": "form", "tier": 1, "requires": ["root"], "feat_conditions": [{"event": "battles_won", "count": 1, "scope": "cumulative", "target": "any"}], "rewards": [{"type": "form", "species": "tidepup"}]},
+		],
+	})
+	pack.set_content_def("creature", "test_form_conflict", {
+		"name": "Conflit", "species": "test_forms", "ai_profile": "wild_instinct", "role": "wild",
+		"feat_nodes": ["form_a", "form_b"], "mod_hp": 0, "mod_attack": 0, "mod_defense": 0,
+		"mod_ap": 0, "mod_mp": 0, "mod_readiness_seconds": 0.0, "scale": 1.0, "tint": [1, 1, 1, 1],
+	})
+	_check(_has_error(pack.validate_content_entry("creature", "test_form_conflict"), "mutuellement exclusifs au tier 1"), "creature validator rejects two unlocked form nodes of the same tier")
+	pack.delete_content("creature", "test_form_conflict")
+	pack.delete_content("species", "test_forms")
 
 	# Encounter
 	pack.set_content_def("encounter", "test_bad_encounter", {

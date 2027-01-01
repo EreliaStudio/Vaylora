@@ -7,15 +7,36 @@ extends VoxelCreatorSchemaPage
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
-const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board"]
+const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects"]
 
 var _feat_selected_node_id := ""
 var _active_feat_graph = null
+var _feat_node_mode := false
+var _feat_node_mode_box: VBoxContainer = null
+var _feat_board_species_id := ""
 
 
 func prepare_pack(p_pack: VoxelContentPack) -> void:
 	VayloraContent.ensure_types(p_pack)
 	super.prepare_pack(p_pack)
+
+
+func _build_page() -> void:
+	super._build_page()
+	if content_type == "species" and _fields_box != null:
+		var parent := _fields_box.get_parent()
+		if parent != null:
+			_feat_node_mode_box = Ui.vbox(8)
+			_feat_node_mode_box.name = "FeatNodeModeBox"
+			_feat_node_mode_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_feat_node_mode_box.visible = false
+			parent.add_child(_feat_node_mode_box)
+			parent.move_child(_feat_node_mode_box, _fields_box.get_index())
+
+
+func _refresh_props() -> void:
+	super._refresh_props()
+	_sync_feat_inspector_mode()
 
 
 # ---------------------------------------------------------------------------
@@ -28,7 +49,7 @@ func _default_for_field(field: Dictionary) -> Variant:
 		"content_ref_list", "string_list":
 			var raw = field.get("default", [])
 			return (raw as Array).duplicate(true) if raw is Array else []
-		"list", "feat_board":
+		"list", "feat_board", "effects":
 			var raw_list = field.get("default", [])
 			return (raw_list as Array).duplicate(true) if raw_list is Array else []
 		"team_picker":
@@ -41,7 +62,7 @@ func _default_for_field(field: Dictionary) -> Variant:
 func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> Control:
 	var field_type := str(field.get("type", "string"))
 	match field_type:
-		"content_ref_list", "string_list", "list", "team_picker", "feat_board":
+		"content_ref_list", "string_list", "list", "team_picker", "feat_board", "effects":
 			var root := Ui.vbox(6)
 			root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			entry["custom"] = {
@@ -112,7 +133,7 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 	match field_type:
 		"content_ref_list", "string_list":
 			state = _normalize_string_array(value)
-		"list", "feat_board":
+		"list", "feat_board", "effects":
 			state = (value as Array).duplicate(true) if value is Array else []
 		"team_picker":
 			state = _normalize_team_state(value, field)
@@ -142,7 +163,7 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 	match field_type:
 		"content_ref_list", "string_list":
 			return _normalize_string_array(value)
-		"list", "feat_board":
+		"list", "feat_board", "effects":
 			return (value as Array).duplicate(true) if value is Array else []
 		"team_picker":
 			return _normalize_team_state(value, field)
@@ -174,6 +195,8 @@ func _rebuild_custom(entry: Dictionary) -> void:
 			_populate_team_picker(entry, root)
 		"feat_board":
 			_populate_feat_board_editor(entry, root)
+		"effects":
+			_populate_effects_editor(entry, root)
 
 
 func _commit_custom(entry: Dictionary) -> void:
@@ -248,7 +271,329 @@ func _populate_prefab_choice_list(option: OptionButton, current_value: String) -
 
 
 # ---------------------------------------------------------------------------
-# Feat Board graph field (embedded in species definitions)
+# Effects list editor (attacks & passives)
+# ---------------------------------------------------------------------------
+
+func _default_effect(effect_type: String = "damage", timing: String = "on_hit") -> Dictionary:
+	var effect := {"timing": timing, "type": effect_type}
+	match effect_type:
+		"heal":
+			effect.merge({"power": 20, "scaling_stat": "none"}, true)
+		"status":
+			effect.merge({"status_id": "burn", "duration": 1, "chance": 100}, true)
+		"gauge":
+			effect.merge({"seconds": 1.0, "percent": 0.0}, true)
+		"shield":
+			effect.merge({"power": 20, "scaling_stat": "defense", "duration": 2}, true)
+		"buff":
+			effect.merge({"stat": "attack", "modifier": 1.0, "duration": 2, "chance": 100}, true)
+		"debuff":
+			effect.merge({"stat": "defense", "modifier": -1.0, "duration": 2, "chance": 100}, true)
+		"push":
+			effect["distance"] = 1
+		"pull":
+			effect["distance"] = 1
+		"swap":
+			pass
+		"cleanse":
+			effect["count"] = 1
+		_:
+			effect.merge({"power": 20, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 100, "crit_allowed": true, "hits": 1}, true)
+	return effect
+
+
+func _convert_effect(effect: Dictionary, new_type: String) -> void:
+	if str(effect.get("type", "")) == new_type:
+		return
+	var kept_timing := str(effect.get("timing", "on_hit"))
+	if kept_timing == "":
+		kept_timing = "on_hit"
+	effect.clear()
+	var fresh := _default_effect(new_type, kept_timing)
+	for key in fresh:
+		effect[key] = fresh[key]
+
+
+func _effect_row(parent: VBoxContainer, label_text: String) -> HBoxContainer:
+	var row := Ui.hbox(4)
+	parent.add_child(row)
+	var label := Ui.muted(label_text)
+	label.custom_minimum_size.x = 112
+	row.add_child(label)
+	return row
+
+
+func _effect_option(choices: Array, current: String, control_name: String, on_selected: Callable) -> OptionButton:
+	var option := OptionButton.new()
+	option.name = control_name
+	option.focus_mode = Control.FOCUS_NONE
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for choice_variant in choices:
+		if choice_variant is Dictionary:
+			option.add_item(str((choice_variant as Dictionary).get("label", "")))
+			option.set_item_metadata(option.item_count - 1, str((choice_variant as Dictionary).get("id", "")))
+		else:
+			option.add_item(str(choice_variant))
+			option.set_item_metadata(option.item_count - 1, str(choice_variant))
+	VoxelCreatorUi.option_select(option, current)
+	option.item_selected.connect(func(_index: int) -> void: on_selected.call(VoxelCreatorUi.option_value(option)))
+	return option
+
+
+func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
+	var field: Dictionary = entry.get("field", {})
+	var default_timing := str(field.get("default_timing", "on_hit"))
+	var state: Array = entry["custom"]["state"]
+	for index in state.size():
+		if not (state[index] is Dictionary):
+			state[index] = _default_effect("damage", default_timing)
+		elif not (state[index] as Dictionary).has("timing") or str((state[index] as Dictionary).get("timing", "")) == "":
+			(state[index] as Dictionary)["timing"] = default_timing
+	if state.is_empty():
+		root.add_child(Ui.wrapped_muted("Aucun effet (au moins un requis)."))
+	for index in state.size():
+		var effect: Dictionary = state[index]
+		var card := PanelContainer.new()
+		var card_box := Ui.vbox(4)
+		card.add_child(card_box)
+		root.add_child(card)
+		var effect_index := index
+		var timing_row := _effect_row(card_box, "Moment d'application")
+		timing_row.add_child(_effect_option(D.EFFECT_TIMING_CHOICES, str(effect.get("timing", default_timing)), "EffectTiming_%d" % index, func(value: String) -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index < current_effects.size() and current_effects[effect_index] is Dictionary:
+				(current_effects[effect_index] as Dictionary)["timing"] = value
+				_commit_custom(entry)
+		))
+		var header := Ui.hbox(4)
+		card_box.add_child(header)
+		var type_option := _effect_option(D.EFFECT_TYPE_CHOICES, str(effect.get("type", "damage")), "EffectType_%d" % index, func(new_type: String) -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index < current_effects.size() and current_effects[effect_index] is Dictionary:
+				_convert_effect(current_effects[effect_index], new_type)
+				_commit_custom(entry)
+				_rebuild_custom(entry)
+		)
+		header.add_child(type_option)
+		var remove_button := Ui.button("", false, true)
+		remove_button.name = "EffectRemove_%d" % index
+		remove_button.custom_minimum_size = Vector2(30, 28)
+		Icons.apply_icon(remove_button, "delete", "Retirer cet effet", 15)
+		remove_button.pressed.connect(func() -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index < current_effects.size():
+				current_effects.remove_at(effect_index)
+				_commit_custom(entry)
+				_rebuild_custom(entry)
+		)
+		header.add_child(remove_button)
+		var effect_type := str(effect.get("type", "damage"))
+		match effect_type:
+			"damage":
+				var power_row := _effect_row(card_box, "Puissance")
+				var power_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
+				power_spin.name = "EffectPower_%d" % index
+				power_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				power_spin.value_changed.connect(func(value: float) -> void:
+					effect["power"] = int(round(value))
+					_commit_custom(entry)
+				)
+				power_row.add_child(power_spin)
+				var scaling_row := _effect_row(card_box, "Statistique d'échelle")
+				scaling_row.add_child(_effect_option(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "attack")), "EffectScaling_%d" % index, func(value: String) -> void:
+					effect["scaling_stat"] = value
+					_commit_custom(entry)
+				))
+				var damage_row := _effect_row(card_box, "Type de dégâts")
+				damage_row.add_child(_effect_option(D.DAMAGE_TYPE_CHOICES, str(effect.get("damage_type", "elemental")), "EffectDamageType_%d" % index, func(value: String) -> void:
+					effect["damage_type"] = value
+					_commit_custom(entry)
+				))
+				var accuracy_row := _effect_row(card_box, "Précision (%)")
+				var accuracy_spin := Ui.spin(0.0, 100.0, 1.0, float(effect.get("accuracy", 100)), 0)
+				accuracy_spin.name = "EffectAccuracy_%d" % index
+				accuracy_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				accuracy_spin.value_changed.connect(func(value: float) -> void:
+					effect["accuracy"] = int(round(value))
+					_commit_custom(entry)
+				)
+				accuracy_row.add_child(accuracy_spin)
+				var hits_row := _effect_row(card_box, "Nombre de coups")
+				var hits_spin := Ui.spin(1.0, 10.0, 1.0, float(effect.get("hits", 1)), 0)
+				hits_spin.name = "EffectHits_%d" % index
+				hits_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				hits_spin.value_changed.connect(func(value: float) -> void:
+					effect["hits"] = int(round(value))
+					_commit_custom(entry)
+				)
+				hits_row.add_child(hits_spin)
+				var crit_check := CheckBox.new()
+				crit_check.name = "EffectCrit_%d" % index
+				crit_check.text = "Critiques autorisés"
+				crit_check.focus_mode = Control.FOCUS_NONE
+				crit_check.button_pressed = bool(effect.get("crit_allowed", true))
+				crit_check.toggled.connect(func(value: bool) -> void:
+					effect["crit_allowed"] = value
+					_commit_custom(entry)
+				)
+				card_box.add_child(crit_check)
+			"heal":
+				var heal_row := _effect_row(card_box, "Puissance de soin")
+				var heal_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
+				heal_spin.name = "EffectPower_%d" % index
+				heal_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				heal_spin.value_changed.connect(func(value: float) -> void:
+					effect["power"] = int(round(value))
+					_commit_custom(entry)
+				)
+				heal_row.add_child(heal_spin)
+				var heal_scaling := _effect_row(card_box, "Statistique d'échelle")
+				heal_scaling.add_child(_effect_option(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "none")), "EffectScaling_%d" % index, func(value: String) -> void:
+					effect["scaling_stat"] = value
+					_commit_custom(entry)
+				))
+			"status":
+				var status_row := _effect_row(card_box, "Statut")
+				var status_edit := Ui.line_edit(str(effect.get("status_id", "")), "burn, guard, rooted…")
+				status_edit.name = "EffectStatusId_%d" % index
+				status_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				status_edit.text_changed.connect(func(text: String) -> void:
+					effect["status_id"] = text.strip_edges()
+					_commit_custom(entry)
+				)
+				status_row.add_child(status_edit)
+				var duration_row := _effect_row(card_box, "Durée (tours)")
+				var duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", 1)), 0)
+				duration_spin.name = "EffectDuration_%d" % index
+				duration_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				duration_spin.value_changed.connect(func(value: float) -> void:
+					effect["duration"] = int(round(value))
+					_commit_custom(entry)
+				)
+				duration_row.add_child(duration_spin)
+				var chance_row := _effect_row(card_box, "Chance (%)")
+				var chance_spin := Ui.spin(0.0, 100.0, 1.0, float(effect.get("chance", 100)), 0)
+				chance_spin.name = "EffectChance_%d" % index
+				chance_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				chance_spin.value_changed.connect(func(value: float) -> void:
+					effect["chance"] = int(round(value))
+					_commit_custom(entry)
+				)
+				chance_row.add_child(chance_spin)
+			"gauge":
+				var seconds_row := _effect_row(card_box, "Secondes (signé)")
+				var seconds_spin := Ui.spin(-30.0, 30.0, 0.1, float(effect.get("seconds", 0.0)), 2)
+				seconds_spin.name = "EffectSeconds_%d" % index
+				seconds_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				seconds_spin.suffix = " s"
+				seconds_spin.value_changed.connect(func(value: float) -> void:
+					effect["seconds"] = float(value)
+					_commit_custom(entry)
+				)
+				seconds_row.add_child(seconds_spin)
+				var percent_row := _effect_row(card_box, "Pourcentage (signé)")
+				var percent_spin := Ui.spin(-100.0, 100.0, 1.0, float(effect.get("percent", 0.0)), 0)
+				percent_spin.name = "EffectPercent_%d" % index
+				percent_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				percent_spin.suffix = " %"
+				percent_spin.value_changed.connect(func(value: float) -> void:
+					effect["percent"] = float(value)
+					_commit_custom(entry)
+				)
+				percent_row.add_child(percent_spin)
+			"shield":
+				var shield_row := _effect_row(card_box, "Bouclier")
+				var shield_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
+				shield_spin.name = "EffectPower_%d" % index
+				shield_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				shield_spin.value_changed.connect(func(value: float) -> void:
+					effect["power"] = int(round(value))
+					_commit_custom(entry)
+				)
+				shield_row.add_child(shield_spin)
+				var shield_scaling := _effect_row(card_box, "Statistique d'échelle")
+				shield_scaling.add_child(_effect_option(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "defense")), "EffectScaling_%d" % index, func(value: String) -> void:
+					effect["scaling_stat"] = value
+					_commit_custom(entry)
+				))
+				var shield_duration := _effect_row(card_box, "Durée (tours)")
+				var shield_duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", 2)), 0)
+				shield_duration_spin.name = "EffectDuration_%d" % index
+				shield_duration_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				shield_duration_spin.value_changed.connect(func(value: float) -> void:
+					effect["duration"] = int(round(value))
+					_commit_custom(entry)
+				)
+				shield_duration.add_child(shield_duration_spin)
+			"buff", "debuff":
+				var stat_row := _effect_row(card_box, "Statistique")
+				stat_row.add_child(_effect_option(D.FEAT_STAT_CHOICES, str(effect.get("stat", "attack")), "EffectStat_%d" % index, func(value: String) -> void:
+					effect["stat"] = value
+					_commit_custom(entry)
+				))
+				var mod_row := _effect_row(card_box, "Modificateur")
+				var mod_spin := Ui.spin(-999.0, 999.0, 0.1, float(effect.get("modifier", 1.0)), 2)
+				mod_spin.name = "EffectModifier_%d" % index
+				mod_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				mod_spin.value_changed.connect(func(value: float) -> void:
+					effect["modifier"] = float(value)
+					_commit_custom(entry)
+				)
+				mod_row.add_child(mod_spin)
+				var buff_duration_row := _effect_row(card_box, "Durée (tours)")
+				var buff_duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", 2)), 0)
+				buff_duration_spin.name = "EffectDuration_%d" % index
+				buff_duration_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				buff_duration_spin.value_changed.connect(func(value: float) -> void:
+					effect["duration"] = int(round(value))
+					_commit_custom(entry)
+				)
+				buff_duration_row.add_child(buff_duration_spin)
+				var buff_chance_row := _effect_row(card_box, "Chance (%)")
+				var buff_chance_spin := Ui.spin(0.0, 100.0, 1.0, float(effect.get("chance", 100)), 0)
+				buff_chance_spin.name = "EffectChance_%d" % index
+				buff_chance_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				buff_chance_spin.value_changed.connect(func(value: float) -> void:
+					effect["chance"] = int(round(value))
+					_commit_custom(entry)
+				)
+				buff_chance_row.add_child(buff_chance_spin)
+			"push", "pull":
+				var move_row := _effect_row(card_box, "Distance (tuiles)")
+				var move_spin := Ui.spin(1.0, 6.0, 1.0, float(effect.get("distance", 1)), 0)
+				move_spin.name = "EffectDistance_%d" % index
+				move_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				move_spin.value_changed.connect(func(value: float) -> void:
+					effect["distance"] = int(round(value))
+					_commit_custom(entry)
+				)
+				move_row.add_child(move_spin)
+			"swap":
+				card_box.add_child(Ui.wrapped_muted("Échange la position de la cible avec le lanceur (aucune valeur à régler)."))
+			"cleanse":
+				var cleanse_row := _effect_row(card_box, "Statuts dissipés")
+				var cleanse_spin := Ui.spin(1.0, 10.0, 1.0, float(effect.get("count", 1)), 0)
+				cleanse_spin.name = "EffectCount_%d" % index
+				cleanse_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				cleanse_spin.value_changed.connect(func(value: float) -> void:
+					effect["count"] = int(round(value))
+					_commit_custom(entry)
+				)
+				cleanse_row.add_child(cleanse_spin)
+	var add_button := Ui.button("Ajouter un effet", false, false, true)
+	add_button.name = "EffectAdd"
+	add_button.pressed.connect(func() -> void:
+		var current_effects: Array = entry["custom"]["state"]
+		current_effects.append(_default_effect("damage", default_timing))
+		_commit_custom(entry)
+		_rebuild_custom(entry)
+	)
+	root.add_child(add_button)
+	root.add_child(Ui.wrapped_muted("Chaque effet associe un moment d'application (timing) à un type et ses valeurs. Un passif = liste de couples moment + effet ; une attaque résout ses effets dans l'ordre."))
+
+
+# ---------------------------------------------------------------------------
+# Feat Board graph field (embedded in species definitions) + node-mode inspector
 # ---------------------------------------------------------------------------
 
 func _default_feat_node(node_id: String, node_name: String, circle: int, kind: String, requires: Array = [], description: String = "") -> Dictionary:
@@ -256,14 +601,12 @@ func _default_feat_node(node_id: String, node_name: String, circle: int, kind: S
 		"id": node_id,
 		"name": node_name,
 		"circle": circle,
-		"kind": kind,
+		"kind": D.normalize_feat_kind(kind),
+		"tier": 1,
 		"description": description,
 		"requires": requires.duplicate(),
-		"ability": "",
-		"stat": "hp",
-		"modifier": 0.0,
-		"evolution_species": "",
 		"feat_conditions": [],
+		"rewards": [],
 	}
 
 
@@ -307,24 +650,60 @@ func _feat_node_children(nodes: Array, node_id: String) -> Array:
 	return children
 
 
+func _feat_node_choice_label(node: Dictionary) -> String:
+	var node_id := str(node.get("id", ""))
+	var node_name := str(node.get("name", node_id))
+	var kind := D.normalize_feat_kind(str(node.get("kind", "ability")))
+	return "%s (%s) · %s · cercle %d" % [
+		node_name if node_name != "" else "(sans nom)",
+		node_id if node_id != "" else "?",
+		D.choice_label(D.FEAT_KIND_CHOICES, kind),
+		int(node.get("circle", 0)),
+	]
+
+
+func _feat_ensure_selection(state: Array) -> void:
+	var wanted_ids: Array = []
+	for node_variant in state:
+		if node_variant is Dictionary:
+			wanted_ids.append(str((node_variant as Dictionary).get("id", "")))
+	if wanted_ids.has(_feat_selected_node_id):
+		return
+	_feat_selected_node_id = ""
+	for node_variant in state:
+		if node_variant is Dictionary and int((node_variant as Dictionary).get("circle", 0)) == 0:
+			_feat_selected_node_id = str((node_variant as Dictionary).get("id", ""))
+			break
+	if _feat_selected_node_id == "" and not wanted_ids.is_empty():
+		_feat_selected_node_id = str(wanted_ids[0])
+
+
+func _feat_node_selector(state: Array) -> OptionButton:
+	var selector := OptionButton.new()
+	selector.name = "FeatNodeSelector"
+	selector.focus_mode = Control.FOCUS_NONE
+	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for node_variant in state:
+		if not (node_variant is Dictionary):
+			continue
+		var node: Dictionary = node_variant
+		selector.add_item(_feat_node_choice_label(node))
+		selector.set_item_metadata(selector.item_count - 1, str(node.get("id", "")))
+	VoxelCreatorUi.option_select(selector, _feat_selected_node_id)
+	return selector
+
+
 func _populate_feat_board_editor(entry: Dictionary, root: VBoxContainer) -> void:
 	var field: Dictionary = entry.get("field", {})
 	var state: Array = entry["custom"]["state"]
 	for index in state.size():
 		if not (state[index] is Dictionary):
 			state[index] = {}
-	var wanted_ids: Array = []
-	for node_variant in state:
-		if node_variant is Dictionary:
-			wanted_ids.append(str((node_variant as Dictionary).get("id", "")))
-	if not wanted_ids.has(_feat_selected_node_id):
+	if _feat_board_species_id != _selected_id:
+		_feat_board_species_id = _selected_id
+		_feat_node_mode = false
 		_feat_selected_node_id = ""
-		for node_variant in state:
-			if node_variant is Dictionary and int((node_variant as Dictionary).get("circle", 0)) == 0:
-				_feat_selected_node_id = str((node_variant as Dictionary).get("id", ""))
-				break
-		if _feat_selected_node_id == "" and not wanted_ids.is_empty():
-			_feat_selected_node_id = str(wanted_ids[0])
+	_feat_ensure_selection(state)
 	var summary_row := Ui.hbox(6)
 	var count_label := Ui.label("%d feat(s)" % state.size(), "BoldLabel")
 	count_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -346,40 +725,104 @@ func _populate_feat_board_editor(entry: Dictionary, root: VBoxContainer) -> void
 	if state.is_empty():
 		root.add_child(Ui.wrapped_muted("Aucun nœud de Feat Board : créez le nœud racine (cercle 0) puis ajoutez des feats reliés."))
 		return
+	root.add_child(Ui.wrapped_muted("Cliquez un nœud dans le graphe pour ouvrir l'inspecteur de nœud (nom, type, conditions de déblocage, récompenses)."))
 	var selector_row := Ui.hbox(4)
 	root.add_child(selector_row)
-	selector_row.add_child(Ui.muted("Nœud sélectionné"))
-	var selector := OptionButton.new()
-	selector.name = "FeatNodeSelector"
-	selector.focus_mode = Control.FOCUS_NONE
-	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for node_variant in state:
-		if not (node_variant is Dictionary):
-			continue
-		var node: Dictionary = node_variant
-		var node_id := str(node.get("id", ""))
-		var node_name := str(node.get("name", node_id))
-		selector.add_item("%s (%s) · cercle %d" % [node_name if node_name != "" else "(sans nom)", node_id if node_id != "" else "?", int(node.get("circle", 0))])
-		selector.set_item_metadata(selector.item_count - 1, node_id)
-	VoxelCreatorUi.option_select(selector, _feat_selected_node_id)
+	selector_row.add_child(Ui.muted("Ouvrir le nœud"))
+	var selector := _feat_node_selector(state)
+	selector.item_selected.connect(func(_index: int) -> void:
+		open_feat_node(VoxelCreatorUi.option_value(selector))
+	)
+	selector_row.add_child(selector)
+	root.add_child(Ui.wrapped_muted("Graphe : clic = ouvrir le nœud · glisser = déplacer · Maj+clic sur un autre nœud = ajouter/retirer un prérequis (le nœud sélectionné exige le nœud cliqué)."))
+
+
+func _sync_feat_inspector_mode() -> void:
+	if content_type != "species" or _feat_node_mode_box == null or _fields_box == null:
+		return
+	_fields_box.visible = not _feat_node_mode
+	_feat_node_mode_box.visible = _feat_node_mode
+	if _feat_node_mode:
+		_populate_feat_node_mode()
+	else:
+		Ui.clear(_feat_node_mode_box)
+
+
+func _scroll_inspector_to_top() -> void:
+	if _right_panel != null and _right_panel.get_child_count() > 0:
+		var inspector_scroll = _right_panel.get_child(0)
+		if inspector_scroll is ScrollContainer:
+			(inspector_scroll as ScrollContainer).scroll_vertical = 0
+
+
+func _scroll_inspector_to_feat_field() -> void:
+	var entry: Dictionary = _field_nodes.get("feat_nodes", {})
+	if _right_panel != null and _right_panel.get_child_count() > 0 and entry.has("wrapper"):
+		var inspector_scroll = _right_panel.get_child(0)
+		if inspector_scroll is ScrollContainer:
+			(inspector_scroll as ScrollContainer).scroll_vertical = maxi(0, int((entry["wrapper"] as Control).position.y) - 8)
+
+
+func _populate_feat_node_mode() -> void:
+	if _feat_node_mode_box == null:
+		return
+	Ui.clear(_feat_node_mode_box)
+	var entry: Dictionary = _field_nodes.get("feat_nodes", {})
+	if entry.is_empty() or not entry.has("custom"):
+		return
+	var state: Array = entry["custom"]["state"]
+	for index in state.size():
+		if not (state[index] is Dictionary):
+			state[index] = {}
+	_feat_ensure_selection(state)
+	var selected_node := _feat_find_node(state, _feat_selected_node_id)
+	if selected_node.is_empty():
+		_feat_node_mode_box.add_child(Ui.wrapped_muted("Aucun nœud sélectionné."))
+		return
+	var header := Ui.hbox(6)
+	var title := Ui.section("NŒUD DU FEAT BOARD")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var delete_button := Ui.button("", false, true)
+	delete_button.name = "FeatNodeDelete"
+	delete_button.custom_minimum_size = Vector2(32, 30)
+	Icons.apply_icon(delete_button, "delete", "Supprimer ce nœud", 16)
+	delete_button.disabled = state.size() <= 1
+	delete_button.pressed.connect(func() -> void: feat_remove_node(_feat_selected_node_id))
+	header.add_child(delete_button)
+	var back_button := Ui.button("Retour à l'espèce", false, false, true)
+	back_button.name = "FeatBackToSpecies"
+	back_button.pressed.connect(func() -> void: close_feat_node())
+	header.add_child(back_button)
+	_feat_node_mode_box.add_child(header)
+	var selector_row := Ui.hbox(4)
+	_feat_node_mode_box.add_child(selector_row)
+	selector_row.add_child(Ui.muted("Nœud"))
+	var selector := _feat_node_selector(state)
 	selector.item_selected.connect(func(_index: int) -> void:
 		select_feat_node(VoxelCreatorUi.option_value(selector))
 	)
 	selector_row.add_child(selector)
-	var selected_node := _feat_find_node(state, _feat_selected_node_id)
-	if selected_node.is_empty():
-		return
-	var item_fields: Array = field.get("item_fields", [])
-	for field_variant in item_fields:
-		if not (field_variant is Dictionary):
+	var fields_by_key: Dictionary = {}
+	for field_variant in _find_field("feat_nodes").get("item_fields", []):
+		if field_variant is Dictionary and str((field_variant as Dictionary).get("key", "")) != "":
+			fields_by_key[str((field_variant as Dictionary)["key"])] = field_variant
+	var order := ["name", "kind", "tier", "__requires__", "feat_conditions", "rewards", "id", "circle", "description"]
+	for key in order:
+		if key == "__requires__":
+			_build_feat_requires_editor(_feat_node_mode_box, selected_node, state, entry)
 			continue
-		var item_field: Dictionary = field_variant
-		var field_key := str(item_field.get("key", ""))
-		if field_key == "requires":
-			_build_feat_requires_editor(root, selected_node, state, entry)
-		else:
-			_build_record_fields(root, [item_field], selected_node, func() -> void: _commit_custom(entry))
-	root.add_child(Ui.wrapped_muted("Graphe : clic = sélectionner · glisser = déplacer · Maj+clic sur un autre nœud = ajouter/retirer un prérequis (le nœud sélectionné exige le nœud cliqué). Les liens sont stockés dans l'espèce (feat_nodes / requires)."))
+		if key == "rewards":
+			_build_feat_rewards_editor(_feat_node_mode_box, selected_node, state, entry)
+			continue
+		if not fields_by_key.has(key):
+			continue
+		var before_count := _feat_node_mode_box.get_child_count()
+		_build_record_fields(_feat_node_mode_box, [fields_by_key[key]], selected_node, func() -> void: _commit_custom(entry))
+		if _feat_node_mode_box.get_child_count() > before_count:
+			var wrapper := _feat_node_mode_box.get_child(before_count)
+			wrapper.name = "FeatNodeField_%s" % key
+	_feat_node_mode_box.add_child(Ui.wrapped_muted("Les conditions de déblocage sont évaluées sur la créature. Chaque récompense (passif, capacité, statistique, nouvelle forme) est appliquée quand le nœud est débloqué. Les nœuds de nouvelle forme verrouillent toutes les formes de tier <= à leur tier."))
 
 
 func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes: Array, entry: Dictionary) -> void:
@@ -388,6 +831,7 @@ func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes:
 		node["requires"] = []
 	var requires: Array = node.get("requires", [])
 	var wrapper := Ui.vbox(3)
+	wrapper.name = "FeatNodeField_requires"
 	parent.add_child(wrapper)
 	wrapper.add_child(Ui.muted("Prérequis (liens du graphe)"))
 	var rows := Ui.vbox(4)
@@ -425,7 +869,7 @@ func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes:
 				current_requires[row_index] = VoxelCreatorUi.option_value(option)
 				node["requires"] = current_requires
 				_commit_custom(entry)
-				_rebuild_custom(entry)
+				_sync_feat_inspector_mode()
 		)
 		row.add_child(option)
 		var remove_button := Ui.button("", false, true)
@@ -438,7 +882,7 @@ func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes:
 				current_requires.remove_at(row_index)
 				node["requires"] = current_requires
 				_commit_custom(entry)
-				_rebuild_custom(entry)
+				_sync_feat_inspector_mode()
 		)
 		row.add_child(remove_button)
 	var candidates: Array = []
@@ -468,7 +912,7 @@ func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes:
 			current_requires.append(candidate_id)
 			node["requires"] = current_requires
 			_commit_custom(entry)
-			_rebuild_custom(entry)
+			_sync_feat_inspector_mode()
 			return
 	)
 	wrapper.add_child(add_button)
@@ -481,10 +925,196 @@ func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes:
 		wrapper.add_child(Ui.wrapped_muted("Débloque : %s" % ", ".join(PackedStringArray(names))))
 
 
+func _default_reward_for_node(node: Dictionary) -> Dictionary:
+	var kind := D.normalize_feat_kind(str(node.get("kind", "stat")))
+	var rewards: Array = node.get("rewards", []) if node.get("rewards", []) is Array else []
+	match kind:
+		"passive":
+			return {"type": "passive", "passive": ""}
+		"ability":
+			return {"type": "ability", "ability": ""}
+		"form":
+			return {"type": "form", "species": ""}
+		_:
+			var used: Dictionary = {}
+			for reward_variant in rewards:
+				if reward_variant is Dictionary and str((reward_variant as Dictionary).get("type", "")) == "stat":
+					used[str((reward_variant as Dictionary).get("stat", ""))] = true
+			for choice_variant in D.FEAT_STAT_CHOICES:
+				var stat_id := str((choice_variant as Dictionary).get("id", "")) if choice_variant is Dictionary else str(choice_variant)
+				if not used.has(stat_id):
+					return {"type": "stat", "stat": stat_id, "modifier": 1.0}
+			return {"type": "stat", "stat": "hp", "modifier": 1.0}
+
+
+func _convert_reward_type(reward: Dictionary, new_type: String, node: Dictionary) -> void:
+	if str(reward.get("type", "")) == new_type:
+		return
+	for key in ["passive", "stat", "modifier", "ability", "species"]:
+		reward.erase(key)
+	reward["type"] = new_type
+	var default_reward := {"type": new_type}
+	match new_type:
+		"passive":
+			default_reward["passive"] = ""
+		"ability":
+			default_reward["ability"] = ""
+		"form":
+			default_reward["species"] = ""
+		_:
+			var used: Dictionary = {}
+			var rewards = node.get("rewards", [])
+			if rewards is Array:
+				for other_variant in rewards:
+					if other_variant is Dictionary and other_variant != reward and str((other_variant as Dictionary).get("type", "")) == "stat":
+						used[str((other_variant as Dictionary).get("stat", ""))] = true
+			var chosen_stat := "hp"
+			for choice_variant in D.FEAT_STAT_CHOICES:
+				var stat_id := str((choice_variant as Dictionary).get("id", "")) if choice_variant is Dictionary else str(choice_variant)
+				if not used.has(stat_id):
+					chosen_stat = stat_id
+					break
+			default_reward["stat"] = chosen_stat
+			default_reward["modifier"] = 1.0
+	for key in default_reward:
+		reward[key] = default_reward[key]
+
+
+func _build_feat_rewards_editor(parent: VBoxContainer, node: Dictionary, _nodes: Array, entry: Dictionary) -> void:
+	if not (node.get("rewards", []) is Array):
+		node["rewards"] = []
+	var rewards: Array = node.get("rewards", [])
+	var wrapper := Ui.vbox(4)
+	wrapper.name = "FeatNodeField_rewards"
+	parent.add_child(wrapper)
+	wrapper.add_child(Ui.muted("Récompenses débloquées"))
+	if rewards.is_empty():
+		wrapper.add_child(Ui.wrapped_muted("Aucune récompense (au moins une requise hors nœud racine)."))
+	for index in rewards.size():
+		if not (rewards[index] is Dictionary):
+			rewards[index] = {"type": "stat", "stat": "hp", "modifier": 1.0}
+		var reward: Dictionary = rewards[index]
+		var card := PanelContainer.new()
+		var card_box := Ui.vbox(4)
+		card.add_child(card_box)
+		wrapper.add_child(card)
+		var header := Ui.hbox(4)
+		card_box.add_child(header)
+		var type_option := OptionButton.new()
+		type_option.name = "FeatRewardType_%d" % index
+		type_option.focus_mode = Control.FOCUS_NONE
+		type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for choice_variant in D.FEAT_REWARD_TYPE_CHOICES:
+			type_option.add_item(str((choice_variant as Dictionary).get("label", "")))
+			type_option.set_item_metadata(type_option.item_count - 1, str((choice_variant as Dictionary).get("id", "")))
+		VoxelCreatorUi.option_select(type_option, str(reward.get("type", "")))
+		var reward_index := index
+		type_option.item_selected.connect(func(_choice: int) -> void:
+			var current_rewards = node.get("rewards", [])
+			if current_rewards is Array and reward_index < current_rewards.size() and current_rewards[reward_index] is Dictionary:
+				var current_reward: Dictionary = current_rewards[reward_index]
+				_convert_reward_type(current_reward, VoxelCreatorUi.option_value(type_option), node)
+				_commit_custom(entry)
+				_sync_feat_inspector_mode()
+		)
+		header.add_child(type_option)
+		var remove_button := Ui.button("", false, true)
+		remove_button.name = "FeatRemoveReward_%d" % index
+		remove_button.custom_minimum_size = Vector2(30, 28)
+		Icons.apply_icon(remove_button, "delete", "Retirer cette récompense", 15)
+		remove_button.pressed.connect(func() -> void:
+			var current_rewards = node.get("rewards", [])
+			if current_rewards is Array and reward_index < current_rewards.size():
+				current_rewards.remove_at(reward_index)
+				node["rewards"] = current_rewards
+				_commit_custom(entry)
+				_sync_feat_inspector_mode()
+		)
+		header.add_child(remove_button)
+		var reward_type := str(reward.get("type", ""))
+		match reward_type:
+			"passive":
+				card_box.add_child(Ui.muted("Passif à ajouter"))
+				var passive_option := _make_option_button(D.TYPE_PASSIVE, str(reward.get("passive", "")), {"empty_label": "(choisir un passif)"})
+				passive_option.name = "FeatRewardPassive_%d" % index
+				passive_option.item_selected.connect(func(_choice: int) -> void:
+					reward["passive"] = VoxelCreatorUi.option_value(passive_option)
+					_commit_custom(entry)
+				)
+				card_box.add_child(passive_option)
+			"stat":
+				var stat_row := Ui.hbox(4)
+				card_box.add_child(stat_row)
+				var stat_label := Ui.muted("Statistique")
+				stat_label.custom_minimum_size.x = 96
+				stat_row.add_child(stat_label)
+				var stat_option := OptionButton.new()
+				stat_option.name = "FeatRewardStat_%d" % index
+				stat_option.focus_mode = Control.FOCUS_NONE
+				stat_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				for choice_variant in D.FEAT_STAT_CHOICES:
+					stat_option.add_item(str((choice_variant as Dictionary).get("label", "")))
+					stat_option.set_item_metadata(stat_option.item_count - 1, str((choice_variant as Dictionary).get("id", "")))
+				VoxelCreatorUi.option_select(stat_option, str(reward.get("stat", "hp")))
+				stat_option.item_selected.connect(func(_choice: int) -> void:
+					reward["stat"] = VoxelCreatorUi.option_value(stat_option)
+					_commit_custom(entry)
+				)
+				stat_row.add_child(stat_option)
+				var mod_row := Ui.hbox(4)
+				card_box.add_child(mod_row)
+				var mod_label := Ui.muted("Modificateur")
+				mod_label.custom_minimum_size.x = 96
+				mod_row.add_child(mod_label)
+				var mod_spin := Ui.spin(-999.0, 999.0, 0.1, float(reward.get("modifier", 0.0)) if (reward.get("modifier", 0.0) is int or reward.get("modifier", 0.0) is float) else 0.0, 2)
+				mod_spin.name = "FeatRewardModifier_%d" % index
+				mod_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				mod_spin.value_changed.connect(func(value: float) -> void:
+					reward["modifier"] = float(value)
+					_commit_custom(entry)
+				)
+				mod_row.add_child(mod_spin)
+			"ability":
+				card_box.add_child(Ui.muted("Attaque débloquée"))
+				var ability_option := _make_option_button(D.TYPE_ABILITY, str(reward.get("ability", "")), {"empty_label": "(choisir une attaque)"})
+				ability_option.name = "FeatRewardAbility_%d" % index
+				ability_option.item_selected.connect(func(_choice: int) -> void:
+					reward["ability"] = VoxelCreatorUi.option_value(ability_option)
+					_commit_custom(entry)
+				)
+				card_box.add_child(ability_option)
+			"form":
+				card_box.add_child(Ui.muted("Nouvelle forme"))
+				var form_option := _make_option_button(D.TYPE_SPECIES, str(reward.get("species", "")), {"empty_label": "(choisir une forme)"})
+				form_option.name = "FeatRewardForm_%d" % index
+				form_option.item_selected.connect(func(_choice: int) -> void:
+					reward["species"] = VoxelCreatorUi.option_value(form_option)
+					_commit_custom(entry)
+				)
+				card_box.add_child(form_option)
+	var add_reward := Ui.button("Ajouter une récompense", false, false, true)
+	add_reward.name = "FeatAddReward"
+	add_reward.pressed.connect(func() -> void:
+		var current_rewards = node.get("rewards", [])
+		if not (current_rewards is Array):
+			current_rewards = []
+		current_rewards.append(_default_reward_for_node(node))
+		node["rewards"] = current_rewards
+		_commit_custom(entry)
+		_sync_feat_inspector_mode()
+	)
+	wrapper.add_child(add_reward)
+	wrapper.add_child(Ui.wrapped_muted("Plusieurs récompenses sont possibles : passif (défini dans la page Passifs), capacité (attaque), statistique (une par stat) ou nouvelle forme (espèce). Pour les formes, le tier du nœud verrouille toutes les formes de tier <=."))
+
+
 func register_feat_graph(graph) -> void:
 	_active_feat_graph = graph
-	if graph != null and is_instance_valid(graph) and graph.has_method("set_selected_node"):
-		graph.set_selected_node(_feat_selected_node_id)
+	_update_feat_graph_selected(_feat_selected_node_id)
+
+
+func _update_feat_graph_selected(node_id: String) -> void:
+	if _active_feat_graph != null and is_instance_valid(_active_feat_graph) and _active_feat_graph.has_method("set_selected_node"):
+		_active_feat_graph.set_selected_node(node_id)
 
 
 func get_selected_feat_node_id() -> String:
@@ -499,26 +1129,56 @@ func _feat_nodes_from_record() -> Array:
 	return nodes if nodes is Array else []
 
 
-func select_feat_node(node_id: String) -> bool:
-	var nodes := _feat_nodes_from_record()
-	var found := false
-	for node_variant in nodes:
+func _feat_node_exists(node_id: String) -> bool:
+	for node_variant in _feat_nodes_from_record():
 		if node_variant is Dictionary and str((node_variant as Dictionary).get("id", "")) == node_id:
-			found = true
-			break
-	if not found:
+			return true
+	return false
+
+
+## Selects a feat node (graph highlight + summary selector) without leaving species mode.
+func select_feat_node(node_id: String) -> bool:
+	if not _feat_node_exists(node_id):
 		return false
 	_feat_selected_node_id = node_id
+	_update_feat_graph_selected(node_id)
+	var entry: Dictionary = _field_nodes.get("feat_nodes", {})
+	if _feat_node_mode:
+		_sync_feat_inspector_mode()
+	elif not entry.is_empty() and entry.has("custom"):
+		_rebuild_custom(entry)
+	return true
+
+
+## Selects a node and switches the right inspector to node mode (name, type, conditions, rewards).
+func open_feat_node(node_id: String) -> bool:
+	if not _feat_node_exists(node_id):
+		return false
+	_feat_selected_node_id = node_id
+	_feat_node_mode = true
+	_update_feat_graph_selected(node_id)
+	_sync_feat_inspector_mode()
+	_scroll_inspector_to_top()
+	return true
+
+
+func close_feat_node() -> void:
+	_feat_node_mode = false
 	var entry: Dictionary = _field_nodes.get("feat_nodes", {})
 	if not entry.is_empty() and entry.has("custom"):
 		_rebuild_custom(entry)
-		if _right_panel != null and _right_panel.get_child_count() > 0:
-			var inspector_scroll = _right_panel.get_child(0)
-			if inspector_scroll is ScrollContainer and entry.has("wrapper"):
-				(inspector_scroll as ScrollContainer).scroll_vertical = maxi(0, int((entry["wrapper"] as Control).position.y) - 8)
-	if _active_feat_graph != null and is_instance_valid(_active_feat_graph) and _active_feat_graph.has_method("set_selected_node"):
-		_active_feat_graph.set_selected_node(node_id)
-	return true
+	_sync_feat_inspector_mode()
+	_scroll_inspector_to_feat_field()
+
+
+func clear_feat_node_selection() -> void:
+	_feat_selected_node_id = ""
+	_feat_node_mode = false
+	_update_feat_graph_selected("")
+	var entry: Dictionary = _field_nodes.get("feat_nodes", {})
+	if not entry.is_empty() and entry.has("custom"):
+		_rebuild_custom(entry)
+	_sync_feat_inspector_mode()
 
 
 func feat_add_node(parent_id: String = "") -> String:
@@ -552,13 +1212,15 @@ func feat_add_node(parent_id: String = "") -> String:
 		var parent_value := str(parent_node.get("id", ""))
 		var parent_circle := int(parent_node.get("circle", 0))
 		new_node = _default_feat_node(new_id, "Nouveau feat", clampi(parent_circle + 1, 1, 8), "stat", [parent_value] if parent_value != "" else [])
-		new_node["stat"] = "hp"
-		new_node["modifier"] = 5.0
+		new_node["rewards"] = [{"type": "stat", "stat": "hp", "modifier": 5.0}]
 		new_node["feat_conditions"] = [{"event": "damage_dealt", "count": 10, "scope": "cumulative", "target": "any", "optional": false}]
 	nodes.append(new_node)
 	var new_node_id := str(new_node.get("id", ""))
 	_feat_selected_node_id = new_node_id
+	_feat_node_mode = true
 	set_field_value("feat_nodes", nodes)
+	_sync_feat_inspector_mode()
+	_scroll_inspector_to_top()
 	return new_node_id
 
 
@@ -594,7 +1256,9 @@ func feat_remove_node(node_id: String) -> bool:
 			break
 	if _feat_selected_node_id == "" and nodes[0] is Dictionary:
 		_feat_selected_node_id = str((nodes[0] as Dictionary).get("id", ""))
+	_feat_node_mode = false
 	set_field_value("feat_nodes", nodes)
+	_sync_feat_inspector_mode()
 	return true
 
 
@@ -619,6 +1283,7 @@ func feat_link_nodes(child_id: String, parent_id: String) -> bool:
 	child["requires"] = requires
 	_feat_selected_node_id = child_id
 	set_field_value("feat_nodes", nodes)
+	_sync_feat_inspector_mode()
 	return true
 
 
@@ -639,6 +1304,7 @@ func feat_unlink_nodes(child_id: String, parent_id: String) -> bool:
 	child["requires"] = filtered
 	_feat_selected_node_id = child_id
 	set_field_value("feat_nodes", nodes)
+	_sync_feat_inspector_mode()
 	return true
 
 
@@ -674,6 +1340,7 @@ func feat_set_positions(positions: Dictionary) -> bool:
 	if not changed:
 		return false
 	set_field_value("feat_nodes", nodes)
+	_sync_feat_inspector_mode()
 	return true
 
 
@@ -685,6 +1352,7 @@ func feat_auto_layout() -> bool:
 		if node_variant is Dictionary:
 			(node_variant as Dictionary).erase("pos")
 	set_field_value("feat_nodes", nodes)
+	_sync_feat_inspector_mode()
 	return true
 
 

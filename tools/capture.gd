@@ -14,6 +14,8 @@ var _width := 1400
 var _height := 900
 var _scroll_field := ""
 var _reveal := ""
+var _feat_node := ""
+var _scroll_inspector := -1
 
 
 func _initialize() -> void:
@@ -47,6 +49,12 @@ func _initialize() -> void:
 			"--reveal":
 				index += 1
 				_reveal = args[index] if index < args.size() else ""
+			"--feat-node":
+				index += 1
+				_feat_node = args[index] if index < args.size() else ""
+			"--scroll-inspector":
+				index += 1
+				_scroll_inspector = int(args[index]) if index < args.size() else -1
 		index += 1
 	call_deferred("_run")
 
@@ -91,6 +99,9 @@ func _run() -> void:
 				page.select_entry(_item)
 			for _i in 4:
 				await process_frame
+			if page != null and _feat_node != "" and page.has_method("open_feat_node"):
+				page.open_feat_node(_feat_node)
+				await process_frame
 			if page != null and _reveal != "" and page._preview_host != null:
 				var reveal_control: Node = page._preview_host.find_child(_reveal, true, false)
 				if reveal_control is Control:
@@ -100,6 +111,11 @@ func _run() -> void:
 					if scroll_node is ScrollContainer:
 						(scroll_node as ScrollContainer).ensure_control_visible(reveal_control)
 						await process_frame
+			if page != null and _scroll_inspector >= 0 and page._right_panel != null and page._right_panel.get_child_count() > 0:
+				var inspector_scroll_node = page._right_panel.get_child(0)
+				if inspector_scroll_node is ScrollContainer:
+					(inspector_scroll_node as ScrollContainer).scroll_vertical = _scroll_inspector
+					await process_frame
 			if page != null and _scroll_field != "" and page.has_method("_find_field"):
 				var field = page._find_field(_scroll_field)
 				var entry: Dictionary = page._field_nodes.get(_scroll_field, {})

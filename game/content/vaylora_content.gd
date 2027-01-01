@@ -45,12 +45,23 @@ static func is_content_empty(pack: VoxelContentPack) -> bool:
 
 static func content_schemas() -> Dictionary:
 	return {
+		D.TYPE_PASSIVE: {
+			"id": D.TYPE_PASSIVE,
+			"folder": D.TYPE_SPECS[D.TYPE_PASSIVE]["folder"],
+			"label": D.TYPE_SPECS[D.TYPE_PASSIVE]["label"],
+			"plural": D.TYPE_SPECS[D.TYPE_PASSIVE]["plural"],
+			"description": "Passif de créature : déclencheur, cooldown et liste d'effets (bonus/malus, bouclier, jauge, soin...).",
+			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
+				return Validators.validate_passive(data, p, id),
+			"build": func(_p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
+				return Builders.build_passive(id, data),
+		},
 		D.TYPE_ABILITY: {
 			"id": D.TYPE_ABILITY,
 			"folder": D.TYPE_SPECS[D.TYPE_ABILITY]["folder"],
 			"label": D.TYPE_SPECS[D.TYPE_ABILITY]["label"],
 			"plural": D.TYPE_SPECS[D.TYPE_ABILITY]["plural"],
-			"description": "Attaque ou capacité active : coût AP, portée, dégâts, précision, crits, multi-coups, statut et jauge de readiness.",
+			"description": "Attaque ou capacité active : forme de portée (ligne, diagonale, cercle...), LoS, zone d'effet et liste d'effets configurables.",
 			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
 				return Validators.validate_ability(data, p, id),
 			"build": func(_p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
@@ -322,4 +333,33 @@ static func bush_prefabs_for(sub_biome: Dictionary, badges: int) -> Array:
 			copy["bush_wild_encounters"] = encounters
 			result.append(copy)
 	return result
+
+## Form-node locking rule: unlocking a form node with tier T locks every other form node
+## whose tier is <= T. Returns the locked node ids for the given unlocked node ids.
+static func locked_form_node_ids(nodes: Array, unlocked_node_ids: Array) -> Array:
+	var max_tier := 0
+	var unlocked_forms: Array = []
+	for node_variant in nodes:
+		if not (node_variant is Dictionary):
+			continue
+		var node: Dictionary = node_variant
+		var node_id := str(node.get("id", ""))
+		if not unlocked_node_ids.has(node_id):
+			continue
+		if D.normalize_feat_kind(str(node.get("kind", ""))) == "form":
+			max_tier = maxi(max_tier, int(node.get("tier", 1)))
+			unlocked_forms.append(node_id)
+	if max_tier <= 0:
+		return []
+	var locked: Array = []
+	for node_variant in nodes:
+		if not (node_variant is Dictionary):
+			continue
+		var node: Dictionary = node_variant
+		var node_id := str(node.get("id", ""))
+		if unlocked_forms.has(node_id):
+			continue
+		if D.normalize_feat_kind(str(node.get("kind", ""))) == "form" and int(node.get("tier", 1)) <= max_tier:
+			locked.append(node_id)
+	return locked
 

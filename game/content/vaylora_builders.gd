@@ -14,34 +14,113 @@ static func _float(value, fallback: float = 0.0) -> float:
 	return float(value) if value is int or value is float else fallback
 
 
-static func build_ability(id: String, data: Dictionary) -> Dictionary:
-	var result: Dictionary = data.duplicate(true)
-	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
-	result["element"] = str(data.get("element", "neutral"))
-	result["kind"] = str(data.get("kind", "damage"))
-	result["target_type"] = str(data.get("target_type", "enemy"))
-	result["damage_type"] = str(data.get("damage_type", "elemental"))
-	result["pattern"] = str(data.get("pattern", "single"))
-	result["ap_cost"] = _int(data.get("ap_cost", 1), 1)
-	result["range_min"] = _int(data.get("range_min", 0))
-	result["range_max"] = _int(data.get("range_max", 0))
-	result["line_of_sight"] = bool(data.get("line_of_sight", false))
-	result["area_radius"] = _int(data.get("area_radius", 0))
-	result["power"] = _int(data.get("power", 0))
-	result["accuracy"] = _int(data.get("accuracy", 100), 100)
-	result["crit_allowed"] = bool(data.get("crit_allowed", true))
-	result["hits"] = _int(data.get("hits", 1), 1)
-	result["status_chance"] = _int(data.get("status_chance", 100), 100)
-	result["scaling_stat"] = str(data.get("scaling_stat", "none"))
-	result["gauge_seconds"] = _float(data.get("gauge_seconds", 0.0))
-	result["gauge_percent"] = _float(data.get("gauge_percent", 0.0))
-	result["status_id"] = str(data.get("status_id", ""))
-	result["status_duration"] = _int(data.get("status_duration", 1), 1)
-	result["cooldown"] = _int(data.get("cooldown", 0))
-	result["push_distance"] = _int(data.get("push_distance", 0))
+static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_hit") -> Dictionary:
+	var effect_type := str(effect.get("type", "damage"))
+	var timing := str(effect.get("timing", fallback_timing))
+	if timing == "":
+		timing = fallback_timing
+	var result := {"timing": timing, "type": effect_type}
+	match effect_type:
+		"damage":
+			result["power"] = _int(effect.get("power", 1), 1)
+			result["scaling_stat"] = str(effect.get("scaling_stat", "attack"))
+			result["damage_type"] = str(effect.get("damage_type", "elemental"))
+			result["accuracy"] = _int(effect.get("accuracy", 100), 100)
+			result["crit_allowed"] = bool(effect.get("crit_allowed", true))
+			result["hits"] = _int(effect.get("hits", 1), 1)
+		"heal":
+			result["power"] = _int(effect.get("power", 1), 1)
+			result["scaling_stat"] = str(effect.get("scaling_stat", "none"))
+		"status":
+			result["status_id"] = str(effect.get("status_id", ""))
+			result["duration"] = _int(effect.get("duration", 1), 1)
+			result["chance"] = _int(effect.get("chance", 100), 100)
+		"gauge":
+			result["seconds"] = _float(effect.get("seconds", 0.0))
+			result["percent"] = _float(effect.get("percent", 0.0))
+		"shield":
+			result["power"] = _int(effect.get("power", 1), 1)
+			result["scaling_stat"] = str(effect.get("scaling_stat", "defense"))
+			result["duration"] = _int(effect.get("duration", 2), 2)
+		"buff", "debuff":
+			result["stat"] = str(effect.get("stat", "hp"))
+			result["modifier"] = _float(effect.get("modifier", 0.0))
+			result["duration"] = _int(effect.get("duration", 2), 2)
+			result["chance"] = _int(effect.get("chance", 100), 100)
+		"push", "pull":
+			result["distance"] = _int(effect.get("distance", 1), 1)
+		"cleanse":
+			result["count"] = _int(effect.get("count", 1), 1)
 	return result
+
+
+static func _normalize_effects(raw_effects, fallback_timing: String = "on_hit") -> Array:
+	var effects: Array = []
+	if raw_effects is Array:
+		for effect_variant in raw_effects:
+			if effect_variant is Dictionary:
+				effects.append(_normalize_effect(effect_variant, fallback_timing))
+	return effects
+
+
+static func _legacy_ability_effects(data: Dictionary) -> Array:
+	var kind := str(data.get("kind", "damage"))
+	var legacy: Array = []
+	match kind:
+		"damage":
+			legacy.append({"type": "damage", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "attack"), "damage_type": data.get("damage_type", "elemental"), "accuracy": data.get("accuracy", 100), "crit_allowed": data.get("crit_allowed", true), "hits": data.get("hits", 1)})
+		"heal":
+			legacy.append({"type": "heal", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "none")})
+		"status":
+			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1), "chance": data.get("status_chance", 100)})
+		"gauge":
+			legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
+		"shield":
+			legacy.append({"type": "shield", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "defense"), "duration": data.get("status_duration", 2)})
+		"push":
+			legacy.append({"type": "push", "distance": data.get("push_distance", 1)})
+		"pull":
+			legacy.append({"type": "pull", "distance": data.get("push_distance", 1)})
+		"swap":
+			legacy.append({"type": "swap"})
+	if kind != "status" and str(data.get("status_id", "")) != "":
+		legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1), "chance": data.get("status_chance", 100)})
+	if kind != "gauge" and (not is_zero_approx(_float(data.get("gauge_seconds", 0.0))) or not is_zero_approx(_float(data.get("gauge_percent", 0.0)))):
+		legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
+	if kind != "push" and _int(data.get("push_distance", 0)) > 0:
+		legacy.append({"type": "push", "distance": data.get("push_distance", 0)})
+	return legacy
+
+
+static func build_ability(id: String, data: Dictionary) -> Dictionary:
+	var raw_effects = data.get("effects", null) if data.has("effects") else _legacy_ability_effects(data)
+	var result := {
+		"id": id,
+		"name": str(data.get("name", id)),
+		"description": str(data.get("description", "")),
+		"element": str(data.get("element", "neutral")),
+		"target_type": str(data.get("target_type", "enemy")),
+		"range_shape": str(data.get("range_shape", data.get("pattern", "single"))),
+		"ap_cost": _int(data.get("ap_cost", 1), 1),
+		"range_min": _int(data.get("range_min", 0)),
+		"range_max": _int(data.get("range_max", 0)),
+		"line_of_sight": bool(data.get("line_of_sight", false)),
+		"area_shape": str(data.get("area_shape", "none")),
+		"area_radius": _int(data.get("area_radius", 0)),
+		"cooldown": _int(data.get("cooldown", 0)),
+		"effects": _normalize_effects(raw_effects),
+	}
+	return result
+
+
+static func build_passive(id: String, data: Dictionary) -> Dictionary:
+	return {
+		"id": id,
+		"name": str(data.get("name", id)),
+		"description": str(data.get("description", "")),
+		"cooldown": _int(data.get("cooldown", 0)),
+		"effects": _normalize_effects(data.get("effects", []), "on_turn_start"),
+	}
 
 
 static func build_ai_profile(id: String, data: Dictionary) -> Dictionary:
@@ -80,41 +159,76 @@ static func build_ai_profile(id: String, data: Dictionary) -> Dictionary:
 	return result
 
 
+static func _normalize_feat_rewards(node: Dictionary, kind: String, base_ability: String, circle: int) -> Array:
+	var source: Array = []
+	if node.get("rewards") is Array:
+		source = node.get("rewards", [])
+	else:
+		match kind:
+			"ability":
+				var ability_id := str(node.get("ability", "")).strip_edges()
+				if ability_id == "" and circle == 0:
+					ability_id = base_ability
+				if ability_id != "":
+					source.append({"type": "ability", "ability": ability_id})
+			"passive":
+				var passive_text := str(node.get("description", "")).strip_edges()
+				if passive_text != "":
+					source.append({"type": "passive", "passive": passive_text})
+			"stat":
+				if not is_zero_approx(_float(node.get("modifier", 0.0))):
+					source.append({"type": "stat", "stat": str(node.get("stat", "hp")), "modifier": _float(node.get("modifier", 0.0))})
+			"form":
+				var species := str(node.get("evolution_species", "")).strip_edges()
+				if species != "":
+					source.append({"type": "form", "species": species})
+	var rewards: Array = []
+	for reward_variant in source:
+		if not (reward_variant is Dictionary):
+			continue
+		var reward: Dictionary = reward_variant
+		var reward_type := str(reward.get("type", ""))
+		match reward_type:
+			"passive":
+				rewards.append({"type": "passive", "passive": str(reward.get("passive", "")).strip_edges()})
+			"stat":
+				rewards.append({"type": "stat", "stat": str(reward.get("stat", "hp")), "modifier": _float(reward.get("modifier", 0.0))})
+			"ability":
+				rewards.append({"type": "ability", "ability": str(reward.get("ability", "")).strip_edges()})
+			"form":
+				rewards.append({"type": "form", "species": str(reward.get("species", "")).strip_edges()})
+	return rewards
+
+
 static func _normalize_feat_node(node: Dictionary, base_ability: String) -> Dictionary:
-	var normalized: Dictionary = node.duplicate(true)
-	normalized["id"] = str(node.get("id", ""))
-	normalized["name"] = str(node.get("name", ""))
-	normalized["circle"] = _int(node.get("circle", 0))
-	normalized["kind"] = str(node.get("kind", "ability"))
-	normalized["description"] = str(node.get("description", ""))
-	var requires: Array = []
+	var kind := D.normalize_feat_kind(str(node.get("kind", "ability")))
+	var circle := _int(node.get("circle", 0))
+	var normalized := {
+		"id": str(node.get("id", "")),
+		"name": str(node.get("name", "")),
+		"circle": circle,
+		"kind": kind,
+		"tier": clampi(_int(node.get("tier", 1), 1), 1, 8),
+		"description": str(node.get("description", "")),
+		"requires": [],
+		"feat_conditions": [],
+		"rewards": _normalize_feat_rewards(node, kind, base_ability, circle),
+	}
 	if node.get("requires", []) is Array:
 		for req in node.get("requires", []):
-			requires.append(str(req))
-	normalized["requires"] = requires
-	var ability_id := str(node.get("ability", "")).strip_edges()
-	if ability_id == "" and normalized["kind"] == "ability" and normalized["circle"] == 0:
-		ability_id = base_ability
-	normalized["ability"] = ability_id
-	normalized["stat"] = str(node.get("stat", "hp"))
-	normalized["modifier"] = _float(node.get("modifier", 0.0))
-	normalized["evolution_species"] = str(node.get("evolution_species", ""))
+			(normalized["requires"] as Array).append(str(req))
 	if node.get("pos") is Array and (node["pos"] as Array).size() >= 2 and (node["pos"][0] is int or node["pos"][0] is float) and (node["pos"][1] is int or node["pos"][1] is float):
 		normalized["pos"] = [float(node["pos"][0]), float(node["pos"][1])]
-	else:
-		normalized.erase("pos")
-	var conditions: Array = []
 	if node.get("feat_conditions", []) is Array:
 		for condition in node.get("feat_conditions", []):
 			if condition is Dictionary:
-				conditions.append({
+				(normalized["feat_conditions"] as Array).append({
 					"event": str(condition.get("event", "")),
 					"count": _int(condition.get("count", 1), 1),
 					"scope": str(condition.get("scope", "cumulative")),
 					"target": str(condition.get("target", "any")),
 					"optional": bool(condition.get("optional", false)),
 				})
-	normalized["feat_conditions"] = conditions
 	return normalized
 
 
@@ -143,9 +257,13 @@ static func build_species(id: String, data: Dictionary) -> Dictionary:
 	if base_ability != "":
 		granted_abilities.append(base_ability)
 	for node in feat_nodes:
-		var node_ability := str(node.get("ability", ""))
-		if str(node.get("kind", "")) == "ability" and node_ability != "" and not granted_abilities.has(node_ability):
-			granted_abilities.append(node_ability)
+		var rewards = node.get("rewards", [])
+		if rewards is Array:
+			for reward_variant in rewards:
+				if reward_variant is Dictionary and str((reward_variant as Dictionary).get("type", "")) == "ability":
+					var ability_id := str((reward_variant as Dictionary).get("ability", ""))
+					if ability_id != "" and not granted_abilities.has(ability_id):
+						granted_abilities.append(ability_id)
 	result["granted_abilities"] = granted_abilities
 	result["base_stats"] = {
 		"hp": _int(data.get("hp", 70), 70),
@@ -192,6 +310,8 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 	result["ai_name"] = str(ai.get("name", ai_id))
 	if not species.is_empty():
 		var abilities: Array = []
+		var passives: Array = []
+		var forms: Array = []
 		var base_ability := str(species.get("base_ability", ""))
 		if base_ability != "":
 			abilities.append(base_ability)
@@ -199,34 +319,42 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 		var feat_deltas := {"hp": 0.0, "ap": 0.0, "mp": 0.0, "attack": 0.0, "defense": 0.0, "readiness_seconds": 0.0}
 		var species_nodes = species.get("feat_nodes", [])
 		if species_nodes is Array:
-			for node in species_nodes:
-				if not (node is Dictionary):
+			for raw_node in species_nodes:
+				if not (raw_node is Dictionary):
 					continue
-				var node_id := str(node.get("id", ""))
-				if not feat_nodes.has(node_id) and int(node.get("circle", 0)) != 0:
+				var node_id := str(raw_node.get("id", ""))
+				if not feat_nodes.has(node_id) and int(raw_node.get("circle", 0)) != 0:
 					continue
+				var node := _normalize_feat_node(raw_node, base_ability)
 				var entry := {
 					"id": node_id,
 					"name": str(node.get("name", node_id)),
 					"kind": str(node.get("kind", "")),
 					"circle": int(node.get("circle", 0)),
+					"tier": int(node.get("tier", 1)),
+					"rewards": (node.get("rewards", []) as Array).duplicate(true),
 				}
-				if str(node.get("kind", "")) == "ability":
-					var node_ability := str(node.get("ability", ""))
-					if node_ability == "" and int(node.get("circle", 0)) == 0:
-						node_ability = base_ability
-					if node_ability != "" and not abilities.has(node_ability):
-						abilities.append(node_ability)
-					entry["ability"] = node_ability
-				elif str(node.get("kind", "")) == "stat":
-					var stat_id := str(node.get("stat", ""))
-					var stat_modifier := _float(node.get("modifier", 0.0))
-					entry["stat"] = stat_id
-					entry["modifier"] = stat_modifier
-					if feat_deltas.has(stat_id):
-						feat_deltas[stat_id] += stat_modifier
-				elif str(node.get("kind", "")) == "evolution":
-					entry["evolution_species"] = str(node.get("evolution_species", ""))
+				for reward_variant in node.get("rewards", []):
+					if not (reward_variant is Dictionary):
+						continue
+					var reward: Dictionary = reward_variant
+					match str(reward.get("type", "")):
+						"ability":
+							var ability_id := str(reward.get("ability", ""))
+							if ability_id != "" and not abilities.has(ability_id):
+								abilities.append(ability_id)
+						"stat":
+							var stat_id := str(reward.get("stat", ""))
+							if feat_deltas.has(stat_id):
+								feat_deltas[stat_id] += _float(reward.get("modifier", 0.0))
+						"passive":
+							var passive_id := str(reward.get("passive", ""))
+							if passive_id != "" and not passives.has(passive_id):
+								passives.append(passive_id)
+						"form":
+							var form_species := str(reward.get("species", ""))
+							if form_species != "" and not forms.has(form_species):
+								forms.append(form_species)
 				unlocked.append(entry)
 		var stats := {
 			"hp": maxi(1, _int(species.get("hp", 1)) + modifiers["hp"] + int(round(feat_deltas["hp"]))),
@@ -239,6 +367,8 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 		}
 		result["effective_stats"] = stats
 		result["abilities"] = abilities
+		result["passives"] = passives
+		result["forms"] = forms
 		result["unlocked_feats"] = unlocked
 		result["element"] = str(species.get("element", "neutral"))
 		result["visual_entity"] = str(species.get("visual_entity", ""))
@@ -247,6 +377,8 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 	else:
 		result["effective_stats"] = {}
 		result["abilities"] = []
+		result["passives"] = []
+		result["forms"] = []
 		result["unlocked_feats"] = []
 	return result
 

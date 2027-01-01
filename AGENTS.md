@@ -35,15 +35,31 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   wild encounters.
 - **Species** capture conditions are all required (AND). The Feat Board lives inside the
   species (`feat_nodes`) as an acyclic tree/graph with `requires` links and optional `pos`:
-  a circle 0 root node is required; circle > 0 nodes need at least one prerequisite and one
-  feat condition; cycles/unknown/self links are rejected; evolution nodes are circle >= 1,
-  target another species, and are exclusive per tier by design. The species preview embeds
-  the graph editor (select/drag/Shift+click link, add/delete/auto-layout).
+  a circle 0 root node is required; circle > 0 nodes need at least one prerequisite, one
+  unlock condition and at least one reward; cycles/unknown/self links are rejected.
+  Node display `kind` is one of `passive`, `ability`, `stat`, `form` (Passif / Capacité /
+  Statistique / Nouvelle forme; legacy `evolution` maps to `form`). Each node has a `rewards`
+  list (multiple allowed): `{type:"passive", passive:<passive id>}`,
+  `{type:"ability", ability:<attack id>}`, `{type:"stat", stat, modifier}` (unique stat) or
+  `{type:"form", species:<species id>}`. Form nodes require circle >= 1 and a `tier` 1..8;
+  unlocking a form node locks all other form nodes with tier <= (`locked_form_node_ids`).
+  Selecting a graph node opens the right inspector node mode (name, 4-type combo, tier,
+  prerequisites, unlock conditions, rewards). The species preview embeds the graph editor
+  (select/drag/Shift+click link, add/delete/auto-layout).
 - **Creature** is a unique individual (species + AI profile + unlocked feat node ids + stat
-  modifiers); encounter teams reference creature ids.
-- **Attacks/abilities** are stored under the internal `ability` type/folder but presented
-  as **Attaques** in the UI; all offensive fields (`damage_type`, `pattern`, `accuracy`,
-  `crit_allowed`, `hits`, `status_chance`) default safely for older data.
+  modifiers); encounter teams reference creature ids. Builder merges all unlocked feat
+  rewards (stats, attacks, passives, forms); two unlocked form nodes of the same tier are
+  rejected as mutually exclusive.
+- **Attacks** (`ability`) are presented as **Attaques**: targeting fields `range_shape`
+  (single/line/diagonal/circle/cone/cross), `range_min/max`, `line_of_sight`, `area_shape`
+  (none/circle/line/diagonal/cone/cross) + `area_radius`, AP/cooldown, and an ordered
+  `effects` list. **Passives** (`passive`) are a list of `timing + effect` pairs (cooldown +
+  effects). Every effect carries `timing` from `EFFECT_TIMING_CHOICES` (turn start/end, spend
+  AP/MP, attack cast/received, cast/hit, damage dealt/taken, heal, status, enemy KO, ally
+  damaged, low HP, capture ready) and a type (`damage`, `heal`, `status`, `gauge`, `shield`,
+  `buff`, `debuff`, `push`, `pull`, `swap`, `cleanse`) with type-specific values. Feat Board
+  passive rewards must reference an existing `passive` definition. Legacy single-kind
+  ability fields migrate automatically in validators/builders.
 - **Biomes** define ordered `strata` (voxel + thickness, `0` only on the last layer), at least
   one Perlin height layer, 5-voxel-tall height tiers (`height_step`, `base_height`,
   `height_levels`) with stairs/slope voxel palettes for transitions, and weighted
@@ -64,10 +80,10 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 102 content assertions, 214 creator assertions, starter validation, main smoke,
+  (import, 114 content assertions, 251 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
-  `vaylora_creator_v03/`) and are never overwritten; use `tools/capture.gd`.
+  `vaylora_creator_v04/`) and are never overwritten; use `tools/capture.gd`.
 - Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.
 - If the generic addon must change, make the change in `GodotVoxelFramework` first (tests,
   docs/changelog/version, commit/push there), then copy the updated addon into Vaylora.

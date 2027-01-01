@@ -7,36 +7,54 @@ extends RefCounted
 const D = preload("res://game/content/vaylora_defs.gd")
 
 
-static func _ability(id: String, name: String, element: String, kind: String, target_type: String, ap_cost: int, range_min: int, range_max: int, power: int, scaling_stat: String, extra: Dictionary = {}) -> Dictionary:
+static func _effect(effect_type: String, extra: Dictionary = {}) -> Dictionary:
+	var effect := {"timing": "on_hit", "type": effect_type}
+	effect.merge(extra, true)
+	return effect
+
+
+static func _attack(id: String, name: String, element: String, target_type: String, ap_cost: int, range_min: int, range_max: int, range_shape: String, line_of_sight: bool, area_shape: String, area_radius: int, effects: Array, extra: Dictionary = {}) -> Dictionary:
 	var data := {
 		"id": id,
 		"name": name,
 		"description": "",
 		"element": element,
-		"kind": kind,
 		"target_type": target_type,
-		"damage_type": "elemental",
-		"pattern": "single",
+		"range_shape": range_shape,
 		"ap_cost": ap_cost,
 		"range_min": range_min,
 		"range_max": range_max,
-		"line_of_sight": false,
-		"area_radius": 0,
-		"power": power,
-		"accuracy": 100,
-		"crit_allowed": true,
-		"hits": 1,
-		"status_chance": 100,
-		"scaling_stat": scaling_stat,
-		"gauge_seconds": 0.0,
-		"gauge_percent": 0.0,
-		"status_id": "",
-		"status_duration": 1,
+		"line_of_sight": line_of_sight,
+		"area_shape": area_shape,
+		"area_radius": area_radius,
 		"cooldown": 0,
-		"push_distance": 0,
+		"effects": effects,
 	}
 	data.merge(extra, true)
 	return data
+
+
+static func _seed_passives(pack: VoxelContentPack) -> void:
+	var defs := {
+		"ember_instinct": {
+			"name": "Instinct de braise",
+			"description": "Après avoir infligé des dégâts, la créature gagne 1 MP jusqu'à la fin de son prochain tour.",
+			"cooldown": 0,
+			"effects": [
+				_effect("buff", {"timing": "on_damage_dealt", "stat": "mp", "modifier": 1.0, "duration": 1, "chance": 100}),
+			],
+		},
+		"tide_ward": {
+			"name": "Écume protectrice",
+			"description": "Quand un allié subit des dégâts, lui accorde un petit bouclier de défense.",
+			"cooldown": 1,
+			"effects": [
+				_effect("shield", {"timing": "on_ally_damaged", "power": 12, "scaling_stat": "defense", "duration": 1}),
+			],
+		},
+	}
+	for id in defs:
+		pack.set_content_def(D.TYPE_PASSIVE, id, defs[id])
 
 
 static func _feat(id: String, name: String, circle: int, kind: String, requires: Array, extra: Dictionary = {}) -> Dictionary:
@@ -45,13 +63,11 @@ static func _feat(id: String, name: String, circle: int, kind: String, requires:
 		"name": name,
 		"circle": circle,
 		"kind": kind,
+		"tier": 1,
 		"description": "",
 		"requires": requires,
-		"ability": "",
-		"stat": "hp",
-		"modifier": 0.0,
-		"evolution_species": "",
 		"feat_conditions": [],
+		"rewards": [],
 	}
 	data.merge(extra, true)
 	return data
@@ -61,11 +77,12 @@ static func _condition(event: String, count: int, scope: String, target: String 
 	return {"event": event, "count": count, "scope": scope, "target": target, "optional": optional}
 
 
-static func _root_feat(description: String) -> Dictionary:
+static func _root_feat(description: String, base_attack: String) -> Dictionary:
 	return _feat("root", "Forme de base", 0, "ability", [], {
 		"description": description,
-		"ability": "",
+		"tier": 1,
 		"feat_conditions": [],
+		"rewards": [{"type": "ability", "ability": base_attack}],
 	})
 
 
@@ -122,6 +139,7 @@ static func _encounter(id: String, name: String, kind: String, team_lists: Array
 
 static func seed_demo(pack: VoxelContentPack) -> void:
 	_seed_visual_entities(pack)
+	_seed_passives(pack)
 	_seed_abilities(pack)
 	_seed_species(pack)
 	_seed_ai_profiles(pack)
@@ -170,68 +188,40 @@ static func _seed_visual_entities(pack: VoxelContentPack) -> void:
 
 static func _seed_abilities(pack: VoxelContentPack) -> void:
 	var defs := {
-		"strike": _ability("strike", "Frappe", "neutral", "damage", "enemy", 1, 1, 1, 30, "attack", {
-			"description": "Attaque de base au contact.",
-			"damage_type": "physical",
-		}),
-		"ember_spit": _ability("ember_spit", "Crachat de braise", "flame", "damage", "enemy", 2, 2, 5, 42, "attack", {
-			"description": "Projectile enflammé qui applique Brûlure.",
-			"line_of_sight": true,
-			"accuracy": 95,
-			"status_id": "burn",
-			"status_duration": 2,
-			"status_chance": 80,
-			"cooldown": 1,
-		}),
-		"bubble_jet": _ability("bubble_jet", "Jet d'écume", "tide", "damage", "enemy", 1, 1, 3, 32, "attack", {
-			"description": "Jet d'eau court qui repousse la cible d'une tuile.",
-			"push_distance": 1,
-		}),
-		"mend_aura": _ability("mend_aura", "Souffle réparateur", "leaf", "heal", "ally", 1, 0, 3, 28, "none", {
-			"description": "Rend des PV à un allié proche.",
-			"cooldown": 1,
-		}),
-		"time_snare": _ability("time_snare", "Entrave temporelle", "umbra", "gauge", "enemy", 1, 1, 4, 0, "none", {
-			"description": "Vole 1,5 s et 20 % de la jauge de readiness ennemie.",
-			"line_of_sight": true,
-			"gauge_seconds": -1.5,
-			"gauge_percent": -20.0,
-			"cooldown": 2,
-		}),
-		"haste_call": _ability("haste_call", "Appel véloce", "storm", "gauge", "ally", 1, 0, 4, 0, "none", {
-			"description": "Accélère la jauge d'un allié de 1,5 s et 25 %.",
-			"gauge_seconds": 1.5,
-			"gauge_percent": 25.0,
-			"cooldown": 2,
-		}),
-		"bulwark": _ability("bulwark", "Rempart", "stone", "shield", "self", 1, 0, 0, 24, "defense", {
-			"description": "Se protège derrière un bouclier de roche.",
-			"status_id": "guard",
-			"status_duration": 2,
-			"cooldown": 2,
-		}),
-		"cinder_lash": _ability("cinder_lash", "Fouet de cendres", "flame", "damage", "enemy", 2, 1, 2, 48, "attack", {
-			"description": "Frappe en cône court et brûle les cibles touchées.",
-			"pattern": "cone",
-			"area_radius": 1,
-			"accuracy": 90,
-			"status_id": "burn",
-			"status_duration": 2,
-			"status_chance": 75,
-			"cooldown": 2,
-		}),
-		"root_snare": _ability("root_snare", "Ronces entravantes", "leaf", "debuff", "enemy", 1, 1, 3, 0, "none", {
-			"description": "Immobilise brièvement la cible.",
-			"status_id": "rooted",
-			"status_duration": 1,
-			"cooldown": 1,
-		}),
-		"light_pulse": _ability("light_pulse", "Impulsion lumineuse", "light", "damage", "enemy", 2, 1, 4, 38, "attack", {
-			"description": "Onde de lumière en ligne à moyenne portée.",
-			"pattern": "line",
-			"line_of_sight": true,
-			"accuracy": 95,
-		}),
+		"strike": _attack("strike", "Frappe", "neutral", "enemy", 1, 1, 1, "single", false, "none", 0, [
+			_effect("damage", {"power": 30, "scaling_stat": "attack", "damage_type": "physical", "accuracy": 100, "crit_allowed": true, "hits": 1}),
+		], {"description": "Attaque de base au contact."}),
+		"ember_spit": _attack("ember_spit", "Crachat de braise", "flame", "enemy", 2, 2, 5, "single", true, "none", 0, [
+			_effect("damage", {"power": 42, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 95, "crit_allowed": true, "hits": 1}),
+			_effect("status", {"status_id": "burn", "duration": 2, "chance": 80}),
+		], {"description": "Projectile enflammé qui applique Brûlure.", "cooldown": 1}),
+		"bubble_jet": _attack("bubble_jet", "Jet d'écume", "tide", "enemy", 1, 1, 3, "single", false, "none", 0, [
+			_effect("damage", {"power": 32, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 100, "crit_allowed": true, "hits": 1}),
+			_effect("push", {"distance": 1}),
+		], {"description": "Jet d'eau court qui repousse la cible d'une tuile."}),
+		"mend_aura": _attack("mend_aura", "Souffle réparateur", "leaf", "ally", 1, 0, 3, "single", false, "circle", 1, [
+			_effect("heal", {"power": 28, "scaling_stat": "none"}),
+		], {"description": "Rend des PV à un allié et aux créatures autour de la cible.", "cooldown": 1}),
+		"time_snare": _attack("time_snare", "Entrave temporelle", "umbra", "enemy", 1, 1, 4, "single", true, "none", 0, [
+			_effect("gauge", {"seconds": -1.5, "percent": -20.0}),
+		], {"description": "Vole 1,5 s et 20 % de la jauge de readiness ennemie.", "cooldown": 2}),
+		"haste_call": _attack("haste_call", "Appel véloce", "storm", "ally", 1, 0, 4, "single", false, "none", 0, [
+			_effect("gauge", {"seconds": 1.5, "percent": 25.0}),
+		], {"description": "Accélère la jauge d'un allié de 1,5 s et 25 %.", "cooldown": 2}),
+		"bulwark": _attack("bulwark", "Rempart", "stone", "self", 1, 0, 0, "single", false, "none", 0, [
+			_effect("shield", {"power": 24, "scaling_stat": "defense", "duration": 2}),
+			_effect("status", {"status_id": "guard", "duration": 2, "chance": 100}),
+		], {"description": "Se protège derrière un bouclier de roche.", "cooldown": 2}),
+		"cinder_lash": _attack("cinder_lash", "Fouet de cendres", "flame", "enemy", 2, 1, 2, "cone", false, "none", 0, [
+			_effect("damage", {"power": 48, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 90, "crit_allowed": true, "hits": 1}),
+			_effect("status", {"status_id": "burn", "duration": 2, "chance": 75}),
+		], {"description": "Frappe en cône court et brûle les cibles touchées.", "cooldown": 2}),
+		"root_snare": _attack("root_snare", "Ronces entravantes", "leaf", "enemy", 1, 1, 3, "single", false, "none", 0, [
+			_effect("status", {"status_id": "rooted", "duration": 1, "chance": 100}),
+		], {"description": "Immobilise brièvement la cible.", "cooldown": 1}),
+		"light_pulse": _attack("light_pulse", "Impulsion lumineuse", "light", "enemy", 2, 1, 4, "line", true, "none", 0, [
+			_effect("damage", {"power": 38, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 95, "crit_allowed": true, "hits": 1}),
+		], {"description": "Onde de lumière en ligne à moyenne portée."}),
 	}
 	for id in defs:
 		pack.set_content_def(D.TYPE_ABILITY, id, defs[id])
@@ -260,21 +250,25 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 				{"type": "hp_below", "value": "30", "description": "Réduire ses PV sous 30 %."},
 			],
 			"feat_nodes": [
-				_root_feat("Forme de base et Crachat de braise."),
+				_root_feat("Forme de base et Crachat de braise.", "ember_spit"),
 				_feat("ember_heart", "Cœur de braise", 1, "stat", ["root"], {
-					"description": "Gagne 12 PV permanents.",
-					"stat": "hp",
-					"modifier": 12.0,
+					"description": "Gagne 12 PV et 1 défense permanents.",
 					"feat_conditions": [_condition("damage_dealt", 30, "battle")],
+					"rewards": [
+						{"type": "stat", "stat": "hp", "modifier": 12.0},
+						{"type": "stat", "stat": "defense", "modifier": 1.0},
+					],
 				}),
 				_feat("fast_ember", "Élan ardent", 1, "passive", ["root"], {
-					"description": "Gagne 1 MP après avoir infligé des dégâts.",
+					"description": "Passif accordé : gagne 1 MP après avoir infligé des dégâts.",
 					"feat_conditions": [_condition("damage_dealt", 2, "turn", "single")],
+					"rewards": [{"type": "passive", "passive": "ember_instinct"}],
 				}),
-				_feat("flare_wings", "Ailes solaires", 2, "evolution", ["ember_heart"], {
-					"description": "Évolution vers Solarion.",
-					"evolution_species": "solarion",
+				_feat("flare_wings", "Ailes solaires", 2, "form", ["ember_heart"], {
+					"description": "Nouvelle forme : Solarion.",
+					"tier": 1,
 					"feat_conditions": [_condition("battles_won", 2, "cumulative")],
+					"rewards": [{"type": "form", "species": "solarion"}],
 				}),
 			],
 		},
@@ -300,12 +294,11 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 				{"type": "damaged_by_element", "value": "light", "description": "La toucher avec une attaque Lumière."},
 			],
 			"feat_nodes": [
-				_root_feat("Forme de base et Fouet de cendres."),
+				_root_feat("Forme de base et Fouet de cendres.", "cinder_lash"),
 				_feat("sun_plumage", "Plumage solaire", 1, "stat", ["root"], {
 					"description": "Gagne 5 d'attaque permanente.",
-					"stat": "attack",
-					"modifier": 5.0,
 					"feat_conditions": [_condition("damage_taken", 20, "battle")],
+					"rewards": [{"type": "stat", "stat": "attack", "modifier": 5.0}],
 				}),
 			],
 		},
@@ -330,21 +323,21 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 				{"type": "hp_below", "value": "40", "description": "Réduire ses PV sous 40 %."},
 			],
 			"feat_nodes": [
-				_root_feat("Forme de base et Jet d'écume."),
+				_root_feat("Forme de base et Jet d'écume.", "bubble_jet"),
 				_feat("tide_bond", "Lien des flots", 1, "ability", ["root"], {
 					"description": "Débloque Souffle réparateur.",
-					"ability": "mend_aura",
 					"feat_conditions": [_condition("turns_survived", 2, "battle")],
+					"rewards": [{"type": "ability", "ability": "mend_aura"}],
 				}),
 				_feat("swift_current", "Courant vif", 1, "stat", ["root"], {
 					"description": "Réduit le temps de readiness de 0,4 s.",
-					"stat": "readiness_seconds",
-					"modifier": -0.4,
 					"feat_conditions": [_condition("turns_survived", 3, "battle")],
+					"rewards": [{"type": "stat", "stat": "readiness_seconds", "modifier": -0.4}],
 				}),
 				_feat("tide_ward", "Écume protectrice", 2, "passive", ["tide_bond"], {
-					"description": "Réduit les dégâts subis par un allié adjacent.",
+					"description": "Passif accordé : réduit les dégâts subis par un allié adjacent.",
 					"feat_conditions": [_condition("healing_done", 40, "cumulative")],
+					"rewards": [{"type": "passive", "passive": "tide_ward"}],
 				}),
 			],
 		},
@@ -370,17 +363,16 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 				{"type": "no_status", "value": "", "description": "Ne doit porter aucun statut."},
 			],
 			"feat_nodes": [
-				_root_feat("Forme de base et Rempart."),
+				_root_feat("Forme de base et Rempart.", "bulwark"),
 				_feat("bark_skin", "Écorce épaisse", 1, "stat", ["root"], {
 					"description": "Gagne 4 de défense permanente.",
-					"stat": "defense",
-					"modifier": 4.0,
 					"feat_conditions": [_condition("damage_taken", 25, "battle")],
+					"rewards": [{"type": "stat", "stat": "defense", "modifier": 4.0}],
 				}),
 				_feat("root_snare_node", "Ronces", 1, "ability", ["root"], {
 					"description": "Débloque Ronces entravantes.",
-					"ability": "root_snare",
 					"feat_conditions": [_condition("turns_survived", 2, "battle")],
+					"rewards": [{"type": "ability", "ability": "root_snare"}],
 				}),
 			],
 		},

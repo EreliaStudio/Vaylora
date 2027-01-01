@@ -9,6 +9,7 @@ const D = preload("res://game/content/vaylora_defs.gd")
 static func all_page_specs() -> Array:
 	return [
 		ability_page_spec(),
+		passive_page_spec(),
 		species_page_spec(),
 		creature_page_spec(),
 		ai_page_spec(),
@@ -47,38 +48,64 @@ static func _wrap(page_id: String, title: String, tooltip: String, order: int, c
 
 static func ability_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_ABILITY, "Nouvelle attaque", "ability", "Attaques", VayloraPreviews.ability_preview)
-	config["hint"] = "Créez toutes les attaques et capacités actives : coût AP, portée et forme, dégâts, précision, critiques, multi-coups, statut, poussée et manipulation de la jauge de readiness."
+	config["hint"] = "Créez une attaque : type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown et une liste d'effets configurables (dégâts, soin, statut, jauge readiness, bouclier, bonus/malus, poussée, attraction, échange, dissipation)."
+	config["new_defaults"] = {
+		"effects": [
+			{"timing": "on_hit", "type": "damage", "power": 25, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 100, "crit_allowed": true, "hits": 1},
+		],
+	}
 	config["fields"] = [
 		{"key": "element", "label": "Élément", "type": "option", "choices": D.ELEMENT_CHOICES, "default": "neutral", "section": "Identité"},
-		{"key": "kind", "label": "Type d'effet", "type": "option", "choices": D.ABILITY_KIND_CHOICES, "default": "damage"},
 		{"key": "target_type", "label": "Ciblage", "type": "option", "choices": D.TARGET_TYPE_CHOICES, "default": "enemy"},
-		{"key": "damage_type", "label": "Type de dégâts", "type": "option", "choices": D.DAMAGE_TYPE_CHOICES, "default": "elemental"},
-		{"key": "pattern", "label": "Forme d'attaque", "type": "option", "choices": D.ATTACK_PATTERN_CHOICES, "default": "single"},
 		{"key": "description", "label": "Description", "type": "text", "default": ""},
-		{"key": "ap_cost", "label": "Coût en AP", "type": "int", "min": 0, "max": 10, "default": 1, "section": "Effets"},
+		{"key": "range_shape", "label": "Type de portée", "type": "option", "choices": D.RANGE_SHAPE_CHOICES, "default": "single", "section": "Portée et zone"},
 		{"key": "range_min", "label": "Portée min", "type": "int", "min": 0, "max": 12, "default": 0},
-		{"key": "range_max", "label": "Portée max", "type": "int", "min": 0, "max": 12, "default": 1},
-		{"key": "line_of_sight", "label": "Ligne de vue requise", "type": "bool", "default": false},
-		{"key": "area_radius", "label": "Rayon de zone", "type": "int", "min": 0, "max": 6, "default": 0},
-		{"key": "power", "label": "Puissance", "type": "int", "min": 0, "max": 999, "default": 30},
-		{"key": "scaling_stat", "label": "Statistique d'échelle", "type": "option", "choices": D.SCALING_STAT_CHOICES, "default": "attack"},
-		{"key": "accuracy", "label": "Précision", "type": "int", "min": 0, "max": 100, "default": 100, "suffix": " %"},
-		{"key": "crit_allowed", "label": "Critiques autorisés", "type": "bool", "default": true},
-		{"key": "hits", "label": "Nombre de coups", "type": "int", "min": 1, "max": 10, "default": 1},
-		{"key": "gauge_seconds", "label": "Jauge (secondes, signé)", "type": "float", "min": -30.0, "max": 30.0, "step": 0.1, "default": 0.0, "suffix": " s"},
-		{"key": "gauge_percent", "label": "Jauge (%, signé)", "type": "float", "min": -100.0, "max": 100.0, "step": 1.0, "default": 0.0, "suffix": " %"},
-		{"key": "status_id", "label": "Statut appliqué", "type": "string", "default": "", "placeholder": "ex. burn, guard, rooted"},
-		{"key": "status_duration", "label": "Durée du statut", "type": "int", "min": 1, "max": 20, "default": 1, "suffix": " tours"},
-		{"key": "status_chance", "label": "Chance d'appliquer le statut", "type": "int", "min": 0, "max": 100, "default": 100, "suffix": " %"},
+		{"key": "range_max", "label": "Portée max", "type": "int", "min": 0, "max": 12, "default": 3},
+		{"key": "line_of_sight", "label": "Ligne de vue (LoS) requise", "type": "bool", "default": false},
+		{"key": "area_shape", "label": "Forme de zone d'effet", "type": "option", "choices": D.AREA_SHAPE_CHOICES, "default": "none"},
+		{"key": "area_radius", "label": "Rayon / taille de zone", "type": "int", "min": 0, "max": 6, "default": 0},
+		{"key": "ap_cost", "label": "Coût en AP", "type": "int", "min": 0, "max": 10, "default": 1},
 		{"key": "cooldown", "label": "Cooldown", "type": "int", "min": 0, "max": 20, "default": 0, "suffix": " tours"},
-		{"key": "push_distance", "label": "Distance de poussée", "type": "int", "min": 0, "max": 6, "default": 0, "suffix": " tuiles"},
+		{
+			"key": "effects",
+			"label": "Effets de l'attaque",
+			"type": "effects",
+			"default": [],
+			"default_timing": "on_hit",
+			"section": "Effets",
+			"hint": "Ajoutez un ou plusieurs effets, choisissez leur type puis réglez leurs valeurs. Ils sont appliqués dans l'ordre.",
+		},
 	]
-	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : AP, portée, forme, dégâts, précision, crits, multi-coups, statuts et jauge de readiness", 10, config)
+	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : portée/ligne/diagonale/cercle, LoS, zone et liste d'effets configurables", 10, config, 440)
+
+
+static func passive_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_PASSIVE, "Nouveau passif", "passive", "Passifs", VayloraPreviews.passive_preview)
+	config["hint"] = "Créez un passif : un passif est une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...). Les passifs sont référencés comme récompenses des nœuds de Feat Board."
+	config["new_defaults"] = {
+		"effects": [
+			{"timing": "on_turn_start", "type": "buff", "stat": "attack", "modifier": 1.0, "duration": 2, "chance": 100},
+		],
+	}
+	config["fields"] = [
+		{"key": "cooldown", "label": "Cooldown", "type": "int", "min": 0, "max": 20, "default": 0, "suffix": " tours", "section": "Passif"},
+		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{
+			"key": "effects",
+			"label": "Couples moment d'application + effet",
+			"type": "effects",
+			"default": [],
+			"default_timing": "on_turn_start",
+			"section": "Effets",
+			"hint": "Chaque entrée associe un moment d'application (début de tour, dépense d'AP/MP, lancement ou réception d'attaque, dégâts...) à un effet et ses valeurs.",
+		},
+	]
+	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs : liste de couples moment d'application + effet configurables", 15, config, 440)
 
 
 static func species_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèces", VayloraPreviews.species_preview)
-	config["hint"] = "Une espèce porte ses statistiques de base, son attaque de base, ses conditions de capture tactiques et tout son Feat Board (cercles, nœuds, évolutions)."
+	config["hint"] = "Une espèce porte ses statistiques de base, son attaque de base, ses conditions de capture tactiques et tout son Feat Board (graphe de nœuds : Passif, Capacité, Statistique, Nouvelle forme avec conditions de déblocage et liste de récompenses, tier de forme verrouillant les formes de tier <=)."
 	config["new_defaults"] = {
 		"base_form": "Nouvelle espèce",
 		"feat_nodes": [
@@ -87,13 +114,11 @@ static func species_page_spec() -> Dictionary:
 				"name": "Forme de base",
 				"circle": 0,
 				"kind": "ability",
+				"tier": 1,
 				"description": "",
 				"requires": [],
-				"ability": "",
-				"stat": "hp",
-				"modifier": 0.0,
-				"evolution_species": "",
 				"feat_conditions": [],
+				"rewards": [],
 			},
 		],
 	}
@@ -138,32 +163,28 @@ static func species_page_spec() -> Dictionary:
 			"empty_text": "Aucun nœud de Feat Board (un nœud racine cercle 0 est requis).",
 			"section": "Feat Board",
 			"default": [],
-			"hint": "Feat Board intégré à l'espèce : graphe acyclique de nœuds reliés par des prérequis (comme un arbre de talents). Cercle 0 = forme de base et attaque de base ; les nœuds de cercle > 0 requièrent au moins un parent et une condition de feat. Les évolutions sont irréversibles et mutuellement exclusives par cercle.",
+			"hint": "Feat Board intégré à l'espèce : graphe acyclique de nœuds reliés par des prérequis. Chaque nœud a un nom, un type d'affichage (Passif, Capacité, Statistique, Nouvelle forme), des conditions de déblocage et une liste de récompenses (plusieurs possibles). Les nœuds de nouvelle forme utilisent un tier : débloquer une forme verrouille toutes les autres formes de tier <=.",
 			"item_fields": [
 				{"key": "id", "label": "Identifiant du nœud", "type": "string", "default": "", "placeholder": "root, ember_heart…"},
 				{"key": "name", "label": "Nom", "type": "string", "default": "Nouveau nœud"},
+				{"key": "kind", "label": "Type (affichage graphe)", "type": "option", "choices": D.FEAT_KIND_CHOICES, "default": "stat"},
+				{"key": "tier", "label": "Tier de forme (verrouille les formes de tier <=)", "type": "int", "min": 1, "max": 8, "default": 1},
 				{"key": "circle", "label": "Cercle", "type": "int", "min": 0, "max": 8, "default": 0},
-				{"key": "kind", "label": "Type", "type": "option", "choices": D.FEAT_KIND_CHOICES, "default": "ability"},
-				{"key": "description", "label": "Description", "type": "text", "default": ""},
+				{"key": "description", "label": "Description / notes", "type": "text", "default": ""},
 				{
 					"key": "requires",
-					"label": "Prérequis (ids de nœuds)",
+					"label": "Prérequis (liens du graphe)",
 					"type": "string_list",
 					"item_placeholder": "id du nœud parent",
-					"add_label": "Ajouter un prérequis",
 					"default": [],
 				},
-				{"key": "ability", "label": "Attaque débloquée", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "hint": "Obligatoire pour un nœud attaque hors racine ; vide en cercle 0 = attaque de base."},
-				{"key": "stat", "label": "Statistique (nœud stat)", "type": "option", "choices": D.FEAT_STAT_CHOICES, "default": "hp"},
-				{"key": "modifier", "label": "Modificateur", "type": "float", "min": -999.0, "max": 999.0, "step": 0.1, "default": 0.0},
-				{"key": "evolution_species", "label": "Espèce d'évolution", "type": "content_ref", "content": D.TYPE_SPECIES, "default": ""},
 				{
 					"key": "feat_conditions",
-					"label": "Conditions de feat",
+					"label": "Conditions de déblocage",
 					"type": "list",
-					"item_title": "Condition de feat",
-					"add_label": "Ajouter une condition de feat",
-					"empty_text": "Aucune condition de feat.",
+					"item_title": "Condition de déblocage",
+					"add_label": "Ajouter une condition de déblocage",
+					"empty_text": "Aucune condition de déblocage (au moins une requise hors nœud racine).",
 					"default": [],
 					"item_fields": [
 						{"key": "event", "label": "Événement", "type": "option", "choices": D.FEAT_EVENT_CHOICES, "default": "damage_dealt"},
@@ -172,6 +193,13 @@ static func species_page_spec() -> Dictionary:
 						{"key": "target", "label": "Cible", "type": "option", "choices": D.FEAT_TARGET_CHOICES, "default": "any"},
 						{"key": "optional", "label": "Condition optionnelle", "type": "bool", "default": false},
 					],
+				},
+				{
+					"key": "rewards",
+					"label": "Récompenses débloquées",
+					"type": "feat_rewards",
+					"default": [],
+					"hint": "Récompenses ajoutées à la créature à l'obtention du nœud : passif (défini dans la page Passifs), capacité (attaque), statistique (stat + modificateur, une par stat) ou nouvelle forme (espèce).",
 				},
 			],
 		},

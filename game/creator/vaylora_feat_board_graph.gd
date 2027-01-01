@@ -6,18 +6,19 @@ extends Control
 ## prerequisite linking, toolbar add/delete/auto-layout via the species page, and an automatic
 ## radial layout (circle 0 at center, outer circles on rings ordered by parent angle).
 
+const D = preload("res://game/content/vaylora_defs.gd")
 const WORLD_SIZE := Vector2(1000.0, 680.0)
 const KIND_COLORS := {
-	"ability": Color("#38BDF8"),
 	"passive": Color("#A78BFA"),
+	"ability": Color("#38BDF8"),
 	"stat": Color("#34D399"),
-	"evolution": Color("#F59E0B"),
+	"form": Color("#F59E0B"),
 }
 const KIND_GLYPHS := {
-	"ability": "A",
 	"passive": "P",
+	"ability": "C",
 	"stat": "S",
-	"evolution": "É",
+	"form": "F",
 }
 
 var page = null
@@ -239,7 +240,7 @@ func _draw() -> void:
 		if not _screen_positions.has(node_id):
 			continue
 		var center: Vector2 = _screen_pos_of(node_id)
-		var kind := str(node.get("kind", "ability"))
+		var kind := D.normalize_feat_kind(str(node.get("kind", "ability")))
 		var color: Color = KIND_COLORS.get(kind, Color("#38BDF8"))
 		var circle := clampi(int(node.get("circle", 0)), 0, 8)
 		var is_selected: bool = node_id == selected_id
@@ -267,14 +268,16 @@ func _draw() -> void:
 	var header := "FEAT BOARD — %d nœud(s)" % _nodes.size()
 	draw_string(font, Vector2(12.0, 18.0), header, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#7DD3FC"))
 	if not selected_node.is_empty():
-		var summary := "%s · %s · cercle %d" % [
+		var selected_kind := D.normalize_feat_kind(str(selected_node.get("kind", "ability")))
+		var summary := "%s · %s · cercle %d%s" % [
 			str(selected_node.get("name", selected_id)),
-			str(selected_node.get("kind", "")),
+			D.choice_label(D.FEAT_KIND_CHOICES, selected_kind),
 			int(selected_node.get("circle", 0)),
+			(" · tier %d" % int(selected_node.get("tier", 1))) if selected_kind == "form" else "",
 		]
 		draw_string(font, Vector2(12.0, size.y - 12.0), summary, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#E2E8F0"))
 	var legend_x := size.x - 250.0
-	for kind in ["ability", "passive", "stat", "evolution"]:
+	for kind in ["passive", "ability", "stat", "form"]:
 		var legend_color: Color = KIND_COLORS[kind]
 		draw_circle(Vector2(legend_x, size.y - 16.0), 5.0, legend_color)
 		draw_string(font, Vector2(legend_x + 9.0, size.y - 12.0), str(KIND_GLYPHS[kind]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, legend_color.lightened(0.3))
@@ -295,7 +298,9 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			if hit != "":
-				if page != null and page.has_method("select_feat_node"):
+				if page != null and page.has_method("open_feat_node"):
+					page.open_feat_node(hit)
+				elif page != null and page.has_method("select_feat_node"):
 					page.select_feat_node(hit)
 				selected_id = hit
 				_drag_node = hit
@@ -306,6 +311,10 @@ func _gui_input(event: InputEvent) -> void:
 				queue_redraw()
 			else:
 				_drag_node = ""
+				selected_id = ""
+				if page != null and page.has_method("clear_feat_node_selection"):
+					page.clear_feat_node_selection()
+				queue_redraw()
 			accept_event()
 			return
 		if _drag_node != "":

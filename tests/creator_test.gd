@@ -44,6 +44,40 @@ func _find_control(root: Node, node_name: String) -> Control:
 	return node
 
 
+func _find_option(root: Node, node_name: String) -> OptionButton:
+	var node := root.find_child(node_name, true, false)
+	if node == null or not (node is OptionButton):
+		return null
+	return node
+
+
+func _find_spinbox(root: Node, node_name: String) -> SpinBox:
+	var node := root.find_child(node_name, true, false)
+	if node == null or not (node is SpinBox):
+		return null
+	return node
+
+
+func _first_spinbox(root: Node) -> SpinBox:
+	if root is SpinBox:
+		return root
+	for child in root.get_children():
+		var found := _first_spinbox(child)
+		if found != null:
+			return found
+	return null
+
+
+func _first_line_edit(root: Node) -> LineEdit:
+	if root is LineEdit:
+		return root
+	for child in root.get_children():
+		var found := _first_line_edit(child)
+		if found != null:
+			return found
+	return null
+
+
 func _select_option(option: OptionButton, wanted_id: String) -> bool:
 	if option == null:
 		return false
@@ -100,14 +134,15 @@ func _run() -> void:
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install registers pages on the studio")
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install is idempotent")
 	var custom_ids: Array = studio.get_custom_content_page_ids()
-	_check(custom_ids == ["entities", "abilities", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + visual entities page are registered in order")
-	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques", "ability page and content type are presented as Attaques")
+	_check(custom_ids == ["entities", "abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + visual entities page are registered in order")
+	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques" and VayloraPages.passive_page_spec().get("title", "") == "Passifs", "ability/passive pages and content types are presented as Attaques and Passifs")
 	studio.open_studio()
 	await process_frame
 	var editor: VoxelCreator = studio.get_pack_editor()
 	_check(studio.is_open() and editor != null and studio.get_active_document_id() == "pack", "studio opens on the content document")
 	var expected_types := {
 		"abilities": "ability",
+		"passives": "passive",
 		"species": "species",
 		"creatures": "creature",
 		"ai_profiles": "ai_profile",
@@ -133,50 +168,145 @@ func _run() -> void:
 		var popup: PopupMenu = page._document_bar.open_button.get_popup()
 		page._document_bar._populate(popup)
 		_check(popup.item_count == pack.get_content_defs(type_id).size(), "page %s Ouvrir menu lists every entry" % page_id)
-	for page_id in ["abilities", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
+	for page_id in ["abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
 		_check(editor.get_page_ids().has(page_id), "creator exposes custom page %s" % page_id)
 
 	# ------------------------------------------------------------------
-	# 1b. Attacks page: full attack fields editing.
+	# 1b. Attacks + Passifs: targeting, area, effects list (timing + values).
 	# ------------------------------------------------------------------
 	editor.open_page("abilities")
 	await process_frame
 	var attack_page: VayloraFormPage = editor.get_page("abilities")
 	attack_page.select_entry("ember_spit")
-	_check(attack_page._field_nodes.has("damage_type") and attack_page._field_nodes.has("pattern") and attack_page._field_nodes.has("accuracy") and attack_page._field_nodes.has("crit_allowed") and attack_page._field_nodes.has("hits") and attack_page._field_nodes.has("status_chance"), "attack page exposes damage type, pattern, accuracy, crit, hits and status chance fields")
-	_check(attack_page.set_field_value("pattern", "cone") and attack_page.set_field_value("accuracy", 88) and attack_page.set_field_value("hits", 2) and pack.get_content_def("ability", "ember_spit").get("pattern", "") == "cone" and int(pack.get_content_def("ability", "ember_spit").get("accuracy", 0)) == 88 and int(pack.get_content_def("ability", "ember_spit").get("hits", 0)) == 2 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "attack fields are editable and stay valid")
-	attack_page.set_field_value("pattern", "single")
-	attack_page.set_field_value("accuracy", 95)
-	attack_page.set_field_value("hits", 1)
+	_check(attack_page._field_nodes.has("range_shape") and attack_page._field_nodes.has("area_shape") and attack_page._field_nodes.has("line_of_sight") and attack_page._field_nodes.has("effects") and not attack_page._field_nodes.has("pattern") and not attack_page._field_nodes.has("power"), "attack page exposes range shape, LoS, area shape and effects list fields")
+	var targeting_preview := attack_page._preview_host.find_child("AttackTargetingPreview", true, false) as VayloraTargetingPreview
+	_check(targeting_preview != null and targeting_preview.get_range_tiles().size() > 0 and targeting_preview.get_area_tiles().is_empty(), "attack preview draws the targeting grid for the current range and area")
+	_check(attack_page.set_field_value("range_shape", "diagonal") and attack_page.set_field_value("line_of_sight", true) and attack_page.set_field_value("area_shape", "diagonal") and attack_page.set_field_value("area_radius", 2), "attack range/LoS/area fields are editable")
+	var diagonal_preview := attack_page._preview_host.find_child("AttackTargetingPreview", true, false) as VayloraTargetingPreview
+	_check(pack.validate_content_entry("ability", "ember_spit").is_empty() and diagonal_preview != null and diagonal_preview.get_range_tiles().has(Vector2i(1, 1)) and not diagonal_preview.get_range_tiles().has(Vector2i(1, 0)) and diagonal_preview.get_area_tiles().size() > 0, "diagonal range and diagonal area-of-effect produce the expected preview tiles")
+	attack_page.set_field_value("range_shape", "single")
+	attack_page.set_field_value("line_of_sight", false)
+	attack_page.set_field_value("area_shape", "none")
+	attack_page.set_field_value("area_radius", 0)
+	var effects_root: VBoxContainer = attack_page._field_nodes["effects"]["custom"]["root"]
+	_check((pack.get_content_def("ability", "ember_spit")["effects"] as Array).size() == 2 and _find_option(effects_root, "EffectTiming_0") != null and _find_option(effects_root, "EffectType_0") != null and _find_control(effects_root, "EffectPower_0") is SpinBox and _find_control(effects_root, "EffectAccuracy_0") is SpinBox, "effects editor renders timing, type and value controls for each effect")
+	var power_spin := _find_control(effects_root, "EffectPower_0") as SpinBox
+	power_spin.set_value_no_signal(50.0)
+	power_spin.value_changed.emit(50.0)
+	_check(int(pack.get_content_def("ability", "ember_spit")["effects"][0].get("power", 0)) == 50 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "editing an effect value updates the attack definition")
+	power_spin = _find_control(attack_page._field_nodes["effects"]["custom"]["root"], "EffectPower_0") as SpinBox
+	power_spin.set_value_no_signal(42.0)
+	power_spin.value_changed.emit(42.0)
+	_find_button(attack_page._field_nodes["effects"]["custom"]["root"], "EffectAdd").pressed.emit()
+	_check((pack.get_content_def("ability", "ember_spit")["effects"] as Array).size() == 3 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "add effect button appends a valid default effect")
+	var new_effect_type := _find_option(attack_page._field_nodes["effects"]["custom"]["root"], "EffectType_2")
+	_check(new_effect_type != null and _select_option(new_effect_type, "status"), "effect type dropdown switches the effect and its fields")
+	_check(str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("type", "")) == "status" and str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("timing", "")) == "on_hit" and pack.validate_content_entry("ability", "ember_spit").is_empty(), "switching effect type keeps timing and resets type-specific defaults")
+	var status_edit := _find_control(attack_page._field_nodes["effects"]["custom"]["root"], "EffectStatusId_2") as LineEdit
+	if status_edit != null:
+		status_edit.text = "chilled"
+		status_edit.text_changed.emit("chilled")
+	var timing_option := _find_option(attack_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_2")
+	_check(timing_option != null and _select_option(timing_option, "on_cast"), "effect timing dropdown edits the application moment")
+	_check(str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("status_id", "")) == "chilled" and str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("timing", "")) == "on_cast" and pack.validate_content_entry("ability", "ember_spit").is_empty(), "effect status value and timing are stored on the effect")
+	_find_button(attack_page._field_nodes["effects"]["custom"]["root"], "EffectRemove_2").pressed.emit()
+	_check((pack.get_content_def("ability", "ember_spit")["effects"] as Array).size() == 2 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "remove effect button removes the effect and restores the attack")
+
+	editor.open_page("passives")
+	await process_frame
+	var passive_page: VayloraFormPage = editor.get_page("passives")
+	passive_page.select_entry("ember_instinct")
+	_check(passive_page._field_nodes.has("effects") and not passive_page._field_nodes.has("trigger") and passive_page._field_nodes.has("cooldown"), "passive page exposes a timing+effect list without a single global trigger")
+	_check((pack.get_content_def("passive", "ember_instinct")["effects"] as Array).size() == 1 and str(pack.get_content_def("passive", "ember_instinct")["effects"][0].get("timing", "")) == "on_damage_dealt", "passive effects carry their own application timing")
+	var passive_effects_root: VBoxContainer = passive_page._field_nodes["effects"]["custom"]["root"]
+	var passive_timing := _find_option(passive_effects_root, "EffectTiming_0")
+	_check(passive_timing != null and _select_option(passive_timing, "on_turn_end") and str(pack.get_content_def("passive", "ember_instinct")["effects"][0].get("timing", "")) == "on_turn_end" and pack.validate_content_entry("passive", "ember_instinct").is_empty(), "passive timing dropdown edits the application moment of an effect pair")
+	passive_timing = _find_option(passive_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_0")
+	_select_option(passive_timing, "on_damage_dealt")
+	passive_page._on_new()
+	_check(passive_page.get_selected_id() == "passive" and pack.validate_content_entry("passive", "passive").is_empty() and str(pack.get_content_def("passive", "passive")["effects"][0].get("timing", "")) == "on_turn_start", "new passive defaults to a valid turn-start effect pair")
+	passive_page._on_delete()
+	_check(pack.get_content_defs("passive").size() == 2, "deleting the new passive restores the seeded passives")
 
 	# ------------------------------------------------------------------
-	# 2. Species page: embedded Feat Board graph + capture conditions + CRUD.
+	# 2. Species page: Feat Board graph + node-mode inspector + rewards + capture/CRUD.
 	# ------------------------------------------------------------------
 	editor.open_page("species")
 	await process_frame
 	var species_page: VayloraFormPage = editor.get_page("species")
 	species_page.select_entry("flameling")
+	var original_flameling: Dictionary = pack.get_content_def("species", "flameling").duplicate(true)
 	_check(species_page.get_selected_id() == "flameling" and species_page._field_nodes.has("feat_nodes") and species_page._field_nodes["feat_nodes"]["type"] == "feat_board", "species page exposes the embedded Feat Board graph field")
 	_check(species_page._field_nodes.has("capture_conditions") and species_page._field_nodes["capture_conditions"]["type"] == "list", "species page exposes capture conditions list field")
 	var feat_root: VBoxContainer = species_page._field_nodes["feat_nodes"]["custom"]["root"]
-	_check(_find_control(feat_root, "FeatNodeSelector") != null and _find_button(feat_root, "FeatInspectorAddNode") != null and _find_button(feat_root, "FeatInspectorDeleteNode") != null, "Feat Board inspector has node selector, add and delete buttons")
+	_check(_find_control(feat_root, "FeatNodeSelector") != null and _find_button(feat_root, "FeatInspectorAddNode") != null and _find_button(feat_root, "FeatInspectorDeleteNode") != null, "Feat Board species-mode inspector has node selector, add and delete buttons")
+	_check(species_page._feat_node_mode_box != null and not species_page._feat_node_mode and not species_page._feat_node_mode_box.visible and species_page._fields_box.visible, "species page starts in species mode with the node-mode inspector hidden")
 	var feat_graph := species_page._preview_host.find_child("FeatBoardGraph", true, false) as VayloraFeatBoardGraph
 	_check(feat_graph != null and feat_graph._nodes.size() == 4 and feat_graph.selected_id == "root" and _find_button(species_page._preview_host, "FeatAddNode") != null and _find_button(species_page._preview_host, "FeatAutoLayout") != null, "species preview renders the Feat Board graph with toolbar and root selected")
 	var auto_positions := VayloraFeatBoardGraph.auto_layout(pack.get_content_def("species", "flameling").get("feat_nodes", []))
 	_check(auto_positions.size() == 4 and auto_positions.has("root") and auto_positions["root"] == VayloraFeatBoardGraph.WORLD_SIZE * 0.5 and auto_positions["flare_wings"].distance_to(VayloraFeatBoardGraph.WORLD_SIZE * 0.5) > auto_positions["ember_heart"].distance_to(VayloraFeatBoardGraph.WORLD_SIZE * 0.5), "Feat Board auto layout places root at center and evolutions on outer rings")
+	# Graph add -> node mode inspector (name, 4-type combo, timing conditions, rewards).
 	_find_button(species_page._preview_host, "FeatAddNode").pressed.emit()
 	var flameling := pack.get_content_def("species", "flameling")
 	_check((flameling.get("feat_nodes", []) as Array).size() == 5 and species_page.get_selected_feat_node_id() == "feat_1" and pack.validate_content_entry("species", "flameling").is_empty(), "graph add-node button appends a valid linked feat and selects it")
 	var added_node: Dictionary = flameling["feat_nodes"][4]
-	_check(str(added_node.get("id", "")) == "feat_1" and added_node.get("requires", []) == ["root"] and int(added_node.get("circle", 0)) == 1 and str(added_node.get("kind", "")) == "stat", "new feat defaults to a circle parent+1 stat node linked to the selected node")
-	feat_root = species_page._field_nodes["feat_nodes"]["custom"]["root"]
-	var nested_add := _find_button(feat_root, "NestedAddList_feat_conditions")
-	_check(nested_add != null, "selected Feat node embeds a nested feat-conditions list editor")
+	_check(str(added_node.get("id", "")) == "feat_1" and added_node.get("requires", []) == ["root"] and int(added_node.get("circle", 0)) == 1 and str(added_node.get("kind", "")) == "stat" and int(added_node.get("tier", 0)) == 1 and (added_node.get("rewards", []) as Array).size() == 1 and str(added_node["rewards"][0].get("stat", "")) == "hp", "new feat defaults to a circle parent+1 stat node with one valid stat reward")
+	_check(species_page._feat_node_mode and not species_page._fields_box.visible and species_page._feat_node_mode_box.visible, "selecting a node switches the right inspector to node mode")
+	var node_box: VBoxContainer = species_page._feat_node_mode_box
+	_check(_find_button(node_box, "FeatBackToSpecies") != null and _find_button(node_box, "FeatNodeDelete") != null and _find_control(node_box, "FeatNodeField_name") != null and _find_control(node_box, "FeatNodeField_kind") != null and _find_control(node_box, "FeatNodeField_rewards") != null and _find_control(node_box, "FeatNodeField_feat_conditions") != null, "node-mode inspector shows name, type combo, unlock conditions and rewards sections")
+	var kind_option := _first_option_button(_find_control(node_box, "FeatNodeField_kind"))
+	_check(kind_option != null and kind_option.item_count == 4 and kind_option.get_item_text(0) == "Passif" and kind_option.get_item_text(1) == "Capacité" and kind_option.get_item_text(2) == "Statistique" and kind_option.get_item_text(3) == "Nouvelle forme", "node type combo box offers the 4 display types Passif / Capacité / Statistique / Nouvelle forme")
+	var node_name_edit := _first_line_edit(_find_control(node_box, "FeatNodeField_name"))
+	if node_name_edit != null:
+		node_name_edit.text = "Feat renommé"
+		node_name_edit.text_changed.emit("Feat renommé")
+	_check(str(pack.get_content_def("species", "flameling")["feat_nodes"][4].get("name", "")) == "Feat renommé" and pack.validate_content_entry("species", "flameling").is_empty(), "node name text input edits the selected feat directly")
+	var nested_add := _find_button(node_box, "NestedAddList_feat_conditions")
+	_check(nested_add != null, "selected Feat node embeds a nested unlock-conditions list editor")
 	nested_add.pressed.emit()
 	flameling = pack.get_content_def("species", "flameling")
-	_check((flameling["feat_nodes"][4].get("feat_conditions", []) as Array).size() == 2 and pack.validate_content_entry("species", "flameling").is_empty(), "nested add-condition button appends a feat condition to the selected node")
-	_find_button(species_page._field_nodes["feat_nodes"]["custom"]["root"], "FeatInspectorDeleteNode").pressed.emit()
-	_check((pack.get_content_def("species", "flameling").get("feat_nodes", []) as Array).size() == 4 and species_page.get_selected_feat_node_id() == "root" and pack.validate_content_entry("species", "flameling").is_empty(), "inspector delete button removes the selected node and restores a valid species")
+	_check((flameling["feat_nodes"][4].get("feat_conditions", []) as Array).size() == 2 and pack.validate_content_entry("species", "flameling").is_empty(), "nested add-condition button appends an unlock condition to the selected node")
+	# Rewards editor + kind change + tier locking.
+	node_box = species_page._feat_node_mode_box
+	kind_option = _first_option_button(_find_control(node_box, "FeatNodeField_kind"))
+	_check(_select_option(kind_option, "form") and str(pack.get_content_def("species", "flameling")["feat_nodes"][4].get("kind", "")) == "form", "node type combo box changes the graph display type")
+	node_box = species_page._feat_node_mode_box
+	var tier_spin := _first_spinbox(_find_control(node_box, "FeatNodeField_tier"))
+	if tier_spin != null:
+		tier_spin.set_value_no_signal(2.0)
+		tier_spin.value_changed.emit(2.0)
+	_check(int(pack.get_content_def("species", "flameling")["feat_nodes"][4].get("tier", 0)) == 2, "node tier field edits the form tier")
+	node_box = species_page._feat_node_mode_box
+	_find_button(node_box, "FeatAddReward").pressed.emit()
+	_check((pack.get_content_def("species", "flameling")["feat_nodes"][4].get("rewards", []) as Array).size() == 2 and _has_error_in(pack.validate_content_entry("species", "flameling"), "espèce de nouvelle forme obligatoire"), "adding a form reward defaults to an unset form and is flagged")
+	node_box = species_page._feat_node_mode_box
+	var form_option := _find_option(node_box, "FeatRewardForm_1")
+	_check(form_option != null and _select_option(form_option, "solarion") and pack.validate_content_entry("species", "flameling").is_empty(), "form reward dropdown selects a target species")
+	var form_nodes: Array = pack.get_content_def("species", "flameling")["feat_nodes"]
+	var locked_forms := VayloraContent.locked_form_node_ids(form_nodes, ["feat_1"])
+	_check(locked_forms.has("flare_wings") and not locked_forms.has("feat_1"), "unlocking a tier 2 form node locks form nodes with tier <= 2")
+	node_box = species_page._feat_node_mode_box
+	_find_button(node_box, "FeatNodeDelete").pressed.emit()
+	_check((pack.get_content_def("species", "flameling").get("feat_nodes", []) as Array).size() == 4 and species_page.get_selected_feat_node_id() == "root" and not species_page._feat_node_mode and species_page._fields_box.visible and pack.validate_content_entry("species", "flameling").is_empty(), "deleting a node from node mode restores species mode and a valid species")
+	# Node mode on an existing node: inspect multi rewards and switch reward type.
+	_check(species_page.open_feat_node("ember_heart") and species_page._feat_node_mode and not species_page._fields_box.visible, "opening an existing node switches the inspector to node mode")
+	node_box = species_page._feat_node_mode_box
+	var reward_count_before := (pack.get_content_def("species", "flameling")["feat_nodes"][1].get("rewards", []) as Array).size()
+	_check(reward_count_before == 2 and _find_option(node_box, "FeatRewardStat_0") != null and _find_spinbox(node_box, "FeatRewardModifier_0") != null, "node-mode rewards list renders one card per stat reward with stat and modifier controls")
+	var reward_type_option := _find_option(node_box, "FeatRewardType_0")
+	_check(reward_type_option != null and _select_option(reward_type_option, "ability") and _has_error_in(pack.validate_content_entry("species", "flameling"), "attaque obligatoire"), "switching a reward type to ability requires an attack")
+	node_box = species_page._feat_node_mode_box
+	var reward_ability_option := _find_option(node_box, "FeatRewardAbility_0")
+	_check(reward_ability_option != null and _select_option(reward_ability_option, "strike") and pack.validate_content_entry("species", "flameling").is_empty() and str(pack.get_content_def("species", "flameling")["feat_nodes"][1]["rewards"][0].get("ability", "")) == "strike", "reward ability dropdown selects an attack and validates")
+	node_box = species_page._feat_node_mode_box
+	_find_button(node_box, "FeatRemoveReward_0").pressed.emit()
+	_check((pack.get_content_def("species", "flameling")["feat_nodes"][1].get("rewards", []) as Array).size() == 1, "remove reward button removes the reward")
+	node_box = species_page._feat_node_mode_box
+	_find_button(node_box, "FeatBackToSpecies").pressed.emit()
+	_check(not species_page._feat_node_mode and species_page._fields_box.visible and not species_page._feat_node_mode_box.visible, "Back to species button returns to the species inspector")
+	pack.set_content_def("species", "flameling", original_flameling.duplicate(true))
+	species_page.refresh()
+	species_page.select_entry("flameling")
 	# Link editing: unlink, validation error, relink; cycle prevention; shift-click helper toggle.
 	_check(species_page.feat_unlink_nodes("flare_wings", "ember_heart") and not pack.validate_content_entry("species", "flameling").is_empty(), "unlinking a prerequisite reports the missing-parent validation error")
 	_check(species_page.feat_link_nodes("flare_wings", "ember_heart") and pack.validate_content_entry("species", "flameling").is_empty(), "relinking a prerequisite restores validity")
@@ -188,20 +318,17 @@ func _run() -> void:
 	_check(species_page.feat_set_positions(moved_positions) and pack.get_content_def("species", "flameling")["feat_nodes"][0].get("pos", []) == [500.0, 340.0] and pack.validate_content_entry("species", "flameling").is_empty(), "manual graph positions are stored as node pos pairs in the species")
 	_check(pack.build_content("species", "flameling").get("feat_index", {}).get("root", {}).get("pos", []) == [500.0, 340.0], "species builder keeps manual feat positions")
 	_check(species_page.feat_auto_layout() and not pack.get_content_def("species", "flameling")["feat_nodes"][0].has("pos") and pack.validate_content_entry("species", "flameling").is_empty(), "auto-layout clears manual positions")
-	# Node selection via page API updates the inspector selector.
-	_check(species_page.select_feat_node("flare_wings") and species_page.get_selected_feat_node_id() == "flare_wings" and _find_control(species_page._field_nodes["feat_nodes"]["custom"]["root"], "FeatNodeSelector") != null, "selecting a feat updates the graph selection and inspector")
-	species_page.select_feat_node("root")
-	# Link dropdown editor inside inspector.
-	feat_root = species_page._field_nodes["feat_nodes"]["custom"]["root"]
-	species_page.select_feat_node("flare_wings")
-	feat_root = species_page._field_nodes["feat_nodes"]["custom"]["root"]
-	var require_remove := _find_button(feat_root, "FeatRemoveRequire_0")
-	_check(require_remove != null, "selected node inspector exposes prerequisite link rows")
-	require_remove.pressed.emit()
+	# Node selection via page API updates the graph selection and summary selector.
+	_check(species_page.select_feat_node("flare_wings") and species_page.get_selected_feat_node_id() == "flare_wings" and _find_control(species_page._field_nodes["feat_nodes"]["custom"]["root"], "FeatNodeSelector") != null, "selecting a feat updates the graph selection and species-mode selector")
+	# Prerequisite dropdown rows in node mode.
+	_check(species_page.open_feat_node("flare_wings") and _find_button(species_page._feat_node_mode_box, "FeatRemoveRequire_0") != null, "node-mode inspector exposes prerequisite link rows")
+	_find_button(species_page._feat_node_mode_box, "FeatRemoveRequire_0").pressed.emit()
 	_check((pack.get_content_def("species", "flameling")["feat_nodes"][3]["requires"] as Array).is_empty(), "prerequisite remove button unlinks the feat")
-	feat_root = species_page._field_nodes["feat_nodes"]["custom"]["root"]
-	_find_button(feat_root, "FeatAddRequire").pressed.emit()
+	species_page._feat_node_mode = true
+	species_page._sync_feat_inspector_mode()
+	_find_button(species_page._feat_node_mode_box, "FeatAddRequire").pressed.emit()
 	_check((pack.get_content_def("species", "flameling")["feat_nodes"][3]["requires"] as Array).size() == 1 and pack.validate_content_entry("species", "flameling").is_empty(), "prerequisite add button relinks a valid parent")
+	species_page.close_feat_node()
 	species_page.select_feat_node("root")
 
 	var cap_root: VBoxContainer = species_page._field_nodes["capture_conditions"]["custom"]["root"]

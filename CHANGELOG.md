@@ -2,6 +2,33 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.2] — 2027-01-01
+
+- **Feat Board node-mode inspector + 4 display types + rewards list**: selecting a node in
+  the species graph switches the right inspector to node mode. Top fields: name text input,
+  combo box with the 4 types Passif / Capacité / Statistique / Nouvelle forme (graph color
+  and glyph only), form tier, prerequisite links, unlock conditions and a multi-reward list
+  (passive reference, attack, stat + modifier with one reward per stat, new form species).
+  Form nodes use a `tier` (1–8): unlocking a form tier locks all form nodes with tier <=
+  (`VayloraContent.locked_form_node_ids`); two unlocked form nodes of the same tier are
+  rejected. Legacy `ability/stat/modifier/evolution_species` nodes migrate automatically.
+- **Passifs page + timing/effects system**: new `passive` content type/page. A passive is a
+  list of `timing + effect` pairs, each effect carrying its own application moment
+  (`on_turn_start`, `on_turn_end`, `on_spend_ap`, `on_spend_mp`, `on_attack_cast`,
+  `on_attack_received`, `on_cast`, `on_hit`, `on_damage_dealt`, `on_damage_taken`,
+  `on_heal_done`, `on_status_applied`, `on_enemy_ko`, `on_ally_damaged`, `on_low_hp`,
+  `on_capture_ready`). Seed passives `ember_instinct` and `tide_ward` feed Feat Board passive
+  rewards (now content references).
+- **Attack design UI + range/LoS/area**: attacks now use an ordered effects list
+  (damage, heal, status, gauge readiness, shield, buff/debuff, push, pull, swap, cleanse)
+  edited through a dedicated add/remove/type-change effects editor with per-type value
+  controls. Targeting adds `range_shape` (single/line/diagonal/circle/cone/cross),
+  `line_of_sight`, `area_shape` and `area_radius`, with a tactical targeting-grid preview
+  showing range tiles, LoS and AoE. Starter attacks were rewritten as multi-effect examples
+  with timings.
+- Tests: content **114** (+12), creator **251** (+37); full suite **365 assertions** green.
+  Fresh v04 screenshots (`docs/screenshots/vaylora_creator_v04/`, 18 captures).
+
 ## [0.1.1] — 2027-01-01
 
 - **Explicit Attaques page + richer attacks**: the former « Capacités » page/type is now

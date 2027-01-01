@@ -4,6 +4,7 @@ extends RefCounted
 ## small runtime helpers (team selection, prefab lookup). Kept free of framework imports so
 ## validators, seed data and creator pages can all reference it without cycles.
 
+const TYPE_PASSIVE := "passive"
 const TYPE_ABILITY := "ability"
 const TYPE_SPECIES := "species"
 const TYPE_AI := "ai_profile"
@@ -15,11 +16,12 @@ const TYPE_BIOME := "biome"
 const TYPE_REGION := "region"
 
 const ALL_TYPES := [
-	TYPE_ABILITY, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE, TYPE_ENCOUNTER,
+	TYPE_PASSIVE, TYPE_ABILITY, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE, TYPE_ENCOUNTER,
 	TYPE_ARENA, TYPE_TOWN, TYPE_BIOME, TYPE_REGION,
 ]
 
 const TYPE_SPECS := {
+	TYPE_PASSIVE: {"folder": "passives", "label": "Passif", "plural": "Passifs"},
 	TYPE_ABILITY: {"folder": "abilities", "label": "Attaque", "plural": "Attaques"},
 	TYPE_SPECIES: {"folder": "species", "label": "Espèce", "plural": "Espèces"},
 	TYPE_AI: {"folder": "ai_profiles", "label": "IA de créature", "plural": "IA de créatures"},
@@ -32,6 +34,7 @@ const TYPE_SPECS := {
 }
 
 const PAGE_ABILITY := "abilities"
+const PAGE_PASSIVE := "passives"
 const PAGE_SPECIES := "species"
 const PAGE_CREATURE := "creatures"
 const PAGE_AI := "ai_profiles"
@@ -95,14 +98,6 @@ const DAMAGE_TYPE_CHOICES := [
 	{"id": "true", "label": "Pure"},
 ]
 
-const ATTACK_PATTERN_CHOICES := [
-	{"id": "single", "label": "Cible unique"},
-	{"id": "line", "label": "Ligne"},
-	{"id": "cone", "label": "Cône"},
-	{"id": "circle", "label": "Cercle"},
-	{"id": "cross", "label": "Croix"},
-]
-
 const SCALING_STAT_CHOICES := [
 	{"id": "attack", "label": "Attaque"},
 	{"id": "defense", "label": "Défense"},
@@ -141,10 +136,17 @@ const CAPTURE_TYPE_CHOICES := [
 ]
 
 const FEAT_KIND_CHOICES := [
-	{"id": "ability", "label": "Attaque"},
 	{"id": "passive", "label": "Passif"},
+	{"id": "ability", "label": "Capacité"},
 	{"id": "stat", "label": "Statistique"},
-	{"id": "evolution", "label": "Évolution"},
+	{"id": "form", "label": "Nouvelle forme"},
+]
+
+const FEAT_REWARD_TYPE_CHOICES := [
+	{"id": "passive", "label": "Passif"},
+	{"id": "ability", "label": "Capacité"},
+	{"id": "stat", "label": "Statistique"},
+	{"id": "form", "label": "Nouvelle forme"},
 ]
 
 const FEAT_STAT_CHOICES := [
@@ -240,6 +242,57 @@ const AI_RULE_CONDITION_CHOICES := [
 	{"id": "off_cooldown", "label": "Hors cooldown"},
 ]
 
+const RANGE_SHAPE_CHOICES := [
+	{"id": "single", "label": "Cible unique"},
+	{"id": "line", "label": "Ligne"},
+	{"id": "diagonal", "label": "Diagonale"},
+	{"id": "circle", "label": "Cercle"},
+	{"id": "cone", "label": "Cône"},
+	{"id": "cross", "label": "Croix"},
+]
+
+const AREA_SHAPE_CHOICES := [
+	{"id": "none", "label": "Aucune"},
+	{"id": "circle", "label": "Cercle"},
+	{"id": "line", "label": "Ligne"},
+	{"id": "diagonal", "label": "Diagonale"},
+	{"id": "cone", "label": "Cône"},
+	{"id": "cross", "label": "Croix"},
+]
+
+const EFFECT_TYPE_CHOICES := [
+	{"id": "damage", "label": "Dégâts"},
+	{"id": "heal", "label": "Soin"},
+	{"id": "status", "label": "Statut"},
+	{"id": "gauge", "label": "Jauge readiness"},
+	{"id": "shield", "label": "Bouclier"},
+	{"id": "buff", "label": "Bonus"},
+	{"id": "debuff", "label": "Malus"},
+	{"id": "push", "label": "Poussée"},
+	{"id": "pull", "label": "Attirance"},
+	{"id": "swap", "label": "Échange de position"},
+	{"id": "cleanse", "label": "Dissipation"},
+]
+
+const EFFECT_TIMING_CHOICES := [
+	{"id": "on_cast", "label": "Au lancement de l'attaque"},
+	{"id": "on_hit", "label": "À l'impact (attaque reçue / infligée)"},
+	{"id": "on_attack_cast", "label": "Quand la créature lance une attaque"},
+	{"id": "on_attack_received", "label": "Quand la créature reçoit une attaque"},
+	{"id": "on_turn_start", "label": "Au début du tour"},
+	{"id": "on_turn_end", "label": "À la fin du tour"},
+	{"id": "on_spend_ap", "label": "Quand un AP est dépensé"},
+	{"id": "on_spend_mp", "label": "Quand un MP est dépensé"},
+	{"id": "on_damage_dealt", "label": "Après avoir infligé des dégâts"},
+	{"id": "on_damage_taken", "label": "Après avoir subi des dégâts"},
+	{"id": "on_heal_done", "label": "Après avoir soigné"},
+	{"id": "on_status_applied", "label": "Après avoir appliqué un statut"},
+	{"id": "on_enemy_ko", "label": "Quand un ennemi est mis à terre"},
+	{"id": "on_ally_damaged", "label": "Quand un allié subit des dégâts"},
+	{"id": "on_low_hp", "label": "Sous 50 % de PV"},
+	{"id": "on_capture_ready", "label": "Quand la condition de capture est remplie"},
+]
+
 const ENCOUNTER_KIND_CHOICES := [
 	{"id": "wild", "label": "Sauvage"},
 	{"id": "trainer", "label": "Dresseur"},
@@ -274,6 +327,10 @@ const TIME_CHOICES := [
 ## Directory containing Studio prefabs used to validate arena/town prefab references.
 ## Games/tests may override it before validating content.
 static var prefab_dir: String = PrefabStore.DEFAULT_DIR
+
+
+static func normalize_feat_kind(value: String) -> String:
+	return "form" if value == "evolution" else value
 
 
 static func choice_ids(choices: Array) -> Array:

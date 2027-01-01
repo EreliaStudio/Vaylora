@@ -166,57 +166,148 @@ static func _feat_condition_text(condition: Dictionary, pack: VoxelContentPack) 
 
 
 # ---------------------------------------------------------------------------
-# Ability
+# Attacks / passives (effects list + targeting diagram)
 # ---------------------------------------------------------------------------
 
+static func _effect_summary_line(effect: Dictionary, pack: VoxelContentPack) -> String:
+	var effect_type := str(effect.get("type", ""))
+	var label := D.choice_label(D.EFFECT_TYPE_CHOICES, effect_type)
+	match effect_type:
+		"damage":
+			return "%s — %d dégâts %s · %s · précision %d %% · %d coup(s) · %s" % [
+				label,
+				int(effect.get("power", 0)),
+				D.choice_label(D.DAMAGE_TYPE_CHOICES, str(effect.get("damage_type", "elemental"))).to_lower(),
+				D.choice_label(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "none"))),
+				int(effect.get("accuracy", 100)),
+				int(effect.get("hits", 1)),
+				"critiques autorisés" if bool(effect.get("crit_allowed", true)) else "sans critique",
+			]
+		"heal":
+			return "%s — rend %d PV · %s" % [
+				label,
+				int(effect.get("power", 0)),
+				D.choice_label(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "none"))),
+			]
+		"status":
+			return "%s — applique « %s » pendant %d tour(s) · %d %% de chance" % [
+				label,
+				str(effect.get("status_id", "")),
+				int(effect.get("duration", 1)),
+				int(effect.get("chance", 100)),
+			]
+		"gauge":
+			return "%s — %+.2f s · %+.0f %%" % [label, float(effect.get("seconds", 0.0)), float(effect.get("percent", 0.0))]
+		"shield":
+			return "%s — %d points · %s · %d tour(s)" % [
+				label,
+				int(effect.get("power", 0)),
+				D.choice_label(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "defense"))),
+				int(effect.get("duration", 2)),
+			]
+		"buff", "debuff":
+			return "%s — %s %s pendant %d tour(s) · %d %% de chance" % [
+				label,
+				D.choice_label(D.FEAT_STAT_CHOICES, str(effect.get("stat", ""))),
+				_signed(float(effect.get("modifier", 0.0))),
+				int(effect.get("duration", 2)),
+				int(effect.get("chance", 100)),
+			]
+		"push":
+			return "%s — repousse de %d tuile(s)" % [label, int(effect.get("distance", 1))]
+		"pull":
+			return "%s — attire de %d tuile(s)" % [label, int(effect.get("distance", 1))]
+		"swap":
+			return "%s — échange la position de la cible avec le lanceur" % label
+		"cleanse":
+			return "%s — dissipe %d statut(s)" % [label, int(effect.get("count", 1))]
+	return label
+
+
+static func _effects_card(box: VBoxContainer, effects: Array, pack: VoxelContentPack) -> void:
+	var card := _card()
+	box.add_child(card["panel"])
+	var card_box: VBoxContainer = card["box"]
+	card_box.add_child(Ui.section("EFFETS (%d)" % effects.size()))
+	var lines: Array = []
+	for effect_variant in effects:
+		if effect_variant is Dictionary:
+			lines.append("%s → %s" % [
+				D.choice_label(D.EFFECT_TIMING_CHOICES, str((effect_variant as Dictionary).get("timing", ""))),
+				_effect_summary_line(effect_variant, pack),
+			])
+	_bullets(card_box, lines, "Aucun effet (au moins un requis).")
+
+
 static func ability_preview(page, id: String, data: Dictionary) -> Control:
-	var built := _root()
-	var box: VBoxContainer = built["box"]
-	var element := str(data.get("element", "neutral"))
-	var kind := str(data.get("kind", "damage"))
-	_title_row(box, str(data.get("name", id)), [
+	var built_view := _root()
+	var box: VBoxContainer = built_view["box"]
+	var pack: VoxelContentPack = page.pack
+	var compiled: Dictionary = data
+	if pack != null:
+		var built_value = pack.build_content(D.TYPE_ABILITY, id)
+		if built_value is Dictionary:
+			compiled = built_value
+	var element := str(compiled.get("element", "neutral"))
+	var range_shape := str(compiled.get("range_shape", compiled.get("pattern", "single")))
+	var area_shape := str(compiled.get("area_shape", "none"))
+	_title_row(box, str(compiled.get("name", id)), [
 		[D.choice_label(D.ELEMENT_CHOICES, element), Color("#38BDF8")],
-		[D.choice_label(D.ABILITY_KIND_CHOICES, kind), Color("#A78BFA")],
-		[D.choice_label(D.DAMAGE_TYPE_CHOICES, str(data.get("damage_type", "elemental"))), Color("#34D399")],
+		[D.choice_label(D.TARGET_TYPE_CHOICES, str(compiled.get("target_type", "enemy"))), Color("#34D399")],
+		[D.choice_label(D.RANGE_SHAPE_CHOICES, range_shape), Color("#A78BFA")],
 	])
 	var stats := _card()
 	box.add_child(stats["panel"])
 	var stats_box: VBoxContainer = stats["box"]
-	var range_min := int(data.get("range_min", 0))
-	var range_max := int(data.get("range_max", 0))
-	_kv(stats_box, "Coût", "%d AP" % int(data.get("ap_cost", 0)))
-	_kv(stats_box, "Ciblage", "%s · portée %d–%d%s" % [
-		D.choice_label(D.TARGET_TYPE_CHOICES, str(data.get("target_type", "enemy"))),
-		range_min, range_max,
-		" · ligne de vue" if bool(data.get("line_of_sight", false)) else "",
+	_kv(stats_box, "Coût / cooldown", "%d AP · %d tour(s)" % [int(compiled.get("ap_cost", 0)), int(compiled.get("cooldown", 0))])
+	_kv(stats_box, "Portée", "%s %d–%d · %s" % [
+		D.choice_label(D.RANGE_SHAPE_CHOICES, range_shape),
+		int(compiled.get("range_min", 0)),
+		int(compiled.get("range_max", 0)),
+		"LoS requise" if bool(compiled.get("line_of_sight", false)) else "sans LoS",
 	])
-	_kv(stats_box, "Forme", "%s · rayon %d" % [
-		D.choice_label(D.ATTACK_PATTERN_CHOICES, str(data.get("pattern", "single"))),
-		int(data.get("area_radius", 0)),
+	_kv(stats_box, "Zone d'effet", "%s · rayon/taille %d" % [
+		D.choice_label(D.AREA_SHAPE_CHOICES, area_shape),
+		int(compiled.get("area_radius", 0)),
 	])
-	_kv(stats_box, "Puissance", "%d · %s · %d coup(s)" % [
-		int(data.get("power", 0)),
-		D.choice_label(D.SCALING_STAT_CHOICES, str(data.get("scaling_stat", "none"))),
-		int(data.get("hits", 1)),
-	])
-	_kv(stats_box, "Précision / critiques", "%d %% · %s" % [
-		int(data.get("accuracy", 100)),
-		"critiques autorisés" if bool(data.get("crit_allowed", true)) else "sans critique",
-	])
-	_kv(stats_box, "Jauge", "%+.2f s · %+.0f %%" % [float(data.get("gauge_seconds", 0.0)), float(data.get("gauge_percent", 0.0))])
-	var status_id := str(data.get("status_id", ""))
-	if status_id != "":
-		_kv(stats_box, "Statut", "%s · %d tour(s) · %d %% de chance" % [
-			status_id,
-			int(data.get("status_duration", 1)),
-			int(data.get("status_chance", 100)),
-		])
-	_kv(stats_box, "Cooldown / poussée", "%d tour(s) · %d tuile(s)" % [int(data.get("cooldown", 0)), int(data.get("push_distance", 0))])
-	var description := str(data.get("description", "")).strip_edges()
+	var targeting := VayloraTargetingPreview.new()
+	targeting.name = "AttackTargetingPreview"
+	targeting.setup(compiled, pack)
+	box.add_child(targeting)
+	var effects: Array = compiled.get("effects", []) if compiled.get("effects", []) is Array else []
+	_effects_card(box, effects, pack)
+	var description := str(compiled.get("description", "")).strip_edges()
 	if description != "":
 		box.add_child(Ui.wrapped_muted(description))
-	_id_footer(box, "Attaque", id, page.pack)
-	return built["root"]
+	_id_footer(box, "Attaque", id, pack)
+	return built_view["root"]
+
+
+static func passive_preview(page, id: String, data: Dictionary) -> Control:
+	var built_view := _root()
+	var box: VBoxContainer = built_view["box"]
+	var pack: VoxelContentPack = page.pack
+	var compiled: Dictionary = data
+	if pack != null:
+		var built_value = pack.build_content(D.TYPE_PASSIVE, id)
+		if built_value is Dictionary:
+			compiled = built_value
+	var effects: Array = compiled.get("effects", []) if compiled.get("effects", []) is Array else []
+	_title_row(box, str(compiled.get("name", id)), [
+		["Passif", Color("#A78BFA")],
+		["%d couple(s) timing + effet" % effects.size(), Color("#38BDF8")],
+	])
+	var stats := _card()
+	box.add_child(stats["panel"])
+	var stats_box: VBoxContainer = stats["box"]
+	_kv(stats_box, "Cooldown", "%d tour(s)" % int(compiled.get("cooldown", 0)))
+	_kv(stats_box, "Effets", "%d effet(s) avec moment d'application" % effects.size())
+	var description := str(compiled.get("description", "")).strip_edges()
+	if description != "":
+		box.add_child(Ui.wrapped_muted(description))
+	_effects_card(box, effects, pack)
+	_id_footer(box, "Passif", id, pack)
+	return built_view["root"]
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +375,7 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 	)
 	toolbar.add_child(auto_layout_button)
 	board_box.add_child(toolbar)
-	board_box.add_child(Ui.wrapped_muted("Clic : sélectionner · Glisser : déplacer · Maj+clic sur un autre nœud : ajouter/retirer un prérequis (le nœud sélectionné exige le nœud cliqué). Liens stockés dans l'espèce (feat_nodes / requires)."))
+	board_box.add_child(Ui.wrapped_muted("Clic : ouvrir le nœud dans l'inspecteur (nom, type, conditions de déblocage, récompenses) · Glisser : déplacer · Maj+clic sur un autre nœud : ajouter/retirer un prérequis (le nœud sélectionné exige le nœud cliqué). Feat Board stocké dans l'espèce (feat_nodes / requires / rewards)."))
 	var graph := VayloraFeatBoardGraph.new()
 	graph.name = "FeatBoardGraph"
 	graph.setup(page, id, feat_nodes)
@@ -463,15 +554,31 @@ static func creature_preview(page, id: String, data: Dictionary) -> Control:
 	var feat_lines: Array = []
 	for entry in unlocked:
 		if entry is Dictionary:
-			var line := "%s (cercle %d · %s)" % [
+			var kind_id := D.normalize_feat_kind(str(entry.get("kind", "")))
+			var line := "%s (cercle %d · %s" % [
 				str(entry.get("name", entry.get("id", ""))),
 				int(entry.get("circle", 0)),
-				D.choice_label(D.FEAT_KIND_CHOICES, str(entry.get("kind", ""))),
+				D.choice_label(D.FEAT_KIND_CHOICES, kind_id),
 			]
-			if str(entry.get("kind", "")) == "stat":
-				line += " — %s %s" % [D.choice_label(D.FEAT_STAT_CHOICES, str(entry.get("stat", ""))), _signed(float(entry.get("modifier", 0.0)))]
-			elif str(entry.get("kind", "")) == "ability":
-				line += " — %s" % _ref_name(pack, D.TYPE_ABILITY, str(entry.get("ability", "")))
+			if kind_id == "form":
+				line += " · tier %d" % int(entry.get("tier", 1))
+			line += ")"
+			var reward_parts: Array = []
+			for reward_variant in entry.get("rewards", []):
+				if not (reward_variant is Dictionary):
+					continue
+				var reward: Dictionary = reward_variant
+				match str(reward.get("type", "")):
+					"stat":
+						reward_parts.append("%s %s" % [D.choice_label(D.FEAT_STAT_CHOICES, str(reward.get("stat", ""))), _signed(float(reward.get("modifier", 0.0)))])
+					"ability":
+						reward_parts.append("Attaque : %s" % _ref_name(pack, D.TYPE_ABILITY, str(reward.get("ability", ""))))
+					"passive":
+						reward_parts.append("Passif : %s" % str(reward.get("passive", "")))
+					"form":
+						reward_parts.append("Forme : %s" % _ref_name(pack, D.TYPE_SPECIES, str(reward.get("species", ""))))
+			if not reward_parts.is_empty():
+				line += " — " + ", ".join(PackedStringArray(reward_parts))
 			feat_lines.append(line)
 	_bullets(feats_box, feat_lines, "Aucun nœud supplémentaire débloqué.")
 	var abilities: Array = compiled.get("abilities", []) if compiled.get("abilities", []) is Array else []
@@ -480,6 +587,18 @@ static func creature_preview(page, id: String, data: Dictionary) -> Control:
 		ability_names.append(_ref_name(pack, D.TYPE_ABILITY, str(ability_id)))
 	feats_box.add_child(Ui.divider())
 	_kv(feats_box, "Attaques", ", ".join(PackedStringArray(ability_names)) if not ability_names.is_empty() else "—")
+	var passive_names: Array = []
+	if compiled.get("passives", []) is Array:
+		for passive_id in compiled.get("passives", []):
+			passive_names.append(str(passive_id))
+	if not passive_names.is_empty():
+		_kv(feats_box, "Passifs", ", ".join(PackedStringArray(passive_names)))
+	var form_names: Array = []
+	if compiled.get("forms", []) is Array:
+		for form_species in compiled.get("forms", []):
+			form_names.append(_ref_name(pack, D.TYPE_SPECIES, str(form_species)))
+	if not form_names.is_empty():
+		_kv(feats_box, "Formes", ", ".join(PackedStringArray(form_names)))
 	if not species.is_empty() and species.get("capture_conditions", []) is Array:
 		var capture_lines: Array = []
 		for condition in species.get("capture_conditions", []):

@@ -57,6 +57,41 @@ static func _check_ref(pack: VoxelContentPack, type_id: String, value: String, l
 
 
 # ---------------------------------------------------------------------------
+# Visual effect
+# ---------------------------------------------------------------------------
+
+static func validate_visual_effect(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
+	var errors: Array = []
+	if _text(data.get("name", "")) == "":
+		errors.append("Le nom est obligatoire.")
+	var model_id := _text(data.get("model", ""))
+	if model_id != "" and pack != null and not pack.model_defs.has(model_id):
+		errors.append("Modèle introuvable : %s." % model_id)
+	var animation_id := _text(data.get("animation", ""))
+	if animation_id != "" and pack != null and not pack.anim_defs.has(animation_id):
+		errors.append("Animation introuvable : %s." % animation_id)
+	if not _is_color(data.get("tint", [1.0, 1.0, 1.0, 1.0])):
+		errors.append("La teinte doit être une couleur valide (3 ou 4 nombres).")
+	if not _float_in(data.get("scale", 1.0), 0.05, 20.0):
+		errors.append("L'échelle doit être un nombre entre 0,05 et 20.")
+	if not _float_in(data.get("duration_seconds", 0.6), 0.05, 30.0):
+		errors.append("La durée doit être un nombre entre 0,05 et 30 secondes.")
+	if not _is_bool(data.get("loop", false)):
+		errors.append("Le champ loop doit être un booléen.")
+	return errors
+
+
+## Visual effect slots are optional: an empty id means "no visual effect". A non-empty id
+## must reference an existing visual_effect definition.
+static func _validate_visual_ref(pack: VoxelContentPack, data: Dictionary, key: String, label: String, errors: Array) -> void:
+	var value := _text(data.get(key, ""))
+	if value == "":
+		return
+	if pack == null or not pack.has_content(D.TYPE_VISUAL_EFFECT, value):
+		errors.append("%s introuvable : %s." % [label, value])
+
+
+# ---------------------------------------------------------------------------
 # Ability
 # ---------------------------------------------------------------------------
 
@@ -191,7 +226,7 @@ static func _validate_effects(effects, errors: Array, required: bool) -> void:
 					errors.append("%s : le nombre de statuts dissipés doit être un entier entre 1 et 10." % prefix)
 
 
-static func validate_ability(data: Dictionary, _pack: VoxelContentPack, _id: String) -> Array:
+static func validate_ability(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
 	if _text(data.get("name", "")) == "":
 		errors.append("Le nom est obligatoire.")
@@ -221,16 +256,23 @@ static func validate_ability(data: Dictionary, _pack: VoxelContentPack, _id: Str
 	if not _int_in(data.get("cooldown", 0), 0, 20):
 		errors.append("Le cooldown doit être un entier entre 0 et 20.")
 	_validate_effects(_ability_effects(data), errors, true)
+	_validate_visual_ref(pack, data, "visual_casting", "Effet visuel pendant le casting", errors)
+	_validate_visual_ref(pack, data, "visual_cast", "Effet visuel lors du casting", errors)
+	_validate_visual_ref(pack, data, "visual_projectile", "Effet visuel sur le projectile", errors)
+	_validate_visual_ref(pack, data, "visual_target_hit", "Effet visuel sur la cible (touché)", errors)
+	_validate_visual_ref(pack, data, "visual_target_instant", "Effet visuel sur la cible (instantané)", errors)
 	return errors
 
 
-static func validate_passive(data: Dictionary, _pack: VoxelContentPack, _id: String) -> Array:
+static func validate_passive(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
 	if _text(data.get("name", "")) == "":
 		errors.append("Le nom est obligatoire.")
 	if not _int_in(data.get("cooldown", 0), 0, 20):
 		errors.append("Le cooldown doit être un entier entre 0 et 20.")
 	_validate_effects(data.get("effects", []), errors, true)
+	_validate_visual_ref(pack, data, "visual_caster", "Effet visuel sur le caster", errors)
+	_validate_visual_ref(pack, data, "visual_target", "Effet visuel sur la cible", errors)
 	return errors
 
 

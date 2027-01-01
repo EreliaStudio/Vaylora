@@ -124,14 +124,15 @@ func _run() -> void:
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install registers pages on the studio")
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install is idempotent")
 	var custom_ids: Array = studio.get_custom_content_page_ids()
-	_check(custom_ids == ["entities", "abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + visual entities page are registered in order")
-	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques" and VayloraPages.passive_page_spec().get("title", "") == "Passifs", "ability/passive pages and content types are presented as Attaques and Passifs")
+	_check(custom_ids == ["entities", "abilities", "visual_effects", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + visual entities page are registered in order")
+	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques" and VayloraPages.visual_effect_page_spec().get("title", "") == "Effets visuels" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_VISUAL_EFFECT]["plural"] == "Effets visuels" and VayloraPages.passive_page_spec().get("title", "") == "Passifs", "ability/visual effect/passive pages and content types are presented as Attaques, Effets visuels and Passifs")
 	studio.open_studio()
 	await process_frame
 	var editor: VoxelCreator = studio.get_pack_editor()
 	_check(studio.is_open() and editor != null and studio.get_active_document_id() == "pack", "studio opens on the content document")
 	var expected_types := {
 		"abilities": "ability",
+		"visual_effects": "visual_effect",
 		"passives": "passive",
 		"species": "species",
 		"creatures": "creature",
@@ -161,7 +162,7 @@ func _run() -> void:
 		var popup: PopupMenu = page._document_bar.open_button.get_popup()
 		page._document_bar._populate(popup)
 		_check(popup.item_count == pack.get_content_defs(type_id).size(), "page %s Ouvrir menu lists every entry" % page_id)
-	for page_id in ["abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
+	for page_id in ["abilities", "visual_effects", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
 		_check(editor.get_page_ids().has(page_id), "creator exposes custom page %s" % page_id)
 
 	# ------------------------------------------------------------------
@@ -172,7 +173,18 @@ func _run() -> void:
 	var attack_page: VayloraFormPage = editor.get_page("abilities")
 	attack_page.select_entry("ember_spit")
 	_check(attack_page._field_nodes.has("range_shape") and attack_page._field_nodes.has("area_shape") and attack_page._field_nodes.has("line_of_sight") and attack_page._field_nodes.has("effects") and not attack_page._field_nodes.has("pattern") and not attack_page._field_nodes.has("power"), "attack page exposes range shape, LoS, area shape and effects list fields")
+	_check(attack_page._field_nodes.has("visual_casting") and attack_page._field_nodes.has("visual_cast") and attack_page._field_nodes.has("visual_projectile") and attack_page._field_nodes.has("visual_target_hit") and attack_page._field_nodes.has("visual_target_instant") and str(attack_page._field_nodes["visual_casting"]["type"]) == "content_ref" and str(attack_page._field_nodes["visual_projectile"]["field"]["content"]) == "visual_effect", "attack page exposes the 5 visual effect slots as visual effect references")
+	_check(attack_page._field_nodes.has("description") and str(attack_page._field_nodes["description"]["type"]) == "auto_description", "attack page replaces the manual description with an automatic description field")
+	var attack_cast_visual := attack_page._field_nodes["visual_cast"]["node"] as OptionButton
+	_check(attack_cast_visual != null and attack_cast_visual.item_count == pack.get_content_defs("visual_effect").size() + 1 and VoxelCreatorUi.option_value(attack_cast_visual) == "ember_spark", "attack visual slot combo lists every visual effect and selects the seeded one")
+	var attack_desc_label := _find_control(attack_page, "AutoDescription_description") as Label
+	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige 42 dégâts élémentaires") and attack_desc_label.text.contains("applique le statut burn pendant 2 tour(s)"), "automatic attack description is rendered from the effects list")
+	_check(not attack_page.set_field_value("description", "Description manuelle interdite") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 42 dégâts"), "attack auto description cannot be overwritten manually")
 	_check(attack_page._form_layout and attack_page._preview_host == null and attack_page._form_scroll != null, "attack page has no preview pane; fields live in the full-width form")
+	_check(attack_page.set_field_value("visual_projectile", "ghost_visual") and _has_error_in(pack.validate_content_entry("ability", "ember_spit"), "Effet visuel sur le projectile introuvable : ghost_visual"), "attack visual slot rejects a missing visual effect reference")
+	_check(attack_page.set_field_value("visual_projectile", "ember_projectile") and attack_page.set_field_value("visual_target_instant", "ember_impact") and pack.validate_content_entry("ability", "ember_spit").is_empty(), "attack visual slots accept existing visual effects and optional empty slots")
+	attack_page.set_field_value("visual_target_instant", "")
+	_check(str(pack.get_content_def("ability", "ember_spit").get("visual_target_instant", "x")) == "" and pack.validate_content_entry("ability", "ember_spit").is_empty(), "attack instant visual slot can be cleared back to none")
 	_check(attack_page.set_field_value("range_shape", "diagonal") and attack_page.set_field_value("line_of_sight", true) and attack_page.set_field_value("area_shape", "diagonal") and attack_page.set_field_value("area_radius", 2), "attack range/LoS/area fields are editable")
 	_check(str(pack.get_content_def("ability", "ember_spit").get("range_shape", "")) == "diagonal" and bool(pack.get_content_def("ability", "ember_spit").get("line_of_sight", false)) and str(pack.get_content_def("ability", "ember_spit").get("area_shape", "")) == "diagonal" and int(pack.get_content_def("ability", "ember_spit").get("area_radius", 0)) == 2 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "diagonal range and diagonal area-of-effect are stored and validate")
 	attack_page.set_field_value("range_shape", "single")
@@ -185,6 +197,8 @@ func _run() -> void:
 	power_spin.set_value_no_signal(50.0)
 	power_spin.value_changed.emit(50.0)
 	_check(int(pack.get_content_def("ability", "ember_spit")["effects"][0].get("power", 0)) == 50 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "editing an effect value updates the attack definition")
+	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
+	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige 50 dégâts élémentaires") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 50 dégâts"), "editing an attack effect regenerates its automatic description live")
 	power_spin = _find_control(attack_page._field_nodes["effects"]["custom"]["root"], "EffectPower_0") as SpinBox
 	power_spin.set_value_no_signal(42.0)
 	power_spin.value_changed.emit(42.0)
@@ -207,17 +221,56 @@ func _run() -> void:
 	await process_frame
 	var passive_page: VayloraFormPage = editor.get_page("passives")
 	passive_page.select_entry("ember_instinct")
-	_check(passive_page._field_nodes.has("effects") and not passive_page._field_nodes.has("trigger") and passive_page._field_nodes.has("cooldown"), "passive page exposes a timing+effect list without a single global trigger")
+	_check(passive_page._field_nodes.has("effects") and not passive_page._field_nodes.has("trigger") and passive_page._field_nodes.has("cooldown") and passive_page._field_nodes.has("visual_caster") and passive_page._field_nodes.has("visual_target") and str(passive_page._field_nodes["visual_caster"]["type"]) == "content_ref" and str(passive_page._field_nodes["visual_target"]["field"]["content"]) == "visual_effect", "passive page exposes timing+effect list without global trigger plus caster/target visual effect slots")
+	_check(passive_page._field_nodes.has("description") and str(passive_page._field_nodes["description"]["type"]) == "auto_description", "passive page replaces the manual description with an automatic description field")
+	var passive_desc_label := _find_control(passive_page, "AutoDescription_description") as Label
+	_check(passive_desc_label != null and passive_desc_label.text.contains("Après avoir infligé des dégâts") and passive_desc_label.text.contains("accorde +1 MP pendant 1 tour(s)"), "automatic passive description is rendered from the timing + effect list")
+	var passive_caster_option := passive_page._field_nodes["visual_caster"]["node"] as OptionButton
+	var passive_target_option := passive_page._field_nodes["visual_target"]["node"] as OptionButton
+	_check(passive_caster_option != null and VoxelCreatorUi.option_value(passive_caster_option) == "ember_spark" and passive_target_option != null and VoxelCreatorUi.option_value(passive_target_option) == "", "passive caster/target visual slots offer an empty none option and select seeded values")
+	_check(passive_page.set_field_value("visual_target", "ghost_visual") and _has_error_in(pack.validate_content_entry("passive", "ember_instinct"), "Effet visuel sur la cible introuvable : ghost_visual"), "passive target visual slot rejects a missing visual effect reference")
+	_check(passive_page.set_field_value("visual_target", "tide_impact") and pack.validate_content_entry("passive", "ember_instinct").is_empty(), "passive target visual slot accepts an existing visual effect")
+	passive_page.set_field_value("visual_target", "")
 	_check((pack.get_content_def("passive", "ember_instinct")["effects"] as Array).size() == 1 and str(pack.get_content_def("passive", "ember_instinct")["effects"][0].get("timing", "")) == "on_damage_dealt", "passive effects carry their own application timing")
 	var passive_effects_root: VBoxContainer = passive_page._field_nodes["effects"]["custom"]["root"]
 	var passive_timing := _find_option(passive_effects_root, "EffectTiming_0")
 	_check(passive_timing != null and _select_option(passive_timing, "on_turn_end") and str(pack.get_content_def("passive", "ember_instinct")["effects"][0].get("timing", "")) == "on_turn_end" and pack.validate_content_entry("passive", "ember_instinct").is_empty(), "passive timing dropdown edits the application moment of an effect pair")
+	passive_desc_label = _find_control(passive_page, "AutoDescription_description") as Label
+	_check(passive_desc_label != null and passive_desc_label.text.begins_with("À la fin du tour :") and str(pack.get_content_def("passive", "ember_instinct").get("description", "")).begins_with("À la fin du tour :"), "editing a passive timing regenerates its automatic description live")
 	passive_timing = _find_option(passive_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_0")
 	_select_option(passive_timing, "on_damage_dealt")
 	passive_page._on_new()
 	_check(passive_page.get_selected_id() == "passive" and pack.validate_content_entry("passive", "passive").is_empty() and str(pack.get_content_def("passive", "passive")["effects"][0].get("timing", "")) == "on_turn_start", "new passive defaults to a valid turn-start effect pair")
 	passive_page._on_delete()
 	_check(pack.get_content_defs("passive").size() == 2, "deleting the new passive restores the seeded passives")
+
+	# ------------------------------------------------------------------
+	# 1c. Visual effects page: reusable definitions + CRUD.
+	# ------------------------------------------------------------------
+	editor.open_page("visual_effects")
+	await process_frame
+	var visual_page: VayloraFormPage = editor.get_page("visual_effects")
+	visual_page.select_entry("ember_projectile")
+	_check(visual_page._field_nodes.has("model") and visual_page._field_nodes.has("animation") and visual_page._field_nodes.has("tint") and visual_page._field_nodes.has("scale") and visual_page._field_nodes.has("duration_seconds") and visual_page._field_nodes.has("loop"), "visual effects page exposes model, animation, tint, scale, duration and loop fields")
+	_check(str(visual_page._field_nodes["model"]["type"]) == "content_ref" and str(visual_page._field_nodes["animation"]["type"]) == "content_ref" and is_equal_approx(float(pack.get_content_def("visual_effect", "ember_projectile").get("duration_seconds", 0.0)), 0.55), "visual effects page fields are typed and read the seeded definition")
+	_check(visual_page.set_field_value("scale", 0.8) and is_equal_approx(float(pack.get_content_def("visual_effect", "ember_projectile").get("scale", 0.0)), 0.8) and pack.validate_content_entry("visual_effect", "ember_projectile").is_empty(), "editing visual effect scale updates the definition")
+	_check(visual_page.set_field_value("model", "missing_model") and _has_error_in(pack.validate_content_entry("visual_effect", "ember_projectile"), "Modèle introuvable : missing_model"), "visual effect page validates model references")
+	visual_page.set_field_value("model", "")
+	visual_page.set_field_value("scale", 0.45)
+	_check(visual_page.set_field_value("duration_seconds", 0.0) and _has_error_in(pack.validate_content_entry("visual_effect", "ember_projectile"), "durée"), "visual effect page validates duration bounds")
+	visual_page.set_field_value("duration_seconds", 0.55)
+	visual_page._on_new()
+	var new_visual_id := visual_page.get_selected_id()
+	_check(new_visual_id == "vfx" and pack.has_content("visual_effect", new_visual_id) and pack.validate_content_entry("visual_effect", new_visual_id).is_empty(), "new visual effect creates a valid default definition")
+	visual_page.set_field_value("name", "Effet test")
+	visual_page._on_duplicate()
+	var visual_copy_id := visual_page.get_selected_id()
+	_check(visual_copy_id == "vfx_copie" and str(pack.get_content_def("visual_effect", visual_copy_id).get("name", "")).ends_with("(copie)"), "duplicate visual effect deep-copies the definition")
+	visual_page.select_entry(new_visual_id)
+	visual_page._on_delete()
+	visual_page.select_entry(visual_copy_id)
+	visual_page._on_delete()
+	_check(pack.get_content_defs("visual_effect").size() == 11 and pack.validate().is_empty(), "deleting new visual effects restores the seeded count and clean validation")
 
 	# ------------------------------------------------------------------
 	# 2. Species page: Feat Board graph + node-mode inspector + rewards + capture/CRUD.

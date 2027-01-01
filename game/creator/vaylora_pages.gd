@@ -10,6 +10,7 @@ const D = preload("res://game/content/vaylora_defs.gd")
 static func all_page_specs() -> Array:
 	return [
 		ability_page_spec(),
+		visual_effect_page_spec(),
 		passive_page_spec(),
 		species_page_spec(),
 		creature_page_spec(),
@@ -49,7 +50,7 @@ static func _wrap(page_id: String, title: String, tooltip: String, order: int, c
 
 static func ability_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_ABILITY, "Nouvelle attaque", "ability", "Attaques")
-	config["hint"] = "Créez une attaque : type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown et une liste d'effets configurables (dégâts, soin, statut, jauge readiness, bouclier, bonus/malus, poussée, attraction, échange, dissipation)."
+	config["hint"] = "Créez une attaque : type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown, liste d'effets configurables et effets visuels par emplacement. La description est générée automatiquement à partir des effets."
 	config["new_defaults"] = {
 		"effects": [
 			{"timing": "on_hit", "type": "damage", "power": 25, "scaling_stat": "attack", "damage_type": "elemental", "accuracy": 100, "crit_allowed": true, "hits": 1},
@@ -58,7 +59,6 @@ static func ability_page_spec() -> Dictionary:
 	config["fields"] = [
 		{"key": "element", "label": "Élément", "type": "option", "choices": D.ELEMENT_CHOICES, "default": "neutral", "section": "Identité"},
 		{"key": "target_type", "label": "Ciblage", "type": "option", "choices": D.TARGET_TYPE_CHOICES, "default": "enemy"},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
 		{"key": "range_shape", "label": "Type de portée", "type": "option", "choices": D.RANGE_SHAPE_CHOICES, "default": "single", "section": "Portée et zone"},
 		{"key": "range_min", "label": "Portée min", "type": "int", "min": 0, "max": 12, "default": 0},
 		{"key": "range_max", "label": "Portée max", "type": "int", "min": 0, "max": 12, "default": 3},
@@ -76,13 +76,83 @@ static func ability_page_spec() -> Dictionary:
 			"section": "Effets",
 			"hint": "Ajoutez un ou plusieurs effets, choisissez leur type puis réglez leurs valeurs. Ils sont appliqués dans l'ordre.",
 		},
+		{
+			"key": "description",
+			"label": "Description automatique (générée depuis les effets)",
+			"type": "auto_description",
+			"default": "",
+			"default_timing": "on_hit",
+			"section": "Description",
+			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
+		},
+		{
+			"key": "visual_casting",
+			"label": "Pendant le casting — effet sur le caster",
+			"type": "content_ref",
+			"content": D.TYPE_VISUAL_EFFECT,
+			"default": "",
+			"empty_label": "(aucun effet visuel)",
+			"section": "Effets visuels",
+			"hint": "Joué sur le caster pendant qu'on a choisi l'attaque mais pas encore choisi la cible.",
+		},
+		{
+			"key": "visual_cast",
+			"label": "Lors du casting — effet sur le caster",
+			"type": "content_ref",
+			"content": D.TYPE_VISUAL_EFFECT,
+			"default": "",
+			"empty_label": "(aucun effet visuel)",
+			"hint": "Joué sur le caster quand les cibles sont choisies et que l'attaque commence.",
+		},
+		{
+			"key": "visual_projectile",
+			"label": "Sur le projectile (si applicable)",
+			"type": "content_ref",
+			"content": D.TYPE_VISUAL_EFFECT,
+			"default": "",
+			"empty_label": "(aucun effet visuel)",
+			"hint": "Joué sur le projectile lancé entre le caster et la/les cibles.",
+		},
+		{
+			"key": "visual_target_hit",
+			"label": "Sur la cible — touché (si applicable)",
+			"type": "content_ref",
+			"content": D.TYPE_VISUAL_EFFECT,
+			"default": "",
+			"empty_label": "(aucun effet visuel)",
+			"hint": "Joué sur la cible lors de l'impact du projectile.",
+		},
+		{
+			"key": "visual_target_instant",
+			"label": "Sur la cible — instantané",
+			"type": "content_ref",
+			"content": D.TYPE_VISUAL_EFFECT,
+			"default": "",
+			"empty_label": "(aucun effet visuel)",
+			"hint": "Joué directement sur la cible, sans projectile, au lancement du casting.",
+		},
 	]
-	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : portée/ligne/diagonale/cercle, LoS, zone et liste d'effets configurables", 10, config, 440)
+	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : portée/ligne/diagonale/cercle, LoS, zone, effets et effets visuels configurables", 10, config, 440)
+
+
+static func visual_effect_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_VISUAL_EFFECT, "Nouvel effet visuel", "vfx", "Effets visuels")
+	config["hint"] = "Définissez un effet visuel réutilisable (modèle et/ou animation optionnels, teinte, échelle, durée, boucle), puis associez-le aux emplacements visuels des attaques et des passifs."
+	config["fields"] = [
+		{"key": "description", "label": "Description", "type": "text", "default": "", "section": "Définition"},
+		{"key": "model", "label": "Modèle (optionnel)", "type": "content_ref", "content": "model", "default": "", "empty_label": "(aucun modèle)", "section": "Apparence", "hint": "Modèle 3D joué par l'effet (projectile, éclat, aura...). Peut rester vide pour un effet de teinte/particules sans modèle."},
+		{"key": "animation", "label": "Animation (optionnelle)", "type": "content_ref", "content": "animation", "default": "", "empty_label": "(aucune animation)"},
+		{"key": "tint", "label": "Teinte", "type": "color", "alpha": true, "default": [1.0, 1.0, 1.0, 1.0]},
+		{"key": "scale", "label": "Échelle", "type": "float", "min": 0.05, "max": 20.0, "step": 0.05, "default": 1.0},
+		{"key": "duration_seconds", "label": "Durée de lecture", "type": "float", "min": 0.05, "max": 30.0, "step": 0.05, "default": 0.6, "suffix": " s"},
+		{"key": "loop", "label": "Lecture en boucle", "type": "bool", "default": false},
+	]
+	return _wrap(D.PAGE_VISUAL_EFFECT, "Effets visuels", "Effets visuels : modèle/animation, teinte, échelle, durée et boucle", 12, config, 420)
 
 
 static func passive_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_PASSIVE, "Nouveau passif", "passive", "Passifs")
-	config["hint"] = "Créez un passif : un passif est une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...). Les passifs sont référencés comme récompenses des nœuds de Feat Board."
+	config["hint"] = "Créez un passif : une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...) et des effets visuels optionnels sur le caster et sur la cible. La description est générée automatiquement à partir des effets. Les passifs sont référencés comme récompenses des nœuds de Feat Board."
 	config["new_defaults"] = {
 		"effects": [
 			{"timing": "on_turn_start", "type": "buff", "stat": "attack", "modifier": 1.0, "duration": 2, "chance": 100},
@@ -90,7 +160,6 @@ static func passive_page_spec() -> Dictionary:
 	}
 	config["fields"] = [
 		{"key": "cooldown", "label": "Cooldown", "type": "int", "min": 0, "max": 20, "default": 0, "suffix": " tours", "section": "Passif"},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
 		{
 			"key": "effects",
 			"label": "Couples moment d'application + effet",
@@ -100,8 +169,36 @@ static func passive_page_spec() -> Dictionary:
 			"section": "Effets",
 			"hint": "Chaque entrée associe un moment d'application (début de tour, dépense d'AP/MP, lancement ou réception d'attaque, dégâts...) à un effet et ses valeurs.",
 		},
+		{
+			"key": "description",
+			"label": "Description automatique (générée depuis les effets)",
+			"type": "auto_description",
+			"default": "",
+			"default_timing": "on_turn_start",
+			"section": "Description",
+			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
+		},
+		{
+			"key": "visual_caster",
+			"label": "Sur le caster",
+			"type": "content_ref",
+			"content": D.TYPE_VISUAL_EFFECT,
+			"default": "",
+			"empty_label": "(aucun effet visuel)",
+			"section": "Effets visuels",
+			"hint": "Effet visuel joué sur la créature qui porte le passif (laisser vide si aucun effet n'est nécessaire).",
+		},
+		{
+			"key": "visual_target",
+			"label": "Sur la cible",
+			"type": "content_ref",
+			"content": D.TYPE_VISUAL_EFFECT,
+			"default": "",
+			"empty_label": "(aucun effet visuel)",
+			"hint": "Effet visuel joué sur la cible du passif (laisser vide si aucun effet n'est nécessaire).",
+		},
 	]
-	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs : liste de couples moment d'application + effet configurables", 15, config, 440)
+	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs : couples moment d'application + effet et effets visuels caster/cible configurables", 15, config, 440)
 
 
 static func species_page_spec() -> Dictionary:

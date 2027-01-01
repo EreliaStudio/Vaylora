@@ -7,7 +7,7 @@ extends VoxelCreatorSchemaPage
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
-const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects"]
+const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description"]
 
 var _feat_selected_node_id := ""
 var _active_feat_graph = null
@@ -97,7 +97,37 @@ func _inspector_scroll() -> ScrollContainer:
 	return null
 
 
+func _sync_auto_description_data() -> void:
+	if pack == null or _selected_id == "":
+		return
+	if content_type != D.TYPE_ABILITY and content_type != D.TYPE_PASSIVE:
+		return
+	var data := pack.get_content_def(content_type, _selected_id)
+	if data.is_empty():
+		return
+	var generated := _auto_description_for(data)
+	if str(data.get("description", "")) != generated:
+		data["description"] = generated
+		pack.invalidate()
+
+
+func _auto_description_for(data: Dictionary) -> String:
+	var field := _find_field("description")
+	var fallback := str(field.get("default_timing", "on_turn_start" if content_type == D.TYPE_PASSIVE else "on_hit"))
+	return D.describe_effects(data.get("effects", []), fallback)
+
+
+func _refresh_auto_description(entry: Dictionary) -> void:
+	var custom: Dictionary = entry.get("custom", {})
+	var label: Label = custom.get("label")
+	if label == null:
+		return
+	var data := get_selected_data()
+	label.text = _auto_description_for(data) if not data.is_empty() else "—"
+
+
 func _refresh_props() -> void:
+	_sync_auto_description_data()
 	super._refresh_props()
 	_sync_feat_inspector_mode()
 
@@ -109,6 +139,8 @@ func _refresh_props() -> void:
 func _default_for_field(field: Dictionary) -> Variant:
 	var field_type := str(field.get("type", "string"))
 	match field_type:
+		"auto_description":
+			return ""
 		"content_ref_list", "string_list":
 			var raw = field.get("default", [])
 			return (raw as Array).duplicate(true) if raw is Array else []
@@ -134,6 +166,23 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 				"state": _default_for_field(field),
 			}
 			return root
+		"auto_description":
+			var auto_box := Ui.vbox(4)
+			auto_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var auto_panel := PanelContainer.new()
+			auto_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			auto_box.add_child(auto_panel)
+			var auto_label := Ui.label("", "BodyLabel")
+			auto_label.name = "AutoDescription_%s" % key
+			auto_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			auto_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			auto_panel.add_child(auto_label)
+			entry["custom"] = {
+				"type": "auto_description",
+				"root": auto_box,
+				"label": auto_label,
+			}
+			return auto_box
 		"prefab_ref":
 			var prefab_row := Ui.hbox(4)
 			prefab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -192,6 +241,9 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 	if field_type == "prefab_ref":
 		_populate_prefab_option(entry, str(value) if value != null else "")
 		return
+	if field_type == "auto_description":
+		_refresh_auto_description(entry)
+		return
 	var state = value
 	match field_type:
 		"content_ref_list", "string_list":
@@ -209,6 +261,8 @@ func _set_control_enabled(entry: Dictionary, enabled: bool) -> void:
 	var field_type := str(field.get("type", "string"))
 	if not CUSTOM_FIELD_TYPES.has(field_type):
 		super._set_control_enabled(entry, enabled)
+		return
+	if field_type == "auto_description":
 		return
 	if not entry.has("custom"):
 		return
@@ -232,12 +286,29 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 			return _normalize_team_state(value, field)
 		"prefab_ref":
 			return str(value).strip_edges() if value != null else ""
+		"auto_description":
+			return str(value) if value != null else ""
 	return super._coerce_value(entry, value)
 
 
 # ---------------------------------------------------------------------------
 # Custom field rebuild dispatcher
 # ---------------------------------------------------------------------------
+
+func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool:
+	if key == "description" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
+		return false
+	var stored := super._store_field_value(key, value, sync_control)
+	if stored and key == "effects" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
+		var data := get_selected_data()
+		if not data.is_empty():
+			data["description"] = _auto_description_for(data)
+			pack.invalidate()
+		var auto_entry: Dictionary = _field_nodes.get("description", {})
+		if not auto_entry.is_empty():
+			_refresh_auto_description(auto_entry)
+	return stored
+
 
 func _rebuild_custom(entry: Dictionary) -> void:
 	var custom: Dictionary = entry.get("custom", {})

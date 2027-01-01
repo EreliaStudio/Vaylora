@@ -2,6 +2,26 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.4] — 2027-01-01
+
+- **Visual effect definitions + attack/passive slots**: new `visual_effect` content type and
+  **Effets visuels** page (`name`, `description`, optional `model` and `animation`, RGBA
+  `tint`, `scale`, `duration_seconds`, `loop`; model/animation must exist when set). Attacks
+  now expose five optional visual slots: `visual_casting` (caster while the attack is chosen
+  before targets are picked), `visual_cast` (caster once targets are chosen and casting
+  starts), `visual_projectile` (between caster and targets), `visual_target_hit` (target at
+  projectile impact) and `visual_target_instant` (target directly, without projectile).
+  Passives expose two optional slots: `visual_caster` and `visual_target`. Empty slots mean
+  no visual effect; non-empty references must exist and are validated. 11 starter visual
+  effects and seeded slot assignments were added.
+- **Automatic descriptions from effects**: attacks and passives no longer edit a manual
+  description. `VayloraDefs.describe_effect` / `describe_effects` build a French description
+  by iterating the ordered effects list (one sentence per effect prefixed by its timing);
+  builders regenerate `description` (legacy manual text ignored) and the forms show a
+  read-only `auto_description` box that refreshes live when effects/timings/values change.
+- Tests: content **130** (+16), creator **279** (+29); full suite **409 assertions** green.
+  Fresh v06 screenshots (`docs/screenshots/vaylora_creator_v06/`, 23 captures).
+
 ## [0.1.3] — 2027-01-01
 
 - **Single-view forms for attacks, passives and all non-species pages**: removed the preview

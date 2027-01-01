@@ -1,6 +1,6 @@
 class_name VayloraFeatBoardGraph
 extends Control
-## Interactive Path-of-Exile-style Feat Board graph embedded in the species preview.
+## Interactive Path-of-Exile-style Feat Board graph embedded in the species center workspace.
 ## Nodes live inside the species definition (`feat_nodes`, links = `requires`). The graph
 ## supports selection, drag-to-move (positions stored as node `pos` [x, y]), Shift+click
 ## prerequisite linking, toolbar add/delete/auto-layout via the species page, and an automatic

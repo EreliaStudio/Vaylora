@@ -2,6 +2,21 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.3] — 2027-01-01
+
+- **Single-view forms for attacks, passives and all non-species pages**: removed the preview
+  panes and right inspector from Attaques, Passifs, Créatures, IA, Combats, Arènes, Villes,
+  Biomes and Régions. Every definition field, nested list and effect now lives in the main
+  view as one full-width form (definition, name/description, range/LoS/area, effects with
+  timing/type combo boxes and value spinboxes/inputs), giving the controls the whole page. **Espèces**
+  keeps its interactive Feat Board graph workspace and node-mode inspector.
+- **Preview cleanup**: removed the tactical targeting grid, top-down prefab map and Perlin
+  height-map preview controls (`vaylora_targeting_preview.gd`, `vaylora_prefab_map.gd`,
+  `vaylora_biome_height_map.gd`); `VayloraPreviews` now only renders the species Feat Board
+  workspace. Height sampling helpers and tests remain unchanged.
+- Tests: content **114**, creator **250**; full suite **364 assertions** green.
+  Fresh v05 screenshots (`docs/screenshots/vaylora_creator_v05/`).
+
 ## [0.1.2] — 2027-01-01
 
 - **Feat Board node-mode inspector + 4 display types + rewards list**: selecting a node in

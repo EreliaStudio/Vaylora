@@ -16,7 +16,9 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
     `arenas/`, `towns/`, `biomes/`, `regions/` in the data-only pack at `user://pack`);
   - creator pages are registered through `VoxelStudio.register_content_page()` via
     `VayloraCreator.install()`; pages extend `VayloraFormPage` (itself extending the generic
-    `VoxelCreatorSchemaPage`) and previews live in `VayloraPreviews`.
+    `VoxelCreatorSchemaPage`). Non-species pages use a single full-width form in the main
+    view (no preview pane, no right inspector); species keeps its Feat Board graph workspace
+    and node-mode inspector from `VayloraPreviews`.
 - Pack content is **data-only JSON** (no code in packs) and goes through the normal pack
   save/load/hash/zip flow. Prefabs are Studio prefab JSON in `user://prefabs` (or
   `VayloraDefs.prefab_dir`); bundled seeds are in `game/seed_prefabs/`.
@@ -44,8 +46,8 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   `{type:"form", species:<species id>}`. Form nodes require circle >= 1 and a `tier` 1..8;
   unlocking a form node locks all other form nodes with tier <= (`locked_form_node_ids`).
   Selecting a graph node opens the right inspector node mode (name, 4-type combo, tier,
-  prerequisites, unlock conditions, rewards). The species preview embeds the graph editor
-  (select/drag/Shift+click link, add/delete/auto-layout).
+  prerequisites, unlock conditions, rewards). The species center workspace embeds the graph
+  editor (select/drag/Shift+click link, add/delete/auto-layout).
 - **Creature** is a unique individual (species + AI profile + unlocked feat node ids + stat
   modifiers); encounter teams reference creature ids. Builder merges all unlocked feat
   rewards (stats, attacks, passives, forms); two unlocked form nodes of the same tier are
@@ -65,8 +67,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   `height_levels`) with stairs/slope voxel palettes for transitions, and weighted
   `road_blocks` + `road_width`. Prefabs are allowed **only on sub-biomes** (`prefabs` list):
   wild-bush prefabs need `has_wild_bushes = true`, an existing `bush_marker` tag in the prefab
-  and a non-empty `bush_wild_encounters` table restricted to `wild` encounters. The biome
-  preview renders a Perlin height map and sub-biome prefab/bush tables.
+  and a non-empty `bush_wild_encounters` table restricted to `wild` encounters.
 - **Arena** requires an existing Studio interior prefab and entry marker; validation checks
   the prefab file exists and the prefab picker's `+` button opens a new prefab document.
   **Town** prefab is optional. **Biome** sub-biomes require at least one wild encounter entry
@@ -80,10 +81,10 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 114 content assertions, 251 creator assertions, starter validation, main smoke,
+  (import, 114 content assertions, 250 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
-  `vaylora_creator_v04/`) and are never overwritten; use `tools/capture.gd`.
+  `vaylora_creator_v05/`) and are never overwritten; use `tools/capture.gd`.
 - Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.
 - If the generic addon must change, make the change in `GodotVoxelFramework` first (tests,
   docs/changelog/version, commit/push there), then copy the updated addon into Vaylora.

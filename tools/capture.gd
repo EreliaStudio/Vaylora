@@ -111,19 +111,22 @@ func _run() -> void:
 					if scroll_node is ScrollContainer:
 						(scroll_node as ScrollContainer).ensure_control_visible(reveal_control)
 						await process_frame
-			if page != null and _scroll_inspector >= 0 and page._right_panel != null and page._right_panel.get_child_count() > 0:
-				var inspector_scroll_node = page._right_panel.get_child(0)
-				if inspector_scroll_node is ScrollContainer:
-					(inspector_scroll_node as ScrollContainer).scroll_vertical = _scroll_inspector
-					await process_frame
-			if page != null and _scroll_field != "" and page.has_method("_find_field"):
+			var page_scroll = null
+			if page != null:
+				page_scroll = page.get("_form_scroll")
+				if page_scroll == null and page._right_panel != null and page._right_panel.get_child_count() > 0 and page._right_panel.get_child(0) is ScrollContainer:
+					page_scroll = page._right_panel.get_child(0)
+				elif page_scroll != null and not (page_scroll is ScrollContainer):
+					page_scroll = null
+			if page != null and page_scroll != null and _scroll_inspector >= 0:
+				(page_scroll as ScrollContainer).scroll_vertical = _scroll_inspector
+				await process_frame
+			if page != null and page_scroll != null and _scroll_field != "" and page.has_method("_find_field"):
 				var field = page._find_field(_scroll_field)
 				var entry: Dictionary = page._field_nodes.get(_scroll_field, {})
-				if not field.is_empty() and not entry.is_empty() and page._right_panel != null and page._right_panel.get_child_count() > 0:
-					var scroll = page._right_panel.get_child(0)
-					if scroll is ScrollContainer and entry.has("wrapper"):
-						scroll.scroll_vertical = int((entry["wrapper"] as Control).position.y) - 8
-						await process_frame
+				if not field.is_empty() and not entry.is_empty() and entry.has("wrapper"):
+					(page_scroll as ScrollContainer).scroll_vertical = int((entry["wrapper"] as Control).position.y) - 8
+					await process_frame
 	else:
 		var scene: PackedScene = load("res://game/main.tscn")
 		var main: Node = scene.instantiate()

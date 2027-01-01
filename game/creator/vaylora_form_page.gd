@@ -14,6 +14,8 @@ var _active_feat_graph = null
 var _feat_node_mode := false
 var _feat_node_mode_box: VBoxContainer = null
 var _feat_board_species_id := ""
+var _form_layout := false
+var _form_scroll: ScrollContainer = null
 
 
 func prepare_pack(p_pack: VoxelContentPack) -> void:
@@ -23,6 +25,8 @@ func prepare_pack(p_pack: VoxelContentPack) -> void:
 
 func _build_page() -> void:
 	super._build_page()
+	if bool(page_config.get("form_layout", content_type != "species")):
+		_apply_form_first_layout()
 	if content_type == "species" and _fields_box != null:
 		var parent := _fields_box.get_parent()
 		if parent != null:
@@ -32,6 +36,65 @@ func _build_page() -> void:
 			_feat_node_mode_box.visible = false
 			parent.add_child(_feat_node_mode_box)
 			parent.move_child(_feat_node_mode_box, _fields_box.get_index())
+
+
+func _apply_form_first_layout() -> void:
+	_form_layout = true
+	if _center_box == null or _right_panel == null:
+		return
+	for index in range(_center_box.get_child_count() - 1, -1, -1):
+		var child := _center_box.get_child(index)
+		if child == _document_bar:
+			continue
+		_center_box.remove_child(child)
+		child.queue_free()
+	_preview_host = null
+	if _right_panel.get_child_count() == 0:
+		return
+	var right_scroll := _right_panel.get_child(0)
+	if not (right_scroll is ScrollContainer):
+		return
+	var right_box := (right_scroll as ScrollContainer).get_child(0)
+	if right_box == null:
+		return
+	(right_scroll as ScrollContainer).remove_child(right_box)
+	_right_panel.remove_child(right_scroll)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_bottom", 22)
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var row := Ui.hbox(0)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left_spacer := Control.new()
+	left_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(left_spacer)
+	var right_box_control: Control = right_box
+	right_box_control.custom_minimum_size.x = int(page_config.get("form_width", 820))
+	right_box_control.size_flags_horizontal = Control.SIZE_FILL
+	right_box_control.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(right_box_control)
+	var right_spacer := Control.new()
+	right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(right_spacer)
+	margin.add_child(row)
+	(right_scroll as ScrollContainer).add_child(margin)
+	(right_scroll as ScrollContainer).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(right_scroll as ScrollContainer).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_center_box.add_child(right_scroll)
+	_right_panel.visible = false
+	_form_scroll = right_scroll as ScrollContainer
+
+
+func _inspector_scroll() -> ScrollContainer:
+	if _form_scroll != null and is_instance_valid(_form_scroll):
+		return _form_scroll
+	if _right_panel != null and _right_panel.get_child_count() > 0 and _right_panel.get_child(0) is ScrollContainer:
+		return _right_panel.get_child(0) as ScrollContainer
+	return null
 
 
 func _refresh_props() -> void:
@@ -749,18 +812,16 @@ func _sync_feat_inspector_mode() -> void:
 
 
 func _scroll_inspector_to_top() -> void:
-	if _right_panel != null and _right_panel.get_child_count() > 0:
-		var inspector_scroll = _right_panel.get_child(0)
-		if inspector_scroll is ScrollContainer:
-			(inspector_scroll as ScrollContainer).scroll_vertical = 0
+	var inspector_scroll := _inspector_scroll()
+	if inspector_scroll != null:
+		inspector_scroll.scroll_vertical = 0
 
 
 func _scroll_inspector_to_feat_field() -> void:
 	var entry: Dictionary = _field_nodes.get("feat_nodes", {})
-	if _right_panel != null and _right_panel.get_child_count() > 0 and entry.has("wrapper"):
-		var inspector_scroll = _right_panel.get_child(0)
-		if inspector_scroll is ScrollContainer:
-			(inspector_scroll as ScrollContainer).scroll_vertical = maxi(0, int((entry["wrapper"] as Control).position.y) - 8)
+	var inspector_scroll := _inspector_scroll()
+	if inspector_scroll != null and entry.has("wrapper"):
+		inspector_scroll.scroll_vertical = maxi(0, int((entry["wrapper"] as Control).position.y) - 8)
 
 
 func _populate_feat_node_mode() -> void:

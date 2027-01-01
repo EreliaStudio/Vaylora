@@ -1,5 +1,5 @@
 extends SceneTree
-## Vaylora creator tests: studio page registration, previews, CRUD, nested list editors,
+## Vaylora creator tests: studio page registration, single-view forms, Feat Board graph, CRUD, nested list editors,
 ## 9-team encounter composer, prefab picker, references, validation feedback and save flow.
 
 var _passed := 0
@@ -109,16 +109,6 @@ func _first_checkbox(root: Node) -> CheckBox:
 	return null
 
 
-func _first_prefab_map(root: Node) -> VayloraPrefabMap:
-	if root is VayloraPrefabMap:
-		return root
-	for child in root.get_children():
-		var found := _first_prefab_map(child)
-		if found != null:
-			return found
-	return null
-
-
 func _run() -> void:
 	var pack_dir := "user://vaylora_test_creator_pack"
 	var prefab_dir := "user://vaylora_test_creator_prefabs"
@@ -154,7 +144,7 @@ func _run() -> void:
 	}
 
 	# ------------------------------------------------------------------
-	# 1. Every page builds, selects an entry, renders its preview and validates clean.
+	# 1. Every page builds, selects an entry, uses the expected layout and validates clean.
 	# ------------------------------------------------------------------
 	for page_id in expected_types:
 		editor.open_page(page_id)
@@ -163,7 +153,10 @@ func _run() -> void:
 		var type_id: String = expected_types[page_id]
 		_check(page is VayloraFormPage and page.content_type == type_id and page.is_built, "page %s is a built VayloraFormPage bound to %s" % [page_id, type_id])
 		_check(page.get_selected_id() != "" and pack.has_content(type_id, page.get_selected_id()), "page %s selects an existing entry" % page_id)
-		_check(page._preview_host != null and page._preview_host.get_child_count() == 1, "page %s renders its preview control" % page_id)
+		if page_id == "species":
+			_check(page._preview_host != null and page._preview_host.get_child_count() == 1, "page %s keeps its Feat Board graph workspace" % page_id)
+		else:
+			_check(page._form_layout and page._form_scroll != null and page._preview_host == null and page._right_panel != null and not page._right_panel.visible and page._fields_box.visible, "page %s uses the full-width form layout without preview" % page_id)
 		_check(str(page._validation_label.text) == "✓ Valide", "page %s shows a valid badge" % page_id)
 		var popup: PopupMenu = page._document_bar.open_button.get_popup()
 		page._document_bar._populate(popup)
@@ -179,11 +172,9 @@ func _run() -> void:
 	var attack_page: VayloraFormPage = editor.get_page("abilities")
 	attack_page.select_entry("ember_spit")
 	_check(attack_page._field_nodes.has("range_shape") and attack_page._field_nodes.has("area_shape") and attack_page._field_nodes.has("line_of_sight") and attack_page._field_nodes.has("effects") and not attack_page._field_nodes.has("pattern") and not attack_page._field_nodes.has("power"), "attack page exposes range shape, LoS, area shape and effects list fields")
-	var targeting_preview := attack_page._preview_host.find_child("AttackTargetingPreview", true, false) as VayloraTargetingPreview
-	_check(targeting_preview != null and targeting_preview.get_range_tiles().size() > 0 and targeting_preview.get_area_tiles().is_empty(), "attack preview draws the targeting grid for the current range and area")
+	_check(attack_page._form_layout and attack_page._preview_host == null and attack_page._form_scroll != null, "attack page has no preview pane; fields live in the full-width form")
 	_check(attack_page.set_field_value("range_shape", "diagonal") and attack_page.set_field_value("line_of_sight", true) and attack_page.set_field_value("area_shape", "diagonal") and attack_page.set_field_value("area_radius", 2), "attack range/LoS/area fields are editable")
-	var diagonal_preview := attack_page._preview_host.find_child("AttackTargetingPreview", true, false) as VayloraTargetingPreview
-	_check(pack.validate_content_entry("ability", "ember_spit").is_empty() and diagonal_preview != null and diagonal_preview.get_range_tiles().has(Vector2i(1, 1)) and not diagonal_preview.get_range_tiles().has(Vector2i(1, 0)) and diagonal_preview.get_area_tiles().size() > 0, "diagonal range and diagonal area-of-effect produce the expected preview tiles")
+	_check(str(pack.get_content_def("ability", "ember_spit").get("range_shape", "")) == "diagonal" and bool(pack.get_content_def("ability", "ember_spit").get("line_of_sight", false)) and str(pack.get_content_def("ability", "ember_spit").get("area_shape", "")) == "diagonal" and int(pack.get_content_def("ability", "ember_spit").get("area_radius", 0)) == 2 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "diagonal range and diagonal area-of-effect are stored and validate")
 	attack_page.set_field_value("range_shape", "single")
 	attack_page.set_field_value("line_of_sight", false)
 	attack_page.set_field_value("area_shape", "none")
@@ -518,7 +509,7 @@ func _run() -> void:
 	_check(pack.get_content_defs("ai_profile").size() == 4, "deleting the new AI profile restores the seeded count")
 
 	# ------------------------------------------------------------------
-	# 6. Arena page: prefab picker + prefab map preview.
+	# 6. Arena page: prefab picker + validation.
 	# ------------------------------------------------------------------
 	editor.open_page("arenas")
 	await process_frame
@@ -527,8 +518,7 @@ func _run() -> void:
 	var prefab_option := _find_control(arena_page, "PrefabOption_interior_prefab") as OptionButton
 	_check(prefab_option != null and prefab_option.item_count == PrefabStore.list_prefabs(VayloraDefs.prefab_dir).size() + 1, "arena prefab picker lists all Studio prefabs")
 	_check(VoxelCreatorUi.option_value(prefab_option) == "arena_ember_hall_interior", "arena prefab picker selects the seeded interior prefab")
-	var arena_map := _first_prefab_map(arena_page._preview_host)
-	_check(arena_map != null and not arena_map.prefab_data.is_empty() and arena_map.highlight_marker == "entry", "arena preview renders the interior prefab map and highlights the entry marker")
+	_check(arena_page._form_layout and arena_page._preview_host == null, "arena page uses the form layout without a prefab map preview")
 	var refresh_prefab := _find_button(arena_page, "RefreshPrefab_interior_prefab")
 	_check(refresh_prefab != null, "arena prefab picker has a refresh button")
 	var create_prefab := _find_button(arena_page, "CreatePrefab_interior_prefab")
@@ -556,8 +546,6 @@ func _run() -> void:
 	_check(arena_page.set_field_value("interior_prefab", "missing_prefab") and _has_error_in(pack.validate_content_entry("arena", "arena_ember_hall"), "Prefab intérieur introuvable : missing_prefab"), "missing prefab reference is reported by validation")
 	prefab_option = _find_control(arena_page, "PrefabOption_interior_prefab") as OptionButton
 	_check(VoxelCreatorUi.option_value(prefab_option) == "missing_prefab", "stale prefab reference stays visible in the picker")
-	arena_map = _first_prefab_map(arena_page._preview_host)
-	_check(arena_map != null and arena_map.prefab_data.is_empty(), "preview shows an empty map for a missing prefab")
 	arena_page.set_field_value("interior_prefab", "arena_ember_hall_interior")
 	_check(pack.validate_content_entry("arena", "arena_ember_hall").is_empty(), "selecting an existing prefab restores arena validity")
 	arena_page._on_new()
@@ -582,7 +570,7 @@ func _run() -> void:
 	town_page.select_entry("hearthvale")
 	var town_prefab_option := _find_control(town_page, "PrefabOption_prefab") as OptionButton
 	_check(town_prefab_option != null and VoxelCreatorUi.option_value(town_prefab_option) == "town_hearthvale_square", "town prefab picker selects the town prefab")
-	_check(_first_prefab_map(town_page._preview_host) != null, "town preview renders the town prefab map")
+	_check(town_page._form_layout and town_page._preview_host == null, "town page uses the form layout without a prefab map preview")
 	var conn_root: VBoxContainer = town_page._field_nodes["connections"]["custom"]["root"]
 	_find_button(conn_root, "AddRef_connections").pressed.emit()
 	_check(pack.get_content_def("town", "hearthvale")["connections"] == ["harbor_test"] and pack.validate_content_entry("town", "hearthvale").is_empty(), "connection picker adds an available town and validates")
@@ -603,8 +591,9 @@ func _run() -> void:
 	biome_page.select_entry("verdant_meadow")
 	_check(biome_page._field_nodes.has("strata") and biome_page._field_nodes["strata"]["type"] == "list" and biome_page._field_nodes.has("perlin_layers") and biome_page._field_nodes["perlin_layers"]["type"] == "list" and biome_page._field_nodes.has("height_step") and biome_page._field_nodes.has("base_height") and biome_page._field_nodes.has("height_levels"), "biome page exposes geological strata, Perlin layers and height tier fields")
 	_check(biome_page._field_nodes["stairs_voxels"]["type"] == "content_ref_list" and biome_page._field_nodes["slope_voxels"]["type"] == "content_ref_list" and biome_page._field_nodes.has("road_blocks") and biome_page._field_nodes.has("road_width"), "biome page exposes stairs/slopes voxel lists and road block settings")
-	var biome_height_map := biome_page._preview_host.find_child("BiomeHeightMap", true, false) as VayloraBiomeHeightMap
-	_check(biome_height_map != null and biome_height_map.get_levels().size() == 22 and biome_height_map.get_level_heights() == [8, 13, 18, 23], "biome preview renders the Perlin height map with 5-voxel tiers")
+	var biome_sampling: Dictionary = pack.build_content("biome", "verdant_meadow")
+	var sampled_grid := VayloraContent.sample_biome_level_grid(biome_sampling, 56, 22, 4.0, 0.0, 0.0, 1337)
+	_check(biome_page._form_layout and biome_page._preview_host == null and sampled_grid.size() == 22 and VayloraContent.biome_level_heights(biome_sampling) == [8, 13, 18, 23], "biome page uses the form layout and height sampling still exposes 5-voxel tiers")
 	var strata_root: VBoxContainer = biome_page._field_nodes["strata"]["custom"]["root"]
 	_check(strata_root.get_child_count() == 4, "biome renders 3 strata cards + add button")
 	_find_button(strata_root, "AddList_strata").pressed.emit()

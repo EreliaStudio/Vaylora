@@ -1,7 +1,8 @@
 class_name VayloraPages
 extends RefCounted
 ## Creator page descriptors for every Vaylora content type. Registered on VoxelStudio via
-## VayloraCreator.install(); each page uses VayloraFormPage + VayloraPreviews.
+## VayloraCreator.install(); each page uses VayloraFormPage. Non-species pages are a single
+## full-width form; species adds the Feat Board graph workspace from VayloraPreviews.
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
@@ -21,7 +22,7 @@ static func all_page_specs() -> Array:
 	]
 
 
-static func _common(content_type: String, default_name: String, id_prefix: String, title: String, preview: Callable) -> Dictionary:
+static func _common(content_type: String, default_name: String, id_prefix: String, title: String) -> Dictionary:
 	return {
 		"content_type": content_type,
 		"default_name": default_name,
@@ -30,7 +31,7 @@ static func _common(content_type: String, default_name: String, id_prefix: Strin
 		"new_tooltip": "Nouveau : %s" % title.to_lower(),
 		"duplicate_tooltip": "Dupliquer",
 		"delete_tooltip": "Supprimer",
-		"preview": preview,
+		"preview": VayloraPreviews.species_preview if content_type == D.TYPE_SPECIES else Callable(),
 	}
 
 
@@ -47,7 +48,7 @@ static func _wrap(page_id: String, title: String, tooltip: String, order: int, c
 
 
 static func ability_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_ABILITY, "Nouvelle attaque", "ability", "Attaques", VayloraPreviews.ability_preview)
+	var config := _common(D.TYPE_ABILITY, "Nouvelle attaque", "ability", "Attaques")
 	config["hint"] = "Créez une attaque : type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown et une liste d'effets configurables (dégâts, soin, statut, jauge readiness, bouclier, bonus/malus, poussée, attraction, échange, dissipation)."
 	config["new_defaults"] = {
 		"effects": [
@@ -80,7 +81,7 @@ static func ability_page_spec() -> Dictionary:
 
 
 static func passive_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_PASSIVE, "Nouveau passif", "passive", "Passifs", VayloraPreviews.passive_preview)
+	var config := _common(D.TYPE_PASSIVE, "Nouveau passif", "passive", "Passifs")
 	config["hint"] = "Créez un passif : un passif est une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...). Les passifs sont référencés comme récompenses des nœuds de Feat Board."
 	config["new_defaults"] = {
 		"effects": [
@@ -104,7 +105,7 @@ static func passive_page_spec() -> Dictionary:
 
 
 static func species_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèces", VayloraPreviews.species_preview)
+	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèces")
 	config["hint"] = "Une espèce porte ses statistiques de base, son attaque de base, ses conditions de capture tactiques et tout son Feat Board (graphe de nœuds : Passif, Capacité, Statistique, Nouvelle forme avec conditions de déblocage et liste de récompenses, tier de forme verrouillant les formes de tier <=)."
 	config["new_defaults"] = {
 		"base_form": "Nouvelle espèce",
@@ -208,7 +209,7 @@ static func species_page_spec() -> Dictionary:
 
 
 static func creature_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_CREATURE, "Nouvelle créature", "creature", "Créatures", VayloraPreviews.creature_preview)
+	var config := _common(D.TYPE_CREATURE, "Nouvelle créature", "creature", "Créatures")
 	config["hint"] = "Une créature unique configure un individu : espèce, profil d'IA, nœuds du Feat Board déjà débloqués et ajustements de statistiques. Les équipes des combats référencent ces créatures uniques."
 	config["fields"] = [
 		{"key": "species", "label": "Espèce", "type": "content_ref", "content": D.TYPE_SPECIES, "default": "", "section": "Identité"},
@@ -239,7 +240,7 @@ static func creature_page_spec() -> Dictionary:
 
 
 static func ai_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_AI, "Nouvelle IA", "ai", "IA", VayloraPreviews.ai_preview)
+	var config := _common(D.TYPE_AI, "Nouvelle IA", "ai", "IA")
 	config["hint"] = "Un profil d'IA décrit une politique tactique réutilisable par plusieurs créatures uniques : ciblage, déplacement, réserves d'AP/MP, readiness, capture et règles d'attaque."
 	config["fields"] = [
 		{"key": "archetype", "label": "Archétype", "type": "option", "choices": D.AI_ARCHETYPE_CHOICES, "default": "aggressive", "section": "Identité"},
@@ -282,7 +283,7 @@ static func ai_page_spec() -> Dictionary:
 
 
 static func encounter_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_ENCOUNTER, "Nouveau combat", "encounter", "Combats", VayloraPreviews.encounter_preview)
+	var config := _common(D.TYPE_ENCOUNTER, "Nouveau combat", "encounter", "Combats")
 	config["hint"] = "Un combat sert aux rencontres sauvages, aux dresseurs, aux champions d'arène et à la Ligue. Composez chacune des 9 équipes (maximum 6 créatures uniques par équipe)."
 	config["new_defaults"] = {"teams": D.empty_teams()}
 	config["fields"] = [
@@ -311,7 +312,7 @@ static func encounter_page_spec() -> Dictionary:
 
 
 static func arena_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_ARENA, "Nouvelle arène", "arena", "Arènes", VayloraPreviews.arena_preview)
+	var config := _common(D.TYPE_ARENA, "Nouvelle arène", "arena", "Arènes")
 	config["hint"] = "Une arène relie un badge, un champion, une ville et un prefab intérieur créé dans un document Prefab du Studio (marqueur d'entrée inclus)."
 	config["fields"] = [
 		{"key": "town", "label": "Ville", "type": "content_ref", "content": D.TYPE_TOWN, "default": "", "section": "Localisation et champion"},
@@ -331,7 +332,7 @@ static func arena_page_spec() -> Dictionary:
 
 
 static func town_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_TOWN, "Nouvelle ville", "town", "Villes", VayloraPreviews.town_preview)
+	var config := _common(D.TYPE_TOWN, "Nouvelle ville", "town", "Villes")
 	config["hint"] = "Une ville fournit le soin complet, l'accès à la réserve, les connexions de routes, et peut porter une arène et un prefab de ville."
 	config["fields"] = [
 		{"key": "biome", "label": "Biome", "type": "content_ref", "content": D.TYPE_BIOME, "default": "", "section": "Localisation"},
@@ -359,7 +360,7 @@ static func town_page_spec() -> Dictionary:
 
 
 static func biome_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_BIOME, "Nouveau biome", "biome", "Biomes", VayloraPreviews.biome_preview)
+	var config := _common(D.TYPE_BIOME, "Nouveau biome", "biome", "Biomes")
 	config["hint"] = "Un biome définit ses strates géologiques, ses couches de Perlin pour la hauteur (paliers de 5 voxels par défaut avec escaliers et pentes), ses blocs de route, puis ses sous-biomes avec leurs combats sauvages et leurs prefabs (dont les buissons à rencontres sauvages)."
 	var default_perlin := {"seed_offset": 0, "frequency": 0.02, "octaves": 2, "persistence": 0.5, "lacunarity": 2.0, "weight": 1.0, "offset": 0.0}
 	var default_sub_biome := {
@@ -531,7 +532,7 @@ static func biome_page_spec() -> Dictionary:
 
 
 static func region_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_REGION, "Nouvelle région", "region", "Régions", VayloraPreviews.region_preview)
+	var config := _common(D.TYPE_REGION, "Nouvelle région", "region", "Régions")
 	config["hint"] = "Une région finie regroupe une ville de départ, des villes, des biomes, des arènes et des régions voisines."
 	config["new_defaults"] = {"seed": 2027, "order_index": 1}
 	config["fields"] = [

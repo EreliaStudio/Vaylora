@@ -3,8 +3,10 @@
 All Vaylora content is authored inside the embedded Voxel Studio (run the project; F7 toggles
 the Studio). Each Vaylora page is a `VayloraFormPage` (declarative fields + custom nested
 editors) registered on the Studio by `VayloraCreator.install()`. Pages share the standard
-document bar (**Ouvrir …**, new, duplicate, delete), live validation badge, and a center
-preview panel.
+document bar (**Ouvrir …**, new, duplicate, delete) and live validation badge. Every page
+except **Espèces** is a single full-width form in the main view (fields, spinboxes, combo
+boxes, lists and nested editors; no preview pane, no right inspector). **Espèces** keeps the
+interactive Feat Board graph workspace and the right inspector node mode.
 
 Content lives in JSON files inside the data-only pack (`user://pack/<folder>/<id>.json`).
 Saving in the Studio persists all registered custom folders, updates the pack content hash,
@@ -24,7 +26,7 @@ extensions in `game/creator/vaylora_form_page.gd`:
 | `content_ref_list` | Array of content ids | Rows with a content dropdown + remove; add button appends the first unused entry of `content`. Stale ids stay visible and are flagged by validation. |
 | `team_picker` | Array of 9 `{creatures: [creature_id]}` | Encounter composer: one card per team tier (0…8 badges), up to 6 creature slots, add/remove/clear/copy team 1/copy team 1 to all/clear all. |
 | `prefab_ref` | Prefab id string | Dropdown listing Studio prefabs from the prefab directory with a refresh button (and optional `+` create-prefab button); stale ids stay visible until fixed. |
-| `feat_board` | Array of feat node objects (species `feat_nodes`) | Embedded PoE-style graph editor: species-mode summary/selector, node-mode inspector (name, 4-type combo, tier, prerequisites, unlock conditions, rewards), interactive graph in species preview (click opens node, drag moves, Shift+click links, add/delete/auto-layout). |
+| `feat_board` | Array of feat node objects (species `feat_nodes`) | Embedded PoE-style graph editor: species-mode summary/selector, node-mode inspector (name, 4-type combo, tier, prerequisites, unlock conditions, rewards), interactive graph in the species workspace (click opens node, drag moves, Shift+click links, add/delete/auto-layout). |
 | `effects` | Array of effect objects | Dynamic effects list editor: add/remove effects, choose timing + effect type, then edit that type's values. Used by attacks and passives. |
 
 Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(id)`,
@@ -100,7 +102,7 @@ Effects lists allow at most 16 entries; attacks and passives require at least on
 A passive is a list of **application moment (timing) + effect** pairs. Fields: `name`,
 `description`, `cooldown` (0–20), `effects` (>= 1). Each effect has its own `timing` and
 type/values per the effect schema. Passives are referenced by Feat Board passive rewards
-(`rewards[].passive` must exist). Page preview lists each pair as "moment → effect".
+(`rewards[].passive` must exist). Each pair is edited in the page form as a timing combo + effect type combo + type-specific values.
 
 ### `ability` — Attaques
 
@@ -110,8 +112,7 @@ Fields: `name`, `description`, `element`, `target_type`, `range_shape`
 `line_of_sight` (LoS), `area_shape` (none/circle/line/diagonal/cone/cross), `area_radius`
 (0–6; must be >= 1 when `area_shape != none`), `ap_cost` (0–10), `cooldown` (0–20), and
 `effects` (>= 1, ordered list). Legacy single-kind ability fields are migrated to a legacy
-effects list by validators/builders. The preview shows a tactical targeting grid (range
-tiles, LoS line, AoE overlay) and effect lines with their timings.
+effects list by validators/builders. Range shape, LoS, area shape/radius and every effect are edited directly in the full-width form (no preview, no side inspector).
 
 ### `species` — Espèces
 
@@ -153,7 +154,7 @@ Fields: `name`, `description`, `base_form`, `element`, `role`, `rarity` (1–5),
     rewards editor (add/remove/change reward type with type-specific controls), id/circle
     and description at the bottom. Blank click on the graph clears selection and returns to
     species mode; "Retour à l'espèce" does the same while keeping selection.
-  - **Graph editor** (species preview): radial auto-layout (circle 0 center, outer rings
+  - **Graph editor** (species center workspace): radial auto-layout (circle 0 center, outer rings
     ordered by parent angle; glyphs P/C/S/F and colors by kind); click opens node, drag moves
     (bakes `pos` for all nodes), Shift+click adds/removes a prerequisite (cycles refused),
     toolbar adds a node attached to the selection, deletes the selected node (children links
@@ -295,15 +296,15 @@ importer only fills missing files so user-edited prefabs are preserved).
   builders/helpers (attack effects/timing normalization, passive pairs, Feat Board rewards/
   tier locks/cycles/positions, biome strata/Perlin/height/roads/bush prefabs, 5-voxel height
   sampling), save/reload/hash/zip, negative validation per type.
-- `tests/creator_test.gd` — **251** assertions: Studio page registration, all page previews,
-  attack targeting/LoS/area + targeting grid, effects editor add/remove/type/timing/value
-  edits, passive timing+effect editing, Feat Board graph editor + node-mode inspector (name,
-  4-type combo, tier, conditions, rewards add/type change/remove, form tier locks, links/
-  cycle refusal, positions/auto-layout), capture conditions, 9-team encounter composer and
-  CRUD rules, creature feat references, AI rules ordering, arena prefab picker/map + direct
-  prefab document creation, town connections, biome strata/Perlin height map/stairs/slopes/
-  roads and nested wild tables + prefab/bush lists, region reference lists, save/close
-  lifecycle.
+- `tests/creator_test.gd` — **250** assertions: Studio page registration, single full-width
+  form layout without previews/inspector (except species graph workspace), attack
+  targeting/LoS/area fields, effects editor add/remove/type/timing/value edits, passive
+  timing+effect editing, Feat Board graph editor + node-mode inspector (name, 4-type combo,
+  tier, conditions, rewards add/type change/remove, form tier locks, links/cycle refusal,
+  positions/auto-layout), capture conditions, 9-team encounter composer and CRUD rules,
+  creature feat references, AI rules ordering, arena prefab picker + direct prefab document
+  creation, town connections, biome strata/Perlin sampling/stairs/slopes/roads and nested
+  wild tables + prefab/bush lists, region reference lists, save/close lifecycle.
 - `tools/validate.gd` — validates a fresh seeded pack and prints a JSON report (counts,
   prefabs, snapshot types, hash, errors).
 - `tools/capture.gd` — captures reproducible Studio page screenshots into a new folder

@@ -1,6 +1,6 @@
 # Vaylora
 
-**v0.1.2 — content creator foundation.** Vaylora is a single-player creature-collection tactical
+**v0.1.3 — content creator foundation.** Vaylora is a single-player creature-collection tactical
 RPG built on [Godot Voxel Framework](https://github.com/EreliaStudio/GodotVoxelFramework)
 (addon v0.50.1). The repository contains the Godot 4.8 project, the generic framework addon
 under `addons/voxel_framework/`, and the Vaylora game/content-creator layer under `game/`.
@@ -23,7 +23,7 @@ the gameplay runtime (region generation, tile exploration, combat loop, saves) c
 # Run the content creator (Godot 4.8; opens the Voxel Studio directly, F7 toggles it)
 /home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 --path .
 
-# Full headless validation (import, 365 assertions, starter pack validation, main smoke)
+# Full headless validation (import, 364 assertions, starter pack validation, main smoke)
 GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh
 ```
 
@@ -39,15 +39,15 @@ All Vaylora content lives in custom folders of the data-only pack (`user://pack/
 
 | Page (Studio tab) | Content type / folder | What it defines |
 | --- | --- | --- |
-| **Attaques** | `ability` / `abilities/` | Attack design: element, target type, **range shape** (single/line/diagonal/circle/cone/cross), range min/max, **LoS required**, **area shape** (none/circle/line/diagonal/cone/cross) + radius/size, AP cost, cooldown and an ordered **effects list** (each effect has a **timing** + type + values). Effect types: damage (power, scaling, damage type, accuracy, crit, hits), heal, status (status id, duration, chance), gauge readiness (seconds/percent), shield, buff/debuff (stat, modifier, duration, chance), push/pull, swap, cleanse. Preview includes a tactical targeting grid showing range, LoS and AoE. |
-| **Passifs** | `passive` / `passives/` | Passive = a list of **application moment (timing) + effect** pairs: cooldown, description and effects list. Timings include turn start/end, AP/MP spend, attack cast/received, cast/hit, damage dealt/taken, heal, status, enemy KO, ally damaged, low HP and capture ready. Reusable as Feat Board passive rewards. |
+| **Attaques** | `ability` / `abilities/` | Attack design: element, target type, **range shape** (single/line/diagonal/circle/cone/cross), range min/max, **LoS required**, **area shape** (none/circle/line/diagonal/cone/cross) + radius/size, AP cost, cooldown and an ordered **effects list** (each effect has a **timing** + type + values). Effect types: damage (power, scaling, damage type, accuracy, crit, hits), heal, status (status id, duration, chance), gauge readiness (seconds/percent), shield, buff/debuff (stat, modifier, duration, chance), push/pull, swap, cleanse. Everything is edited in one full-width form (spinboxes, combo boxes, lists), with no preview or side inspector. |
+| **Passifs** | `passive` / `passives/` | Passive = a list of **application moment (timing) + effect** pairs: cooldown, description and effects list. Timings include turn start/end, AP/MP spend, attack cast/received, cast/hit, damage dealt/taken, heal, status, enemy KO, ally damaged, low HP and capture ready. Edited in the same single full-width form, with no preview or side inspector. Reusable as Feat Board passive rewards. |
 | **Espèces** | `species` / `species/` | Species identity, base stats (HP/AP/MP/readiness seconds/attack/defense/crit), visual entity + tint, base attack, **capture conditions** (all listed conditions must hold), and the full **Feat Board embedded directly in the species** (acyclic Path-of-Exile-style graph with clickable/draggable nodes, prerequisite links, cycle checks, radial auto-layout/manual positions). Selecting a node switches the right inspector to **node mode**: name text input, **4-type combo** (Passif / Capacité / Statistique / Nouvelle forme, cosmetic graph display type), form **tier** (unlocking a form tier locks all form nodes with tier ≤), prerequisite rows, **unlock conditions** and a **rewards list** (multiple rewards per node: passive ref, attack, stat + modifier one per stat, or new form species). |
 | **Créatures** | `creature` / `creatures/` | One **unique creature individual**: species, AI profile, unlocked Feat Board node ids, stat modifiers (HP/attack/defense/AP/MP/readiness), visual scale and tint, combat role (wild/trainer/champion/league/ace). Encounter teams reference these unique creatures. |
 | **IA** | `ai_profile` / `ai_profiles/` | Reusable tactical AI profile: archetype (aggressive/defensive/support/controller/opportunist/scripted), target policy, movement policy, preferred range, AP/MP reserves, aggression/caution, focus fire, terrain use, end-turn adjacency, readiness behavior, capture behavior, flee HP %, fallback action, and prioritized ability rules (ability, priority, condition, threshold). |
 | **Combats** | `encounter` / `encounters/` | Wild battle, trainer, arena champion, League elite or League champion. Works for every kind with the same **9-team composer** (up to 6 unique creatures per team, statuses shown per team). Optional trainer name/title, arena/town references, badge id, intro text, flee flag. |
-| **Arènes** | `arena` / `arenas/` | Arena badge id/name, town, biome, champion encounter, theme color, music, order, **required interior prefab** (the arena building interior is a Studio prefab; picker + `+` button to create a new prefab document + refresh) + entry marker, optional exterior prefab. Preview shows a top-down map of the prefab with markers. |
-| **Villes** | `town` / `towns/` | Town biome, arena, optional town prefab + spawn marker, heal and reserve services, theme color, music, order, route connections to other towns. Preview shows the town prefab map. |
-| **Biomes** | `biome` / `biomes/` | Climate (temperature, humidity, weather, surface voxel, grass tint, tree density), **ordered geological strata** (name, voxel, thickness; `0` = infinite last layer), **Perlin height layers** (seed offset, frequency, octaves, persistence, lacunarity, weight, offset), base height, number of height tiers and **`height_step` (5 voxels/tier by default → heights 8 / 13 / 18 / 23)**, **stairs and slope voxel palettes** for level transitions, **road width + weighted road blocks**, and **sub-biomes**. Each sub-biome has id/name, weight, badge range, encounter rate, optional surface override, its own **wild encounter table** (wild encounters only, weight, badges, time, weather) and a **prefab list** (prefab, placement weight, `has_wild_bushes`, `bush_marker`, `bush_wild_encounters` restricted to wild encounters; the prefab must contain the bush marker). Preview shows a 5-voxel Perlin height map with transition edges, strata, road blocks, sub-biome wild chances and prefab/bush tables. |
+| **Arènes** | `arena` / `arenas/` | Arena badge id/name, town, biome, champion encounter, theme color, music, order, **required interior prefab** (the arena building interior is a Studio prefab; picker + `+` button to create a new prefab document + refresh) + entry marker, optional exterior prefab. |
+| **Villes** | `town` / `towns/` | Town biome, arena, optional town prefab + spawn marker, heal and reserve services, theme color, music, order, route connections to other towns. |
+| **Biomes** | `biome` / `biomes/` | Climate (temperature, humidity, weather, surface voxel, grass tint, tree density), **ordered geological strata** (name, voxel, thickness; `0` = infinite last layer), **Perlin height layers** (seed offset, frequency, octaves, persistence, lacunarity, weight, offset), base height, number of height tiers and **`height_step` (5 voxels/tier by default → heights 8 / 13 / 18 / 23)**, **stairs and slope voxel palettes** for level transitions, **road width + weighted road blocks**, and **sub-biomes**. Each sub-biome has id/name, weight, badge range, encounter rate, optional surface override, its own **wild encounter table** (wild encounters only, weight, badges, time, weather) and a **prefab list** (prefab, placement weight, `has_wild_bushes`, `bush_marker`, `bush_wild_encounters` restricted to wild encounters; the prefab must contain the bush marker). |
 | **Régions** | `region` / `regions/` | Finite region: start town, seed, order, towns, biomes, arenas and neighboring regions. |
 
 The framework's generic **Entités** page is also installed (`VoxelVisualKit`) so species can
@@ -81,8 +81,7 @@ Every encounter (wild, trainer, champion, League) has exactly 9 team tiers:
 2. Back in **Arènes**, pick the saved prefab in **Prefab intérieur du bâtiment** (the refresh
    button re-lists prefabs without leaving the page) and set the entry marker tag (default
    `entry`). Validation rejects an arena without an existing interior prefab.
-3. Validation reports missing prefabs; the preview draws the top-down block map and highlights
-   the configured entry marker.
+3. Validation reports missing prefabs and marker tags directly in the form badge and validation list.
 
 ### Starter content
 
@@ -114,7 +113,7 @@ stairs/slopes, weighted road blocks, wild tables and wild-bush prefab lists), 1 
   `biome_level_heights()` returns the tier Y values and `choose_level_transition()` picks a
   stairs or slope voxel with the rise in voxels for a level edge.
 - `VayloraDefs.prefab_dir` (default `user://prefabs`) is the prefab directory used by
-  validation and previews; override it in tests/tools.
+  validation and prefab pickers; override it in tests/tools.
 
 ## Creator architecture & extending
 
@@ -132,15 +131,12 @@ game/
     vaylora_form_page.gd     VoxelCreatorSchemaPage extension: nested lists, reference lists,
                              string lists, 9-team composer, prefab picker and Feat Board graph field
     vaylora_feat_board_graph.gd  interactive PoE-style Feat Board tree (nodes, links, drag, auto-layout)
-    vaylora_biome_height_map.gd  Perlin height sample preview (5-voxel tiers + transition edges)
-    vaylora_targeting_preview.gd tactical targeting grid (range shapes, LoS, AoE)
-    vaylora_previews.gd      center previews for every page
-    vaylora_prefab_map.gd    top-down prefab block/marker preview control
+    vaylora_previews.gd      species Feat Board center workspace (only remaining center pane)
     vaylora_pages.gd         page descriptors/fields for the ten pages
     vaylora_creator.gd       installs all pages on VoxelStudio + visual entity page
   seed_prefabs/              bundled arena/town prefab JSON copied to user://prefabs
 starter_pack/                framework sample assets + Vaylora starter pack manifest
-tests/                       content_test.gd (114), creator_test.gd (251)
+tests/                       content_test.gd (114), creator_test.gd (250)
 tools/                       validate.gd, capture.gd
 scripts/test.sh              full headless validation
 docs/                        screenshots + CONTENT_CREATOR.md field reference
@@ -148,40 +144,42 @@ docs/                        screenshots + CONTENT_CREATOR.md field reference
 
 To add a new Vaylora content type: declare its id/folder/labels in `vaylora_defs.gd`, add a
 validator in `vaylora_validators.gd` and optional builder in `vaylora_builders.gd`, register
-its schema in `VayloraContent.content_schemas()`, add its page fields/preview in
-`vaylora_pages.gd` / `vaylora_previews.gd`, and seed example data if useful. No addon change
-is required. See [docs/CONTENT_CREATOR.md](docs/CONTENT_CREATOR.md) for the complete field
+its schema in `VayloraContent.content_schemas()`, add its page fields in
+`vaylora_pages.gd` (full-width form by default), and seed example data if useful. No addon
+change is required. See [docs/CONTENT_CREATOR.md](docs/CONTENT_CREATOR.md) for the complete field
 and validation reference.
 
 ## Screenshots
 
-Fresh captures are stored in `docs/screenshots/vaylora_creator_v04/` (never overwritten; older `v02/`/`v03/` are kept as previous milestones):
+Fresh captures are stored in `docs/screenshots/vaylora_creator_v05/` (never overwritten; older `v02/`/`v03/`/`v04/` are kept as previous milestones):
 
 | | |
 | --- | --- |
-| ![Launcher](docs/screenshots/vaylora_creator_v04/01_launcher.png) | ![Espèces](docs/screenshots/vaylora_creator_v04/02_especes.png) |
+| ![Launcher](docs/screenshots/vaylora_creator_v05/01_launcher.png) | ![Espèces — Feat Board en graphe (arbre de déblocage)](docs/screenshots/vaylora_creator_v05/02_especes.png) |
 | Launcher | Espèces — Feat Board en graphe (arbre de déblocage) |
-| ![Espèces — mode nœud](docs/screenshots/vaylora_creator_v04/13_especes_node_mode.png) | ![Espèces — récompenses](docs/screenshots/vaylora_creator_v04/13b_especes_node_rewards.png) |
-| Espèces — inspecteur en mode nœud (nom, type, prérequis, conditions) | Espèces — liste de récompenses multiples du nœud |
-| ![Attaques](docs/screenshots/vaylora_creator_v04/10_attaques.png) | ![Attaques — effets](docs/screenshots/vaylora_creator_v04/10b_attaques_effets.png) |
-| Attaques — portée/LoS/zone et grille de ciblage | Attaques — éditeur de effets (timing + type + valeurs) |
-| ![Passifs](docs/screenshots/vaylora_creator_v04/14_passifs.png) | ![Passifs — effets](docs/screenshots/vaylora_creator_v04/14b_passifs_effets.png) |
-| Passifs — couples moment d'application + effet | Passifs — édition des valeurs d'un effet |
-| ![Biomes — relief](docs/screenshots/vaylora_creator_v04/08_biomes_relief.png) | ![Biomes — sous-biomes et prefabs](docs/screenshots/vaylora_creator_v04/08b_biomes_sous_biomes_prefabs.png) |
-| Biomes — strates, Perlin et paliers de 5 voxels | Biomes — sous-biomes, combats et prefabs à buissons sauvages |
-| ![Combat — 9 équipes](docs/screenshots/vaylora_creator_v04/05_combats_9_equipes.png) | ![Combat — éditeur d'équipes](docs/screenshots/vaylora_creator_v04/11_combats_editeur_equipes.png) |
-| Combats — les 9 équipes | Combats — éditeur des 9 équipes (panneau de droite) |
-| ![Arènes](docs/screenshots/vaylora_creator_v04/06_arenes_prefab.png) | ![Arène — prefab intérieur](docs/screenshots/vaylora_creator_v04/12_arenes_prefab_editeur.png) |
-| Arènes — prefab intérieur + carte | Arènes — sélecteur de prefab intérieur (créer / actualiser) |
-| ![Créatures](docs/screenshots/vaylora_creator_v04/03_creatures.png) | ![IA](docs/screenshots/vaylora_creator_v04/04_ia.png) |
-| Créatures uniques — stats effectives + Feat Board débloqué | IA — politiques et règles d'attaque |
-| ![Villes](docs/screenshots/vaylora_creator_v04/07_villes.png) | ![Régions](docs/screenshots/vaylora_creator_v04/09_regions.png) |
-| Villes — services, prefab, connexions | Régions |
+| ![Espèces — mode nœud (nom, type, prérequis, conditions)](docs/screenshots/vaylora_creator_v05/13_especes_node_mode.png) | ![Espèces — liste de récompenses multiples du nœud](docs/screenshots/vaylora_creator_v05/13b_especes_node_rewards.png) |
+| Espèces — mode nœud (nom, type, prérequis, conditions) | Espèces — liste de récompenses multiples du nœud |
+| ![Attaques — formulaire unique : définition, portée/LoS/zone](docs/screenshots/vaylora_creator_v05/10_attaques.png) | ![Attaques — effets dans la vue principale (timing, type, valeurs)](docs/screenshots/vaylora_creator_v05/10b_attaques_effets.png) |
+| Attaques — formulaire unique : définition, portée/LoS/zone | Attaques — effets dans la vue principale (timing, type, valeurs) |
+| ![Passifs — définition et effets dans la vue principale](docs/screenshots/vaylora_creator_v05/14_passifs.png) | ![Passifs — couples moment d'application + effet](docs/screenshots/vaylora_creator_v05/14b_passifs_effets.png) |
+| Passifs — définition et effets dans la vue principale | Passifs — couples moment d'application + effet |
+| ![Biomes — strates géologiques](docs/screenshots/vaylora_creator_v05/08_biomes_strates.png) | ![Biomes — couches Perlin et paliers de 5 voxels](docs/screenshots/vaylora_creator_v05/08c_biomes_perlin_5voxels.png) |
+| Biomes — strates géologiques | Biomes — couches Perlin et paliers de 5 voxels |
+| ![Biomes — sous-biomes, combats sauvages et prefabs](docs/screenshots/vaylora_creator_v05/08b_biomes_sous_biomes.png) | ![Combats — fiche du champion](docs/screenshots/vaylora_creator_v05/05_combats.png) |
+| Biomes — sous-biomes, combats sauvages et prefabs | Combats — fiche du champion |
+| ![Combats — éditeur des 9 équipes](docs/screenshots/vaylora_creator_v05/11_combats_equipes.png) | ![Arènes — prefab intérieur (sélecteur, créer, actualiser)](docs/screenshots/vaylora_creator_v05/12_arenes_prefab.png) |
+| Combats — éditeur des 9 équipes | Arènes — prefab intérieur (sélecteur, créer, actualiser) |
+| ![Arènes — badge, champion, ville, prefab](docs/screenshots/vaylora_creator_v05/06_arenes.png) | ![Villes — services, prefab, connexions](docs/screenshots/vaylora_creator_v05/07_villes.png) |
+| Arènes — badge, champion, ville, prefab | Villes — services, prefab, connexions |
+| ![Créatures uniques — espèce, IA, Feat Board débloqué](docs/screenshots/vaylora_creator_v05/03_creatures.png) | ![IA — politiques et règles d'attaque](docs/screenshots/vaylora_creator_v05/04_ia.png) |
+| Créatures uniques — espèce, IA, Feat Board débloqué | IA — politiques et règles d'attaque |
+| ![Régions — ville de départ, villes, biomes, arènes](docs/screenshots/vaylora_creator_v05/09_regions.png) |  |
+| Régions — ville de départ, villes, biomes, arènes |  |
 
 ## Validation
 
 - `scripts/test.sh` — addon generic check, import, `tests/content_test.gd` (**114** assertions),
-  `tests/creator_test.gd` (**251** assertions), starter pack validation JSON, main scene smoke.
+  `tests/creator_test.gd` (**250** assertions), starter pack validation JSON, main scene smoke.
 - `tools/capture.gd` — reproducible windowed/Xvfb capture helper used for the screenshots:
   `godot --path . -s tools/capture.gd -- --page encounters --item champion_ignis --out <png>`.
 - Framework source: `EreliaStudio/GodotVoxelFramework` @ `8f834ec` (v0.50.1, scrollable creator

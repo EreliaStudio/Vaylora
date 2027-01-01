@@ -6,7 +6,6 @@ extends RefCounted
 
 const I18n = preload("res://game/content/vaylora_i18n.gd")
 
-const TYPE_VISUAL_EFFECT := "visual_effect"
 const TYPE_PASSIVE := "passive"
 const TYPE_ABILITY := "ability"
 const TYPE_SPECIES := "species"
@@ -19,12 +18,11 @@ const TYPE_BIOME := "biome"
 const TYPE_REGION := "region"
 
 const ALL_TYPES := [
-	TYPE_VISUAL_EFFECT, TYPE_PASSIVE, TYPE_ABILITY, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE,
-	TYPE_ENCOUNTER, TYPE_ARENA, TYPE_TOWN, TYPE_BIOME, TYPE_REGION,
+	TYPE_PASSIVE, TYPE_ABILITY, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE, TYPE_ENCOUNTER,
+	TYPE_ARENA, TYPE_TOWN, TYPE_BIOME, TYPE_REGION,
 ]
 
 const TYPE_SPECS := {
-	TYPE_VISUAL_EFFECT: {"folder": "visual_effects", "label": "Effet visuel", "plural": "Effets visuels"},
 	TYPE_PASSIVE: {"folder": "passives", "label": "Passif", "plural": "Passifs"},
 	TYPE_ABILITY: {"folder": "abilities", "label": "Attaque", "plural": "Attaques"},
 	TYPE_SPECIES: {"folder": "species", "label": "Espèce", "plural": "Espèces"},
@@ -38,7 +36,6 @@ const TYPE_SPECS := {
 }
 
 const PAGE_ABILITY := "abilities"
-const PAGE_VISUAL_EFFECT := "visual_effects"
 const PAGE_PASSIVE := "passives"
 const PAGE_SPECIES := "species"
 const PAGE_CREATURE := "creatures"
@@ -256,12 +253,6 @@ const RANGE_SHAPE_CHOICES := [
 	{"id": "cross", "label": "Croix"},
 ]
 
-const VISUAL_EFFECT_BLEND_CHOICES := [
-	{"id": "additive", "label": "Additif"},
-	{"id": "alpha", "label": "Alpha"},
-	{"id": "mix", "label": "Mixte"},
-]
-
 const AREA_SHAPE_CHOICES := [
 	{"id": "none", "label": "Aucune"},
 	{"id": "circle", "label": "Cercle"},
@@ -269,6 +260,14 @@ const AREA_SHAPE_CHOICES := [
 	{"id": "diagonal", "label": "Diagonale"},
 	{"id": "cone", "label": "Cône"},
 	{"id": "cross", "label": "Croix"},
+]
+
+const PASSIVE_EFFECT_TARGET_CHOICES := [
+	{"id": "self", "label": "Porteur (caster)"},
+	{"id": "trigger_target", "label": "Cible du déclencheur"},
+	{"id": "event_source", "label": "Source de l'événement"},
+	{"id": "all_allies", "label": "Tous les alliés"},
+	{"id": "all_enemies", "label": "Tous les ennemis"},
 ]
 
 const EFFECT_TYPE_CHOICES := [

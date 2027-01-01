@@ -1,44 +1,10 @@
 extends RefCounted
-## Starter Vaylora content: visual effects, 10 abilities, 2 passives, 4 species with Feat Boards, 4 AI profiles,
+## Starter Vaylora content: 10 abilities, 2 passives, 4 species with Feat Boards, 4 AI profiles,
 ## 10 unique creatures, wild/trainer/champion/league encounters with 9 teams each,
 ## one arena + town + two biomes with sub-biome wild tables, and one region.
 ## Everything is data-only and written through the regular VoxelContentPack API.
 
 const D = preload("res://game/content/vaylora_defs.gd")
-
-
-static func _visual_effect(name: String, description: String, texture: String, fps: float, loop: bool = false, scale: float = 1.0, blend: String = "additive", billboard: bool = true, columns: int = 4, rows: int = 4, frames: int = 16) -> Dictionary:
-	return {
-		"name": name,
-		"description": description,
-		"texture": texture,
-		"columns": columns,
-		"rows": rows,
-		"frames": frames,
-		"fps": fps,
-		"loop": loop,
-		"scale": scale,
-		"blend": blend,
-		"billboard": billboard,
-	}
-
-
-static func _seed_visual_effects(pack: VoxelContentPack) -> void:
-	var defs := {
-		"ember_aura": _visual_effect("Aura de braise", "Flipbook tournant autour du lanceur pendant le ciblage d'une attaque de braise.", "textures/effects/ember_aura.png", 10.0, true, 0.9, "additive"),
-		"ember_spark": _visual_effect("Étincelle de braise", "Éclat bref au lancement de l'attaque ou sur un passif de braise.", "textures/effects/ember_spark.png", 20.0, false, 0.5, "additive"),
-		"ember_projectile": _visual_effect("Projectile de braise", "Boule enflammée voyageant du lanceur vers la cible.", "textures/effects/ember_projectile.png", 16.0, true, 0.45, "additive"),
-		"ember_impact": _visual_effect("Impact de braise", "Explosion d'étincelles à l'impact du projectile.", "textures/effects/ember_impact.png", 18.0, false, 0.85, "additive"),
-		"tide_aura": _visual_effect("Aura d'écume", "Anneau liquide autour du lanceur pendant le ciblage d'une attaque d'eau.", "textures/effects/tide_aura.png", 10.0, true, 0.9, "additive"),
-		"tide_projectile": _visual_effect("Projectile d'écume", "Bulle d'eau filant vers la cible.", "textures/effects/tide_projectile.png", 16.0, true, 0.5, "additive"),
-		"tide_impact": _visual_effect("Impact d'écume", "Éclaboussure à l'impact ou autour d'une cible protégée.", "textures/effects/tide_impact.png", 18.0, false, 0.8, "mix"),
-		"leaf_spark": _visual_effect("Lueur de sève", "Lueur verte de soin ou d'entrave végétale.", "textures/effects/leaf_spark.png", 16.0, false, 0.7, "alpha"),
-		"stone_spark": _visual_effect("Éclat de roche", "Onde minérale brève pour les frappes et protections rocheuses.", "textures/effects/stone_spark.png", 20.0, false, 0.85, "mix"),
-		"umbra_veil": _visual_effect("Voile d'ombre", "Voile sombre et vibrant autour du lanceur et de la cible.", "textures/effects/umbra_veil.png", 12.0, true, 0.85, "mix"),
-		"radiant_spark": _visual_effect("Éclat radiant", "Scintillement doré rapide pour les effets de vitesse et de lumière.", "textures/effects/radiant_spark.png", 20.0, false, 0.65, "additive"),
-	}
-	for id in defs:
-		pack.set_content_def(D.TYPE_VISUAL_EFFECT, id, defs[id])
 
 
 static func _effect(effect_type: String, extra: Dictionary = {}) -> Dictionary:
@@ -74,19 +40,15 @@ static func _seed_passives(pack: VoxelContentPack) -> void:
 		"ember_instinct": {
 			"name": "Instinct de braise",
 			"cooldown": 0,
-			"visual_caster": "ember_spark",
-			"visual_target": "",
 			"effects": [
-				_effect("buff", {"timing": "on_damage_dealt", "stat": "mp", "modifier": 1.0, "duration": 1, "chance": 100}),
+				_effect("buff", {"timing": "on_damage_dealt", "target": "self", "stat": "mp", "modifier": 1.0, "duration": 1, "chance": 100}),
 			],
 		},
 		"tide_ward": {
 			"name": "Écume protectrice",
 			"cooldown": 1,
-			"visual_caster": "",
-			"visual_target": "tide_impact",
 			"effects": [
-				_effect("shield", {"timing": "on_ally_damaged", "power": 12, "scaling_stat": "defense", "duration": 1}),
+				_effect("shield", {"timing": "on_ally_damaged", "target": "trigger_target", "power": 12, "scaling_stat": "defense", "duration": 1}),
 			],
 		},
 	}
@@ -177,7 +139,6 @@ static func _encounter(id: String, name: String, kind: String, team_lists: Array
 
 static func seed_demo(pack: VoxelContentPack) -> void:
 	_seed_visual_entities(pack)
-	_seed_visual_effects(pack)
 	_seed_passives(pack)
 	_seed_abilities(pack)
 	_seed_species(pack)
@@ -229,82 +190,52 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 	var defs := {
 		"strike": _attack("strike", "Frappe", "neutral", "enemy", 1, 1, 1, "single", false, "none", 0, [
 			_effect("damage", {"power": 30, "scaling_stat": "attack", "damage_type": "physical", "crit_allowed": true, "hits": 1}),
-		], {"visual_cast": "stone_spark", "visual_target_instant": "stone_spark"}),
+		]),
 		"ember_spit": _attack("ember_spit", "Crachat de braise", "flame", "enemy", 2, 2, 5, "single", true, "none", 0, [
 			_effect("damage", {"power": 42, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}),
 			_effect("status", {"status_id": "burn", "duration": 2, "chance": 80}),
 		], {
 			"cooldown": 1,
-			"visual_casting": "ember_aura",
-			"visual_cast": "ember_spark",
-			"visual_projectile": "ember_projectile",
-			"visual_target_hit": "ember_impact",
 		}),
 		"bubble_jet": _attack("bubble_jet", "Jet d'écume", "tide", "enemy", 1, 1, 3, "single", false, "none", 0, [
 			_effect("damage", {"power": 32, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}),
 			_effect("push", {"distance": 1}),
-		], {
-			"visual_casting": "tide_aura",
-			"visual_cast": "tide_impact",
-			"visual_projectile": "tide_projectile",
-			"visual_target_hit": "tide_impact",
-		}),
+		]),
 		"mend_aura": _attack("mend_aura", "Souffle réparateur", "leaf", "ally", 1, 0, 3, "single", false, "circle", 1, [
 			_effect("heal", {"power": 28, "scaling_stat": "none"}),
 		], {
 			"cooldown": 1,
-			"visual_casting": "leaf_spark",
-			"visual_cast": "leaf_spark",
-			"visual_target_instant": "leaf_spark",
 		}),
 		"time_snare": _attack("time_snare", "Entrave temporelle", "umbra", "enemy", 1, 1, 4, "single", true, "none", 0, [
 			_effect("gauge", {"seconds": -1.5, "percent": -20.0}),
 		], {
 			"cooldown": 2,
-			"visual_casting": "umbra_veil",
-			"visual_cast": "umbra_veil",
-			"visual_target_instant": "umbra_veil",
 		}),
 		"haste_call": _attack("haste_call", "Appel véloce", "storm", "ally", 1, 0, 4, "single", false, "none", 0, [
 			_effect("gauge", {"seconds": 1.5, "percent": 25.0}),
 		], {
 			"cooldown": 2,
-			"visual_casting": "radiant_spark",
-			"visual_cast": "radiant_spark",
-			"visual_target_instant": "radiant_spark",
 		}),
 		"bulwark": _attack("bulwark", "Rempart", "stone", "self", 1, 0, 0, "single", false, "none", 0, [
 			_effect("shield", {"power": 24, "scaling_stat": "defense", "duration": 2}),
 			_effect("status", {"status_id": "guard", "duration": 2, "chance": 100}),
 		], {
 			"cooldown": 2,
-			"visual_casting": "stone_spark",
-			"visual_cast": "stone_spark",
-			"visual_target_instant": "stone_spark",
 		}),
 		"cinder_lash": _attack("cinder_lash", "Fouet de cendres", "flame", "enemy", 2, 1, 2, "cone", false, "none", 0, [
 			_effect("damage", {"power": 48, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}),
 			_effect("status", {"status_id": "burn", "duration": 2, "chance": 75}),
 		], {
 			"cooldown": 2,
-			"visual_casting": "ember_aura",
-			"visual_cast": "ember_spark",
-			"visual_target_instant": "ember_impact",
 		}),
 		"root_snare": _attack("root_snare", "Ronces entravantes", "leaf", "enemy", 1, 1, 3, "single", false, "none", 0, [
 			_effect("status", {"status_id": "rooted", "duration": 1, "chance": 100}),
 		], {
 			"cooldown": 1,
-			"visual_cast": "leaf_spark",
-			"visual_target_instant": "leaf_spark",
 		}),
 		"light_pulse": _attack("light_pulse", "Impulsion lumineuse", "light", "enemy", 2, 1, 4, "line", true, "none", 0, [
 			_effect("damage", {"power": 38, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}),
-		], {
-			"visual_casting": "radiant_spark",
-			"visual_cast": "radiant_spark",
-			"visual_target_instant": "radiant_spark",
-		}),
+		]),
 	}
 	for id in defs:
 		pack.set_content_def(D.TYPE_ABILITY, id, defs[id])
@@ -319,7 +250,6 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"element": "flame",
 			"role": "striker",
 			"rarity": 2,
-			"visual_entity": "flameling_visual",
 			"tint": [1.0, 0.45, 0.2, 1.0],
 			"hp": 68,
 			"ap": 3,
@@ -362,7 +292,6 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"element": "flame",
 			"role": "bruiser",
 			"rarity": 4,
-			"visual_entity": "flameling_visual",
 			"tint": [1.0, 0.78, 0.25, 1.0],
 			"hp": 86,
 			"ap": 3,
@@ -392,7 +321,6 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"element": "tide",
 			"role": "support",
 			"rarity": 2,
-			"visual_entity": "tidepup_visual",
 			"tint": [0.3, 0.7, 1.0, 1.0],
 			"hp": 72,
 			"ap": 3,
@@ -431,7 +359,6 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"element": "leaf",
 			"role": "tank",
 			"rarity": 2,
-			"visual_entity": "mosspod_visual",
 			"tint": [0.35, 0.65, 0.3, 1.0],
 			"hp": 90,
 			"ap": 2,

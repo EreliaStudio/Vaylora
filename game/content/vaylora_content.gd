@@ -45,17 +45,6 @@ static func is_content_empty(pack: VoxelContentPack) -> bool:
 
 static func content_schemas() -> Dictionary:
 	return {
-		D.TYPE_VISUAL_EFFECT: {
-			"id": D.TYPE_VISUAL_EFFECT,
-			"folder": D.TYPE_SPECS[D.TYPE_VISUAL_EFFECT]["folder"],
-			"label": D.TYPE_SPECS[D.TYPE_VISUAL_EFFECT]["label"],
-			"plural": D.TYPE_SPECS[D.TYPE_VISUAL_EFFECT]["plural"],
-			"description": "Effet visuel réutilisable : modèle/animation optionnels, teinte, échelle, durée et boucle. Référencé par les emplacements visuels des attaques et passifs.",
-			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
-				return Validators.validate_visual_effect(data, p, id),
-			"build": func(_p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
-				return Builders.build_visual_effect(id, data),
-		},
 		D.TYPE_PASSIVE: {
 			"id": D.TYPE_PASSIVE,
 			"folder": D.TYPE_SPECS[D.TYPE_PASSIVE]["folder"],

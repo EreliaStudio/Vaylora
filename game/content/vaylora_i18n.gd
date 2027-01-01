@@ -194,8 +194,30 @@ static func _lower_first(text: String) -> String:
 	return text.substr(0, 1).to_lower() + text.substr(1)
 
 
+static func _target_suffix(target: String, locale: String) -> String:
+	var english := locale == "en"
+	match target:
+		"trigger_target":
+			return " (on the trigger target)" if english else " (sur la cible du déclencheur)"
+		"event_source":
+			return " (on the event source)" if english else " (sur la source de l'événement)"
+		"all_allies":
+			return " (to all allies)" if english else " (à tous les alliés)"
+		"all_enemies":
+			return " (to all enemies)" if english else " (à tous les ennemis)"
+	return ""
+
+
 ## Builds the natural localized description of one effect (lowercase phrase, no period).
 static func describe_effect(effect: Dictionary, locale: String = DEFAULT_LOCALE) -> String:
+	var phrase := _describe_effect_body(effect, locale)
+	var target := str(effect.get("target", "self"))
+	if effect.has("target") and target != "" and target != "self":
+		phrase += _target_suffix(target, normalize_locale(locale))
+	return phrase
+
+
+static func _describe_effect_body(effect: Dictionary, locale: String = DEFAULT_LOCALE) -> String:
 	var code := normalize_locale(locale)
 	var english := code == "en"
 	var effect_type := str(effect.get("type", ""))

@@ -7,7 +7,7 @@ extends VoxelCreatorSchemaPage
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
-const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description", "flipbook_texture"]
+const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description"]
 
 var _feat_selected_node_id := ""
 var _active_feat_graph = null
@@ -21,7 +21,6 @@ var _section_cards: Dictionary = {}
 var _section_order: Array = []
 var _section_nav_bar: PanelContainer = null
 var _section_nav_buttons: Dictionary = {}
-var _texture_dialog: FileDialog = null
 
 
 func prepare_pack(p_pack: VoxelContentPack) -> void:
@@ -158,6 +157,7 @@ func _compact_field_wrapper(wrapper: VBoxContainer, key: String) -> void:
 		if hint_text != "":
 			header.add_child(_hint_indicator(hint_text))
 		wrapper.add_child(header)
+		entry["label_node"] = header_label
 		if control != null:
 			control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			wrapper.add_child(control)
@@ -444,7 +444,7 @@ func _refresh_props() -> void:
 func _default_for_field(field: Dictionary) -> Variant:
 	var field_type := str(field.get("type", "string"))
 	match field_type:
-		"auto_description", "flipbook_texture":
+		"auto_description":
 			return ""
 		"content_ref_list", "string_list":
 			var raw = field.get("default", [])
@@ -509,31 +509,6 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 				"locale_option": locale_option,
 			}
 			return auto_box
-		"flipbook_texture":
-			var texture_row := Ui.hbox(4)
-			texture_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var texture_line := Ui.line_edit("", "textures/effects/planche.png")
-			texture_line.name = "TexturePath_%s" % key
-			texture_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			texture_line.text_changed.connect(func(text: String) -> void:
-				_store_field_value(key, text.strip_edges(), false)
-			)
-			texture_row.add_child(texture_line)
-			var import_button := Ui.button("", false, false, true)
-			import_button.custom_minimum_size = Vector2(32, 30)
-			import_button.name = "ImportTexture_%s" % key
-			Icons.apply_icon(import_button, "import", "Importer une planche flipbook PNG dans le pack", 16)
-			import_button.pressed.connect(func() -> void:
-				_open_flipbook_texture_dialog(key)
-			)
-			texture_row.add_child(import_button)
-			entry["custom"] = {
-				"type": "flipbook_texture",
-				"root": texture_row,
-				"line": texture_line,
-				"import": import_button,
-			}
-			return texture_row
 		"prefab_ref":
 			var prefab_row := Ui.hbox(4)
 			prefab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -592,12 +567,6 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 	if field_type == "prefab_ref":
 		_populate_prefab_option(entry, str(value) if value != null else "")
 		return
-	if field_type == "flipbook_texture":
-		var texture_custom: Dictionary = entry.get("custom", {})
-		var texture_line: LineEdit = texture_custom.get("line")
-		if texture_line != null:
-			texture_line.text = str(value) if value != null else ""
-		return
 	if field_type == "auto_description":
 		_refresh_auto_description(entry)
 		return
@@ -620,10 +589,6 @@ func _set_control_enabled(entry: Dictionary, enabled: bool) -> void:
 		super._set_control_enabled(entry, enabled)
 		return
 	if field_type == "auto_description":
-		return
-	if field_type == "flipbook_texture":
-		if entry.has("custom") and entry["custom"].get("root") != null:
-			_set_enabled_recursive(entry["custom"]["root"], enabled)
 		return
 	if not entry.has("custom"):
 		return
@@ -649,8 +614,6 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 			return str(value).strip_edges() if value != null else ""
 		"auto_description":
 			return str(value) if value != null else ""
-		"flipbook_texture":
-			return str(value).strip_edges() if value != null else ""
 	return super._coerce_value(entry, value)
 
 
@@ -665,52 +628,6 @@ func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool
 	if stored and key == "effects" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
 		_sync_auto_description_data()
 		_refresh_all_auto_descriptions()
-	return stored
-
-
-func _ensure_flipbook_texture_dialog() -> void:
-	if _texture_dialog != null:
-		return
-	_texture_dialog = FileDialog.new()
-	_texture_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_texture_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_texture_dialog.filters = PackedStringArray(["*.png ; Image PNG"])
-	_texture_dialog.title = "Importer une planche flipbook PNG"
-	_texture_dialog.file_selected.connect(_on_flipbook_texture_file_selected)
-	add_child(_texture_dialog)
-
-
-func _open_flipbook_texture_dialog(key: String) -> void:
-	if pack == null or _selected_id == "":
-		return
-	_ensure_flipbook_texture_dialog()
-	_texture_dialog.set_meta("field_key", key)
-	_texture_dialog.popup_centered_ratio(0.6)
-
-
-func _on_flipbook_texture_file_selected(source_path: String) -> void:
-	var field_key := "texture"
-	if _texture_dialog != null:
-		field_key = str(_texture_dialog.get_meta("field_key", "texture"))
-	import_flipbook_texture(source_path, field_key)
-
-
-## Copies a PNG sprite sheet into the pack under textures/effects/<id>.png and selects it
-## in the flipbook texture field of the current entry.
-func import_flipbook_texture(source_path: String, field_key: String = "texture") -> bool:
-	if pack == null or _selected_id == "":
-		return false
-	var image := Image.load_from_file(source_path)
-	if image == null:
-		image = Image.load_from_file(ProjectSettings.globalize_path(source_path))
-	if image == null:
-		return false
-	var relative_path := "textures/effects/%s.png" % VoxelContentPack.slug(_selected_id, "effect")
-	if not pack.write_png_file(relative_path, image):
-		return false
-	var stored := set_field_value(field_key, relative_path)
-	if stored:
-		notify_changed("Planche flipbook importée : %s" % relative_path, true)
 	return stored
 
 
@@ -812,7 +729,7 @@ func _populate_prefab_choice_list(option: OptionButton, current_value: String) -
 # Effects list editor (attacks & passives)
 # ---------------------------------------------------------------------------
 
-func _default_effect(effect_type: String = "damage", timing: String = "on_hit") -> Dictionary:
+func _default_effect(effect_type: String = "damage", timing: String = "on_hit", with_target: bool = false) -> Dictionary:
 	var effect := {"timing": timing, "type": effect_type}
 	match effect_type:
 		"heal":
@@ -837,19 +754,26 @@ func _default_effect(effect_type: String = "damage", timing: String = "on_hit") 
 			effect["count"] = 1
 		_:
 			effect.merge({"power": 20, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}, true)
+	if with_target:
+		effect["target"] = "self"
 	return effect
 
 
-func _convert_effect(effect: Dictionary, new_type: String) -> void:
+func _convert_effect(effect: Dictionary, new_type: String, with_target: bool = false) -> void:
 	if str(effect.get("type", "")) == new_type:
 		return
 	var kept_timing := str(effect.get("timing", "on_hit"))
 	if kept_timing == "":
 		kept_timing = "on_hit"
+	var kept_target := str(effect.get("target", "self"))
+	if kept_target == "":
+		kept_target = "self"
 	effect.clear()
-	var fresh := _default_effect(new_type, kept_timing)
+	var fresh := _default_effect(new_type, kept_timing, with_target)
 	for key in fresh:
 		effect[key] = fresh[key]
+	if with_target:
+		effect["target"] = kept_target
 
 
 func _effect_row(parent: VBoxContainer, label_text: String) -> HBoxContainer:
@@ -881,12 +805,18 @@ func _effect_option(choices: Array, current: String, control_name: String, on_se
 func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 	var field: Dictionary = entry.get("field", {})
 	var default_timing := str(field.get("default_timing", "on_hit"))
+	var with_target := bool(field.get("effect_target", false))
 	var state: Array = entry["custom"]["state"]
 	for index in state.size():
 		if not (state[index] is Dictionary):
-			state[index] = _default_effect("damage", default_timing)
+			state[index] = _default_effect("damage", default_timing, with_target)
 		elif not (state[index] as Dictionary).has("timing") or str((state[index] as Dictionary).get("timing", "")) == "":
 			(state[index] as Dictionary)["timing"] = default_timing
+		if with_target and state[index] is Dictionary:
+			var target_value := str((state[index] as Dictionary).get("target", "self"))
+			if target_value == "":
+				target_value = "self"
+			(state[index] as Dictionary)["target"] = target_value
 	if state.is_empty():
 		root.add_child(Ui.wrapped_muted("Aucun effet (au moins un requis)."))
 	for index in state.size():
@@ -903,16 +833,66 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				(current_effects[effect_index] as Dictionary)["timing"] = value
 				_commit_custom(entry)
 		))
+		if with_target:
+			var target_row := _effect_row(card_box, "Cible de l'effet")
+			target_row.add_child(_effect_option(D.PASSIVE_EFFECT_TARGET_CHOICES, str(effect.get("target", "self")), "EffectTarget_%d" % index, func(value: String) -> void:
+				var current_effects: Array = entry["custom"]["state"]
+				if effect_index < current_effects.size() and current_effects[effect_index] is Dictionary:
+					(current_effects[effect_index] as Dictionary)["target"] = value
+					_commit_custom(entry)
+			))
 		var header := Ui.hbox(4)
 		card_box.add_child(header)
 		var type_option := _effect_option(D.EFFECT_TYPE_CHOICES, str(effect.get("type", "damage")), "EffectType_%d" % index, func(new_type: String) -> void:
 			var current_effects: Array = entry["custom"]["state"]
 			if effect_index < current_effects.size() and current_effects[effect_index] is Dictionary:
-				_convert_effect(current_effects[effect_index], new_type)
+				_convert_effect(current_effects[effect_index], new_type, with_target)
 				_commit_custom(entry)
 				_rebuild_custom(entry)
 		)
 		header.add_child(type_option)
+		var move_up_button := Ui.button("↑", false, false, true)
+		move_up_button.name = "EffectMoveUp_%d" % index
+		move_up_button.custom_minimum_size = Vector2(28, 28)
+		move_up_button.tooltip_text = "Monter l'effet"
+		move_up_button.disabled = index <= 0
+		move_up_button.pressed.connect(func() -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index > 0 and effect_index < current_effects.size():
+				var previous = current_effects[effect_index - 1]
+				current_effects[effect_index - 1] = current_effects[effect_index]
+				current_effects[effect_index] = previous
+				_commit_custom(entry)
+				_rebuild_custom(entry)
+		)
+		header.add_child(move_up_button)
+		var move_down_button := Ui.button("↓", false, false, true)
+		move_down_button.name = "EffectMoveDown_%d" % index
+		move_down_button.custom_minimum_size = Vector2(28, 28)
+		move_down_button.tooltip_text = "Descendre l'effet"
+		move_down_button.disabled = index >= state.size() - 1
+		move_down_button.pressed.connect(func() -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index >= 0 and effect_index < current_effects.size() - 1:
+				var next = current_effects[effect_index + 1]
+				current_effects[effect_index + 1] = current_effects[effect_index]
+				current_effects[effect_index] = next
+				_commit_custom(entry)
+				_rebuild_custom(entry)
+		)
+		header.add_child(move_down_button)
+		var duplicate_button := Ui.button("", false, false, true)
+		duplicate_button.name = "EffectDuplicate_%d" % index
+		duplicate_button.custom_minimum_size = Vector2(28, 28)
+		Icons.apply_icon(duplicate_button, "duplicate", "Dupliquer l'effet", 15)
+		duplicate_button.pressed.connect(func() -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index >= 0 and effect_index < current_effects.size() and current_effects[effect_index] is Dictionary:
+				current_effects.insert(effect_index + 1, (current_effects[effect_index] as Dictionary).duplicate(true))
+				_commit_custom(entry)
+				_rebuild_custom(entry)
+		)
+		header.add_child(duplicate_button)
 		var remove_button := Ui.button("", false, true)
 		remove_button.name = "EffectRemove_%d" % index
 		remove_button.custom_minimum_size = Vector2(30, 28)
@@ -1113,12 +1093,12 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 	add_button.name = "EffectAdd"
 	add_button.pressed.connect(func() -> void:
 		var current_effects: Array = entry["custom"]["state"]
-		current_effects.append(_default_effect("damage", default_timing))
+		current_effects.append(_default_effect("damage", default_timing, with_target))
 		_commit_custom(entry)
 		_rebuild_custom(entry)
 	)
 	root.add_child(add_button)
-	root.add_child(Ui.wrapped_muted("Chaque effet associe un moment d'application (timing) à un type et ses valeurs. Un passif = liste de couples moment + effet ; une attaque résout ses effets dans l'ordre."))
+	root.add_child(Ui.wrapped_muted("Chaque effet associe un moment d'application (timing) à un type et ses valeurs. Utilisez ↑ / ↓ pour changer l'ordre ; un passif précise aussi la cible de chaque effet."))
 
 
 # ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ static func _float(value, fallback: float = 0.0) -> float:
 	return float(value) if value is int or value is float else fallback
 
 
-static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_hit") -> Dictionary:
+static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_hit", include_target: bool = false) -> Dictionary:
 	var effect_type := str(effect.get("type", "damage"))
 	var timing := str(effect.get("timing", fallback_timing))
 	if timing == "":
@@ -50,15 +50,18 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 			result["distance"] = _int(effect.get("distance", 1), 1)
 		"cleanse":
 			result["count"] = _int(effect.get("count", 1), 1)
+	if include_target:
+		var target := str(effect.get("target", "self"))
+		result["target"] = target if target != "" else "self"
 	return result
 
 
-static func _normalize_effects(raw_effects, fallback_timing: String = "on_hit") -> Array:
+static func _normalize_effects(raw_effects, fallback_timing: String = "on_hit", include_target: bool = false) -> Array:
 	var effects: Array = []
 	if raw_effects is Array:
 		for effect_variant in raw_effects:
 			if effect_variant is Dictionary:
-				effects.append(_normalize_effect(effect_variant, fallback_timing))
+				effects.append(_normalize_effect(effect_variant, fallback_timing, include_target))
 	return effects
 
 
@@ -91,30 +94,6 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	return legacy
 
 
-static func build_visual_effect(id: String, data: Dictionary) -> Dictionary:
-	var columns := clampi(_int(data.get("columns", 4), 4), 1, 64)
-	var rows := clampi(_int(data.get("rows", 4), 4), 1, 64)
-	var frames := clampi(_int(data.get("frames", columns * rows), columns * rows), 1, columns * rows)
-	var fps := _float(data.get("fps", 12.0), 12.0)
-	if fps <= 0.0:
-		fps = 12.0
-	return {
-		"id": id,
-		"name": str(data.get("name", id)),
-		"description": str(data.get("description", "")),
-		"texture": str(data.get("texture", "")),
-		"columns": columns,
-		"rows": rows,
-		"frames": frames,
-		"fps": fps,
-		"duration_seconds": float(frames) / fps,
-		"loop": bool(data.get("loop", false)),
-		"scale": _float(data.get("scale", 1.0), 1.0),
-		"blend": str(data.get("blend", "additive")),
-		"billboard": bool(data.get("billboard", true)),
-	}
-
-
 static func build_ability(id: String, data: Dictionary) -> Dictionary:
 	var raw_effects = data.get("effects", null) if data.has("effects") else _legacy_ability_effects(data)
 	var normalized_effects := _normalize_effects(raw_effects)
@@ -135,17 +114,12 @@ static func build_ability(id: String, data: Dictionary) -> Dictionary:
 		"area_radius": _int(data.get("area_radius", 0)),
 		"cooldown": _int(data.get("cooldown", 0)),
 		"effects": normalized_effects,
-		"visual_casting": str(data.get("visual_casting", "")),
-		"visual_cast": str(data.get("visual_cast", "")),
-		"visual_projectile": str(data.get("visual_projectile", "")),
-		"visual_target_hit": str(data.get("visual_target_hit", "")),
-		"visual_target_instant": str(data.get("visual_target_instant", "")),
 	}
 	return result
 
 
 static func build_passive(id: String, data: Dictionary) -> Dictionary:
-	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start")
+	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start", true)
 	var descriptions := D.localized_descriptions(normalized_effects, "on_turn_start")
 	return {
 		"id": id,
@@ -154,8 +128,6 @@ static func build_passive(id: String, data: Dictionary) -> Dictionary:
 		"descriptions": descriptions,
 		"cooldown": _int(data.get("cooldown", 0)),
 		"effects": normalized_effects,
-		"visual_caster": str(data.get("visual_caster", "")),
-		"visual_target": str(data.get("visual_target", "")),
 	}
 
 

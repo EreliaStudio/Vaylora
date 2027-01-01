@@ -12,9 +12,9 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   this.
 - Vaylora is a consumer layer under `game/`:
   - custom content types are registered through `VoxelContentPack.register_content_type()`
-    (folders: `abilities/`, `visual_effects/`, `passives/`, `species/`, `ai_profiles/`,
-    `creatures/`, `encounters/`, `arenas/`, `towns/`, `biomes/`, `regions/` in the data-only
-    pack at `user://pack`);
+    (folders: `abilities/`, `passives/`, `species/`, `ai_profiles/`, `creatures/`,
+    `encounters/`, `arenas/`, `towns/`, `biomes/`, `regions/` in the data-only pack at
+    `user://pack`);
   - creator pages are registered through `VoxelStudio.register_content_page()` via
     `VayloraCreator.install()`; pages extend `VayloraFormPage` (itself extending the generic
     `VoxelCreatorSchemaPage`). Non-species pages use a single full-width form in the main
@@ -53,19 +53,12 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   modifiers); encounter teams reference creature ids. Builder merges all unlocked feat
   rewards (stats, attacks, passives, forms); two unlocked form nodes of the same tier are
   rejected as mutually exclusive.
-- **Visual effects** (`visual_effect` / `visual_effects/`, page **Effets visuels**): reusable
-  **flipbook** definitions `{name, description, texture, columns, rows, frames, fps, loop,
-  scale, blend, billboard}` — PNG sprite sheet stored in the pack (`textures/effects/`),
-  columns/rows 1–64, frames 1–1024 and ≤ columns×rows, fps 0.1–120, scale 0.05–20, blend
-  `additive|alpha|mix`; the texture must exist and its dimensions must be divisible by the
-  grid. No tint/colorization, model or animation fields. Builder exposes
-  `duration_seconds = frames / fps`. Attacks expose five
-  optional visual slots: `visual_casting` (caster, attack chosen but target not picked yet),
-  `visual_cast` (caster, targets chosen and attack starts), `visual_projectile` (travelling
-  between caster and targets), `visual_target_hit` (on target at projectile impact) and
-  `visual_target_instant` (on target immediately, without projectile). Passives expose two
-  optional visual slots: `visual_caster` and `visual_target` (empty string = no visual
-  effect). Non-empty slots must reference an existing `visual_effect`; all slots are optional.
+- **Visual effects — work in progress**: there is currently NO active `visual_effect` content
+  type, creator page or visual slot on attacks/passives. The earlier prototype (tint slots then
+  flipbook sheets) was removed on purpose while the visual playback approach is designed.
+  Legacy `visual_*` keys on attacks/passives and old `visual_effects/` files are ignored by
+  validation and stripped by builders; do not re-add them until the visual-effects work is
+  resumed deliberately.
 - **Automatic descriptions + languages**: attack and passive `description` is never
   hand-authored. `VayloraI18n` / `VayloraDefs.describe_effects` build natural localized
   sentences by grouping consecutive effects that share a timing (French and English:
@@ -87,8 +80,11 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   effects). Every effect carries `timing` from `EFFECT_TIMING_CHOICES` (turn start/end, spend
   AP/MP, attack cast/received, cast/hit, damage dealt/taken, heal, status, enemy KO, ally
   damaged, low HP, capture ready) and a type (`damage`, `heal`, `status`, `gauge`, `shield`,
-  `buff`, `debuff`, `push`, `pull`, `swap`, `cleanse`) with type-specific values. Feat Board
-  passive rewards must reference an existing `passive` definition. Legacy single-kind
+  `buff`, `debuff`, `push`, `pull`, `swap`, `cleanse`) with type-specific values. Passive
+  effects also carry `target` (`self` default, `trigger_target`, `event_source`, `all_allies`,
+  `all_enemies`), validated and normalized by builders, and descriptions mention non-self
+  targets. Effects editor supports ↑/↓ reorder and duplicate (order is significant). Feat
+  Board passive rewards must reference an existing `passive` definition. Legacy single-kind
   ability fields migrate automatically in validators/builders.
 - **Biomes** define ordered `strata` (voxel + thickness, `0` only on the last layer), at least
   one Perlin height layer, 5-voxel-tall height tiers (`height_step`, `base_height`,
@@ -109,10 +105,10 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 136 content assertions, 310 creator assertions, starter validation, main smoke,
+  (import, 126 content assertions, 284 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
-  `vaylora_creator_v08/`) and are never overwritten; use `tools/capture.gd`.
+  `vaylora_creator_v09/`) and are never overwritten; use `tools/capture.gd`.
 - Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.
 - If the generic addon must change, make the change in `GodotVoxelFramework` first (tests,
   docs/changelog/version, commit/push there), then copy the updated addon into Vaylora.

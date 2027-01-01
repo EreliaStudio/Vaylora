@@ -2,6 +2,26 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.7] — 2027-01-01
+
+- **Visual effects moved back to work in progress**: removed the `visual_effect` content type,
+  **Effets visuels** page, seed entries, bundled flipbook PNGs and the visual slots on attacks
+  and passives. Legacy `visual_*` keys and stray `visual_effects/` files in old packs are
+  ignored by validators and stripped by builders; the active creator no longer exposes or
+  validates visual effects. WIP notes kept in docs.
+- **Attacks & passives continued**:
+  - Effects editor now supports **↑ / ↓ reorder** and **duplicate** per effect card (order is
+    significant and regenerates the auto description in the new order).
+  - Passive effects now carry a **target**: `self` (porteur, default), `trigger_target`
+    (cible du déclencheur), `event_source`, `all_allies` or `all_enemies`; validated, normalized
+    by the passive builder and reflected in FR/EN automatic descriptions for non-self targets
+    (`(sur la cible du déclencheur)` / `(on the trigger target)`). Attack effects stay
+    target-agnostic.
+  - Seed passives updated: `ember_instinct` targets `self`, `tide_ward` targets
+    `trigger_target`. Starter pack bumped to 1.2.0 to refresh working packs.
+- Tests: content **126**, creator **284**; full suite **410 assertions** green.
+  Fresh v09 screenshots (`docs/screenshots/vaylora_creator_v09/`, 21 captures).
+
 ## [0.1.6] — 2027-01-01
 
 - **Attacks always hit**: removed the `accuracy` (chance to hit / précision) field from damage

@@ -57,68 +57,6 @@ static func _check_ref(pack: VoxelContentPack, type_id: String, value: String, l
 
 
 # ---------------------------------------------------------------------------
-# Visual effect
-# ---------------------------------------------------------------------------
-
-static func validate_visual_effect(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
-	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
-	var texture_path := _text(data.get("texture", ""))
-	var columns_value = data.get("columns", 4)
-	var rows_value = data.get("rows", 4)
-	var columns_ok := _int_in(columns_value, 1, 64)
-	var rows_ok := _int_in(rows_value, 1, 64)
-	if not columns_ok:
-		errors.append("Le nombre de colonnes doit être un entier entre 1 et 64.")
-	if not rows_ok:
-		errors.append("Le nombre de lignes doit être un entier entre 1 et 64.")
-	if texture_path == "":
-		errors.append("La planche flipbook (texture PNG) est obligatoire.")
-	elif texture_path.begins_with("/") or texture_path.contains("..") or texture_path.contains("\\"):
-		errors.append("Chemin de texture invalide : %s." % texture_path)
-	elif pack != null and pack.pack_dir != "":
-		var full_path := pack.pack_dir.path_join(texture_path)
-		if not FileAccess.file_exists(full_path):
-			errors.append("Texture flipbook introuvable : %s." % texture_path)
-		elif columns_ok and rows_ok:
-			var image := Image.load_from_file(ProjectSettings.globalize_path(full_path))
-			if image == null:
-				errors.append("Texture flipbook illisible : %s." % texture_path)
-			else:
-				var columns := int(columns_value)
-				var rows := int(rows_value)
-				if image.get_width() % columns != 0 or image.get_height() % rows != 0:
-					errors.append("Les dimensions de la texture (%dx%d) ne sont pas divisibles par la grille %dx%d." % [image.get_width(), image.get_height(), columns, rows])
-	var frames_value = data.get("frames", 16)
-	if not _int_in(frames_value, 1, 1024):
-		errors.append("Le nombre de frames doit être un entier entre 1 et 1024.")
-	elif columns_ok and rows_ok and int(frames_value) > int(columns_value) * int(rows_value):
-		errors.append("Le nombre de frames (%d) dépasse la grille %dx%d." % [int(frames_value), int(columns_value), int(rows_value)])
-	if not _float_in(data.get("fps", 12.0), 0.1, 120.0):
-		errors.append("La cadence (images/s) doit être un nombre entre 0,1 et 120.")
-	if not _is_bool(data.get("loop", false)):
-		errors.append("Le champ loop doit être un booléen.")
-	if not _float_in(data.get("scale", 1.0), 0.05, 20.0):
-		errors.append("L'échelle doit être un nombre entre 0,05 et 20.")
-	if not D.is_choice(D.VISUAL_EFFECT_BLEND_CHOICES, data.get("blend", "additive")):
-		errors.append("Mode de fusion invalide : %s." % str(data.get("blend", "")))
-	if not _is_bool(data.get("billboard", true)):
-		errors.append("Le champ billboard doit être un booléen.")
-	return errors
-
-
-## Visual effect slots are optional: an empty id means "no visual effect". A non-empty id
-## must reference an existing visual_effect definition.
-static func _validate_visual_ref(pack: VoxelContentPack, data: Dictionary, key: String, label: String, errors: Array) -> void:
-	var value := _text(data.get(key, ""))
-	if value == "":
-		return
-	if pack == null or not pack.has_content(D.TYPE_VISUAL_EFFECT, value):
-		errors.append("%s introuvable : %s." % [label, value])
-
-
-# ---------------------------------------------------------------------------
 # Ability
 # ---------------------------------------------------------------------------
 
@@ -172,7 +110,7 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	return legacy
 
 
-static func _validate_effects(effects, errors: Array, required: bool) -> void:
+static func _validate_effects(effects, errors: Array, required: bool, allow_target: bool = false) -> void:
 	if not (effects is Array):
 		errors.append("Le champ effects doit être une liste.")
 		return
@@ -189,6 +127,8 @@ static func _validate_effects(effects, errors: Array, required: bool) -> void:
 			continue
 		if not D.is_choice(D.EFFECT_TIMING_CHOICES, effect.get("timing", "")):
 			errors.append("%s : moment d'application (timing) invalide : %s." % [prefix, str(effect.get("timing", ""))])
+		if allow_target and not D.is_choice(D.PASSIVE_EFFECT_TARGET_CHOICES, effect.get("target", "self")):
+			errors.append("%s : cible d'effet invalide : %s." % [prefix, str(effect.get("target", ""))])
 		var effect_type := _text(effect.get("type", ""))
 		if not D.is_choice(D.EFFECT_TYPE_CHOICES, effect_type):
 			errors.append("%s : type d'effet invalide : %s." % [prefix, effect_type])
@@ -280,11 +220,6 @@ static func validate_ability(data: Dictionary, pack: VoxelContentPack, _id: Stri
 	if not _int_in(data.get("cooldown", 0), 0, 20):
 		errors.append("Le cooldown doit être un entier entre 0 et 20.")
 	_validate_effects(_ability_effects(data), errors, true)
-	_validate_visual_ref(pack, data, "visual_casting", "Effet visuel pendant le casting", errors)
-	_validate_visual_ref(pack, data, "visual_cast", "Effet visuel lors du casting", errors)
-	_validate_visual_ref(pack, data, "visual_projectile", "Effet visuel sur le projectile", errors)
-	_validate_visual_ref(pack, data, "visual_target_hit", "Effet visuel sur la cible (touché)", errors)
-	_validate_visual_ref(pack, data, "visual_target_instant", "Effet visuel sur la cible (instantané)", errors)
 	return errors
 
 
@@ -294,9 +229,7 @@ static func validate_passive(data: Dictionary, pack: VoxelContentPack, _id: Stri
 		errors.append("Le nom est obligatoire.")
 	if not _int_in(data.get("cooldown", 0), 0, 20):
 		errors.append("Le cooldown doit être un entier entre 0 et 20.")
-	_validate_effects(data.get("effects", []), errors, true)
-	_validate_visual_ref(pack, data, "visual_caster", "Effet visuel sur le caster", errors)
-	_validate_visual_ref(pack, data, "visual_target", "Effet visuel sur la cible", errors)
+	_validate_effects(data.get("effects", []), errors, true, true)
 	return errors
 
 

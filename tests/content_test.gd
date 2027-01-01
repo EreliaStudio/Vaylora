@@ -56,7 +56,6 @@ func _run() -> void:
 	_check(pack.has_content_type("entity"), "framework visual entity catalogue is installed for species visuals")
 	_check(not VayloraContent.is_content_empty(pack), "seeded pack is not empty")
 	_check(pack.get_content_defs("ability").size() == 10, "10 starter attacks seeded")
-	_check(pack.get_content_defs("visual_effect").size() == 11 and pack.has_content("visual_effect", "ember_aura") and pack.has_content("visual_effect", "tide_impact"), "11 starter visual effects seeded")
 	_check(pack.get_content_defs("passive").size() == 2 and pack.has_content("passive", "ember_instinct") and pack.has_content("passive", "tide_ward"), "2 starter passives seeded")
 	_check(pack.get_content_defs("species").size() == 4, "4 starter species seeded")
 	_check(pack.get_content_defs("ai_profile").size() == 4, "4 starter AI profiles seeded")
@@ -82,22 +81,19 @@ func _run() -> void:
 	# ------------------------------------------------------------------
 	var snapshot := pack.build_snapshot(true)
 	var custom: Dictionary = snapshot.get("custom", {})
-	_check(custom.has("species") and custom.has("encounter") and custom.has("biome") and custom.has("arena") and custom.has("region") and custom.has("visual_effect"), "snapshot exposes every Vaylora custom type under custom")
-	var built_visual: Dictionary = pack.build_content("visual_effect", "ember_projectile")
-	_check(str(built_visual.get("name", "")) == "Projectile de braise" and str(built_visual.get("texture", "")) == "textures/effects/ember_projectile.png" and int(built_visual.get("columns", 0)) == 4 and int(built_visual.get("rows", 0)) == 4 and int(built_visual.get("frames", 0)) == 16 and is_equal_approx(float(built_visual.get("fps", 0.0)), 16.0) and is_equal_approx(float(built_visual.get("duration_seconds", 0.0)), 1.0) and is_equal_approx(float(built_visual.get("scale", 0.0)), 0.45) and str(built_visual.get("blend", "")) == "additive" and built_visual.get("billboard", false) == true and built_visual.get("loop", false) == true and not built_visual.has("tint") and not built_visual.has("model") and not built_visual.has("animation"), "visual effect builder normalizes flipbook texture/grid/frames/fps/duration/loop/scale/blend/billboard without tint")
+	_check(custom.has("species") and custom.has("encounter") and custom.has("biome") and custom.has("arena") and custom.has("region"), "snapshot exposes every Vaylora custom type under custom")
 	var built_attack: Dictionary = pack.build_content("ability", "ember_spit")
 	var attack_effects: Array = built_attack.get("effects", [])
 	_check(built_attack.get("range_shape", "") == "single" and built_attack.get("line_of_sight", false) == true and built_attack.get("area_shape", "") == "none" and attack_effects.size() == 2, "attack builder normalizes range/LoS/area and effects list")
 	_check(str(attack_effects[0].get("type", "")) == "damage" and str(attack_effects[0].get("timing", "")) == "on_hit" and int(attack_effects[0].get("power", 0)) == 42 and not attack_effects[0].has("accuracy") and bool(attack_effects[0].get("crit_allowed", false)) and int(attack_effects[0].get("hits", 0)) == 1, "attack damage effect keeps timing, power, crit and hits without hit chance")
 	_check(str(attack_effects[1].get("type", "")) == "status" and str(attack_effects[1].get("status_id", "")) == "burn" and int(attack_effects[1].get("duration", 0)) == 2 and int(attack_effects[1].get("chance", 0)) == 80, "attack status effect keeps status, duration and chance")
-	_check(str(built_attack.get("visual_casting", "")) == "ember_aura" and str(built_attack.get("visual_cast", "")) == "ember_spark" and str(built_attack.get("visual_projectile", "")) == "ember_projectile" and str(built_attack.get("visual_target_hit", "")) == "ember_impact" and str(built_attack.get("visual_target_instant", "x")) == "", "attack builder exposes the 5 visual slots with optional empty target-instant")
 	_check(pack.get_content_def("ability", "cinder_lash").get("range_shape", "") == "cone" and pack.get_content_def("ability", "light_pulse").get("range_shape", "") == "line" and pack.get_content_def("ability", "mend_aura").get("area_shape", "") == "circle", "starter attacks expose varied range shapes and area of effect")
 	var built_passive: Dictionary = pack.build_content("passive", "ember_instinct")
 	var passive_effects: Array = built_passive.get("effects", [])
 	_check(passive_effects.size() == 1 and str(passive_effects[0].get("timing", "")) == "on_damage_dealt" and str(passive_effects[0].get("type", "")) == "buff" and str(passive_effects[0].get("stat", "")) == "mp", "passive builder normalizes timing + effect pairs")
-	_check(str(built_passive.get("visual_caster", "")) == "ember_spark" and str(built_passive.get("visual_target", "x")) == "", "passive builder exposes optional caster/target visual slots")
 	var built_tide_ward: Dictionary = pack.build_content("passive", "tide_ward")
-	_check(str(built_tide_ward.get("visual_caster", "x")) == "" and str(built_tide_ward.get("visual_target", "")) == "tide_impact", "passive visual slots may leave caster empty and set target")
+	_check(str(passive_effects[0].get("target", "")) == "self" and str(built_tide_ward.get("effects", [])[0].get("target", "")) == "trigger_target" and not (built_attack.get("effects", [])[0] as Dictionary).has("target"), "passive builder normalizes effect targets (self / trigger target) while attacks stay target-agnostic")
+	_check(str(built_tide_ward.get("description", "")).contains("(sur la cible du déclencheur)") and str(built_tide_ward.get("descriptions", {}).get("en", "")).contains("(on the trigger target)") and not str(built_passive.get("description", "")).contains("(sur le porteur)"), "passive descriptions mention non-self effect targets in FR/EN")
 	_check(str(built_attack.get("description", "")) == "À l'impact : inflige 42 dégâts élémentaires basés sur l'Attaque, puis applique Brûlure pendant 2 tours (80 % de chance)." and str(built_attack.get("descriptions", {}).get("fr", "")) == str(built_attack.get("description", "")) and str(built_attack.get("descriptions", {}).get("en", "")) == "On hit: deals 42 elemental damage based on Attack, then applies Burn for 2 turns (80% chance)." and not str(built_attack.get("description", "")).contains("précision") and not str(built_attack.get("descriptions", {}).get("en", "")).contains("accuracy"), "attack builder generates natural fr/en descriptions grouped by timing with no hit chance")
 	_check(str(built_passive.get("description", "")) == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and str(built_passive.get("descriptions", {}).get("en", "")) == "After dealing damage: grants +1 MP for 1 turn.", "passive builder generates natural fr/en automatic descriptions")
 	var all_effect_summary := VayloraDefs.describe_effects([
@@ -201,7 +197,7 @@ func _run() -> void:
 	# 3. Save / reload / hash / zip.
 	# ------------------------------------------------------------------
 	pack.save()
-	_check(FileAccess.file_exists(pack_dir.path_join("species/flameling.json")) and FileAccess.file_exists(pack_dir.path_join("encounters/champion_ignis.json")) and FileAccess.file_exists(pack_dir.path_join("biomes/verdant_meadow.json")) and FileAccess.file_exists(pack_dir.path_join("visual_effects/ember_spark.json")), "pack.save writes Vaylora JSON in custom folders")
+	_check(FileAccess.file_exists(pack_dir.path_join("species/flameling.json")) and FileAccess.file_exists(pack_dir.path_join("encounters/champion_ignis.json")) and FileAccess.file_exists(pack_dir.path_join("biomes/verdant_meadow.json")), "pack.save writes Vaylora JSON in custom folders")
 	var hash_before := pack.content_hash()
 	pack.set_content_def("town", "hearthvale_test_hash", {"name": "Test", "heal": true, "reserve": true, "connections": [], "theme_color": [1, 1, 1, 1], "order_index": 1})
 	pack.save()
@@ -214,7 +210,7 @@ func _run() -> void:
 	var reader := ZIPReader.new()
 	var zip_open := reader.open(zip_path) == OK
 	var zip_files: PackedStringArray = reader.get_files() if zip_open else PackedStringArray()
-	_check(zip_open and zip_files.has("species/flameling.json") and zip_files.has("biomes/verdant_meadow.json") and zip_files.has("encounters/champion_ignis.json") and zip_files.has("visual_effects/ember_spark.json"), "exported zip contains Vaylora custom folders")
+	_check(zip_open and zip_files.has("species/flameling.json") and zip_files.has("biomes/verdant_meadow.json") and zip_files.has("encounters/champion_ignis.json"), "exported zip contains Vaylora custom folders")
 	if zip_open:
 		reader.close()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(zip_path))
@@ -227,7 +223,7 @@ func _run() -> void:
 	var reloaded_biome: Dictionary = reloaded.get_content_def("biome", "verdant_meadow")
 	_check((reloaded_biome.get("sub_biomes", []) as Array).size() == 2 and (reloaded_biome["sub_biomes"][1]["wild_encounters"] as Array).size() == 2, "nested sub-biomes and wild tables survive save/reload")
 	_check((reloaded.get_content_def("encounter", "champion_ignis").get("teams", []) as Array).size() == 9, "9-team encounter data survives save/reload")
-	_check(reloaded.get_content_defs("visual_effect").size() == 11 and str(reloaded.get_content_def("visual_effect", "ember_projectile").get("texture", "")) == "textures/effects/ember_projectile.png" and FileAccess.file_exists(pack_dir.path_join("textures/effects/ember_projectile.png")) and str(reloaded.get_content_def("ability", "ember_spit").get("visual_projectile", "")) == "ember_projectile" and str(reloaded.get_content_def("passive", "tide_ward").get("visual_target", "")) == "tide_impact", "visual effects, flipbook textures and their attack/passive references survive save/reload")
+	_check(str(reloaded.get_content_def("passive", "tide_ward")["effects"][0].get("target", "")) == "trigger_target" and str(reloaded.get_content_def("ability", "ember_spit")["effects"][0].get("type", "")) == "damage", "passive effect targets and attack effects survive save/reload")
 
 	# Empty pack: ensure_types only, no seed.
 	var empty_dir := "user://vaylora_test_empty"
@@ -247,48 +243,11 @@ func _run() -> void:
 	# ------------------------------------------------------------------
 	VayloraDefs.prefab_dir = prefab_dir
 
-	# Visual effects (flipbook)
-	pack.set_content_def("visual_effect", "test_bad_vfx", {
-		"name": "", "texture": "", "columns": 0, "rows": 0, "frames": 0, "fps": 0.0,
-		"scale": 0.0, "loop": "yes", "blend": "glow", "billboard": "yes",
-	})
-	var errs: Array = pack.validate_content_entry("visual_effect", "test_bad_vfx")
-	_check(errs.size() >= 10 and _has_error(errs, "nom") and _has_error(errs, "planche flipbook") and _has_error(errs, "colonnes") and _has_error(errs, "lignes") and _has_error(errs, "frames") and _has_error(errs, "cadence") and _has_error(errs, "loop") and _has_error(errs, "échelle") and _has_error(errs, "fusion") and _has_error(errs, "billboard"), "visual effect validator rejects empty name/texture, bad grid/frames/fps/scale/loop/blend/billboard")
-	pack.set_content_def("visual_effect", "test_bad_vfx", {
-		"name": "Valide", "texture": "../outside.png", "columns": 4, "rows": 4, "frames": 16,
-		"fps": 12.0, "scale": 1.0, "loop": false, "blend": "additive", "billboard": true,
-	})
-	_check(_has_error(pack.validate_content_entry("visual_effect", "test_bad_vfx"), "Chemin de texture invalide"), "visual effect validator rejects path traversal in flipbook texture")
-	pack.set_content_def("visual_effect", "test_bad_vfx", {
-		"name": "Valide", "texture": "textures/effects/missing.png", "columns": 4, "rows": 4, "frames": 16,
-		"fps": 12.0, "scale": 1.0, "loop": false, "blend": "additive", "billboard": true,
-	})
-	_check(_has_error(pack.validate_content_entry("visual_effect", "test_bad_vfx"), "Texture flipbook introuvable : textures/effects/missing.png"), "visual effect validator rejects a missing flipbook texture")
-	pack.set_content_def("visual_effect", "test_bad_vfx", {
-		"name": "Valide", "texture": "textures/effects/ember_spark.png", "columns": 3, "rows": 3, "frames": 9,
-		"fps": 12.0, "scale": 1.0, "loop": false, "blend": "additive", "billboard": true,
-	})
-	_check(_has_error(pack.validate_content_entry("visual_effect", "test_bad_vfx"), "ne sont pas divisibles par la grille 3x3"), "visual effect validator checks texture dimensions against the flipbook grid")
-	pack.set_content_def("visual_effect", "test_bad_vfx", {
-		"name": "Valide", "texture": "textures/effects/ember_spark.png", "columns": 4, "rows": 4, "frames": 17,
-		"fps": 12.0, "scale": 1.0, "loop": false, "blend": "additive", "billboard": true,
-	})
-	_check(_has_error(pack.validate_content_entry("visual_effect", "test_bad_vfx"), "dépasse la grille 4x4"), "visual effect validator rejects more frames than grid cells")
-	pack.set_content_def("visual_effect", "test_bad_vfx", {
-		"name": "Valide", "description": "", "texture": "textures/effects/ember_spark.png",
-		"columns": 4, "rows": 4, "frames": 16, "fps": 12.0, "loop": false, "scale": 0.8,
-		"blend": "additive", "billboard": true,
-	})
-	_check(pack.validate_content_entry("visual_effect", "test_bad_vfx").is_empty(), "visual effect validator accepts a valid flipbook sheet, grid, frames, fps, scale, blend and billboard")
-	pack.delete_content("visual_effect", "test_bad_vfx")
-
 	# Ability / attacks
 	pack.set_content_def("ability", "test_bad_ability", {
 		"name": "", "element": "fire", "target_type": "world", "range_shape": "spiral",
 		"area_shape": "blob", "ap_cost": 11, "range_min": 5, "range_max": 2, "line_of_sight": "yes",
 		"area_radius": 9, "cooldown": 25,
-		"visual_casting": "ghost", "visual_cast": "ghost_projectile", "visual_projectile": "ghost_orb",
-		"visual_target_hit": "ghost_impact", "visual_target_instant": "ghost_target",
 		"effects": [
 			{"timing": "never", "type": "nuke"},
 			{"timing": "on_hit", "type": "damage", "power": 0, "scaling_stat": "luck", "damage_type": "sound", "accuracy": 150, "crit_allowed": "yes", "hits": 0},
@@ -301,15 +260,13 @@ func _run() -> void:
 			{"timing": "on_hit", "type": "cleanse", "count": 0},
 		],
 	})
-	errs = pack.validate_content_entry("ability", "test_bad_ability")
+	var errs: Array = pack.validate_content_entry("ability", "test_bad_ability")
 	_check(errs.size() >= 30 and _has_error(errs, "nom") and _has_error(errs, "Élément invalide") and _has_error(errs, "Type de ciblage invalide") and _has_error(errs, "Type de portée invalide") and _has_error(errs, "Forme de zone d'effet invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and _has_error(errs, "cooldown"), "attack validator rejects invalid targeting, LoS/area, AP and cooldown")
 	_check(_has_error(errs, "moment d'application (timing) invalide") and _has_error(errs, "type d'effet invalide") and _has_error(errs, "puissance de dégâts") and _has_error(errs, "statistique d'échelle invalide") and _has_error(errs, "type de dégâts invalide") and _has_error(errs, "nombre de coups") and _has_error(errs, "puissance de soin") and _has_error(errs, "identifiant de statut obligatoire") and _has_error(errs, "durée du statut") and _has_error(errs, "variation de jauge non nulle") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "modificateur") and _has_error(errs, "distance") and _has_error(errs, "statuts dissipés") and not _has_error(errs, "précision"), "attack validator rejects invalid effects and values without any hit-chance check")
-	_check(_has_error(errs, "Effet visuel pendant le casting introuvable : ghost") and _has_error(errs, "Effet visuel lors du casting introuvable : ghost_projectile") and _has_error(errs, "Effet visuel sur le projectile introuvable : ghost_orb") and _has_error(errs, "Effet visuel sur la cible (touché) introuvable : ghost_impact") and _has_error(errs, "Effet visuel sur la cible (instantané) introuvable : ghost_target"), "attack validator rejects missing visual effect references on all 5 slots")
 	pack.set_content_def("ability", "test_bad_ability", {
 		"name": "Valide", "element": "neutral", "target_type": "enemy", "range_shape": "diagonal",
 		"area_shape": "diagonal", "area_radius": 2, "ap_cost": 1, "range_min": 0, "range_max": 4,
 		"line_of_sight": true, "cooldown": 1,
-		"visual_casting": "ember_aura", "visual_cast": "ember_spark", "visual_target_instant": "ember_impact",
 		"effects": [
 			{"timing": "on_hit", "type": "damage", "power": 10, "scaling_stat": "attack", "damage_type": "physical", "accuracy": 85, "crit_allowed": false, "hits": 2},
 			{"timing": "on_hit", "type": "status", "status_id": "burn", "duration": 2, "chance": 50},
@@ -326,6 +283,16 @@ func _run() -> void:
 	var legacy_accuracy_built: Dictionary = pack.build_content("ability", "test_legacy_accuracy")
 	_check(pack.validate_content_entry("ability", "test_legacy_accuracy").is_empty() and not (legacy_accuracy_built.get("effects", [])[0] as Dictionary).has("accuracy") and not legacy_accuracy_built.has("accuracy") and not str(legacy_accuracy_built.get("description", "")).contains("précision"), "legacy accuracy fields are ignored and stripped; attacks always hit")
 	pack.delete_content("ability", "test_legacy_accuracy")
+	pack.set_content_def("ability", "test_legacy_visuals", {
+		"name": "Sans visuel WIP", "element": "neutral", "target_type": "enemy", "range_shape": "single",
+		"area_shape": "none", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 2,
+		"line_of_sight": false, "cooldown": 0,
+		"visual_casting": "ghost_aura", "visual_projectile": "ghost_projectile",
+		"effects": [{"timing": "on_hit", "type": "damage", "power": 20, "scaling_stat": "attack", "damage_type": "physical", "crit_allowed": true, "hits": 1}],
+	})
+	var legacy_visual_built: Dictionary = pack.build_content("ability", "test_legacy_visuals")
+	_check(pack.validate_content_entry("ability", "test_legacy_visuals").is_empty() and not legacy_visual_built.has("visual_casting") and not legacy_visual_built.has("visual_projectile"), "work-in-progress visual effect keys are ignored by validation and stripped by builders")
+	pack.delete_content("ability", "test_legacy_visuals")
 	pack.set_content_def("ability", "test_bad_ability", {
 		"name": "Sans effet", "element": "neutral", "target_type": "enemy", "range_shape": "single",
 		"area_shape": "circle", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 1,
@@ -337,23 +304,23 @@ func _run() -> void:
 
 	# Passive
 	pack.set_content_def("passive", "test_bad_passive", {
-		"name": "", "cooldown": 25, "visual_caster": "ghost_caster", "visual_target": "ghost_target",
+		"name": "", "cooldown": 25,
 		"effects": [
-			{"timing": "sometime", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 0, "chance": 200},
+			{"timing": "sometime", "target": "bogus", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 0, "chance": 200},
 			{"timing": "on_turn_start", "type": "shield", "power": 0, "scaling_stat": "luck", "duration": 0},
 		],
 	})
 	errs = pack.validate_content_entry("passive", "test_bad_passive")
-	_check(errs.size() >= 10 and _has_error(errs, "nom") and _has_error(errs, "cooldown") and _has_error(errs, "timing") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "Effet visuel sur le caster introuvable : ghost_caster") and _has_error(errs, "Effet visuel sur la cible introuvable : ghost_target"), "passive validator rejects invalid timing/effect pairs, cooldown and missing visual references")
+	_check(errs.size() >= 9 and _has_error(errs, "nom") and _has_error(errs, "cooldown") and _has_error(errs, "timing") and _has_error(errs, "cible d'effet invalide : bogus") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "puissance du bouclier"), "passive validator rejects invalid timing/effect pairs, targets and cooldown")
 	pack.set_content_def("passive", "test_bad_passive", {
-		"name": "Valide", "cooldown": 1, "visual_caster": "ember_spark", "visual_target": "",
+		"name": "Valide", "cooldown": 1,
 		"effects": [
-			{"timing": "on_turn_start", "type": "buff", "stat": "attack", "modifier": 2.0, "duration": 1, "chance": 100},
-			{"timing": "on_attack_received", "type": "shield", "power": 10, "scaling_stat": "defense", "duration": 1},
+			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "attack", "modifier": 2.0, "duration": 1, "chance": 100},
+			{"timing": "on_attack_received", "target": "event_source", "type": "shield", "power": 10, "scaling_stat": "defense", "duration": 1},
 			{"timing": "on_spend_ap", "type": "gauge", "seconds": 1.0, "percent": 0.0},
 		],
 	})
-	_check(pack.validate_content_entry("passive", "test_bad_passive").is_empty(), "passive validator accepts a list of timing + effect pairs")
+	_check(pack.validate_content_entry("passive", "test_bad_passive").is_empty(), "passive validator accepts timing + target + effect pairs and defaults missing target to self")
 	pack.delete_content("passive", "test_bad_passive")
 
 	# AI profile

@@ -1471,9 +1471,9 @@ namespace vx
 				errors.push_back("Nœud " + godot::String::num_int64(i + 1) + " : transformation invalide.");
 			}
 		}
-		if (roots != 1)
+		if (roots < 1)
 		{
-			errors.push_back("Le modèle doit avoir exactement un nœud racine.");
+			errors.push_back("Le modèle doit avoir au moins un nœud racine.");
 		}
 		for (int64_t i = 0; i < _nodes.size(); ++i)
 		{

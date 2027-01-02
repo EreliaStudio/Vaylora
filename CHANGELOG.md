@@ -2,6 +2,24 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.7] — 2027-01-02
+
+- **Modèle**:
+  - Inspector **Parties** redesigned as nested framed cards (children inside parent card,
+    sub-list with guide line) plus centered light-blue **Ajouter partie** picker and
+    per-card trash buttons; old parent/slot/add-node fields removed.
+  - Added parts are unparented roots with a green anchor sphere; drag the anchor (or the
+    unparented part) to move it, and bring it near a slot to snap it (world radius or
+    screen proximity) with anchor aligned.
+  - Clicking a yellow slot now opens a delete-only menu for its attached parts.
+  - Deleting a part promotes its direct children to unparented roots preserving their
+    model-space transform; multiple roots validate.
+  - Synced from GVF **v0.52.8** (commit `a52e700`, including rebuilt native library).
+- Tests: content **160**, creator **391** → **551 assertions** green. Captures:
+  `docs/screenshots/vaylora_creator_v40/` (`03_modele_inspecteur_cartes.png`,
+  `03b_modele_partie_ajoutee.png`, `03c_modele_ancre_snap.png`,
+  `03d_modele_slot_menu_suppression.png`, `03e_modele_enfant_orphelin.png`).
+
 ## [0.11.6] — 2027-01-02
 
 - **Modèle**: every row in the inspector **Hiérarchie des nœuds** is selectable (shows the

@@ -655,10 +655,6 @@ static func validate_species(data: Dictionary, pack: VoxelContentPack, id: Strin
 	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 	if not _valid_translation_key(data.get("base_form_key", "")):
 		errors.append("La clé de nom de la forme de base est obligatoire et valide.")
-	if not D.is_choice(D.ROLE_CHOICES, data.get("role", "")):
-		errors.append("Rôle invalide : %s." % str(data.get("role", "")))
-	if not _int_in(data.get("rarity", 1), 1, 5):
-		errors.append("La rareté doit être un entier entre 1 et 5.")
 	var visual_entity := _text(data.get("visual_entity", ""))
 	if visual_entity != "" and not pack.has_content("entity", visual_entity):
 		errors.append("Entité visuelle introuvable : %s." % visual_entity)

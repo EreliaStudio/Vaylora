@@ -2,6 +2,14 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.10.1] — 2027-01-02
+
+- **Espèces**: removed the meaningless species **Rôle** and **Rareté** fields from the
+  creator inspector and species preview badges; legacy `role`/`rarity` data is ignored by
+  validators and stripped by the species builder. Creature combat roles are unchanged.
+- Tests: content **160**, creator **393** → **553 assertions** green. Capture:
+  `docs/screenshots/vaylora_creator_v23/20_especes_sans_role_rarete.png`.
+
 ## [0.10.0] — 2027-01-02
 
 - **Calculation sources for effects**: damage/heal/shield effects replace `power` + percent

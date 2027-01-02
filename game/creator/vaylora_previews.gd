@@ -134,14 +134,11 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 	var built := _root()
 	var box: VBoxContainer = built["box"]
 	var pack: VoxelContentPack = page.pack
-	var role := str(data.get("role", "striker"))
 	var title_row := Ui.hbox(8)
 	title_row.add_child(_swatch(data.get("tint", [1, 1, 1, 1]), Vector2(22, 22)))
 	var title := Ui.title(VayloraTranslations.display(pack, data, id))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
-	title_row.add_child(Ui.badge(D.choice_label(D.ROLE_CHOICES, role), Color("#A78BFA")))
-	title_row.add_child(Ui.badge("Rareté %d" % int(data.get("rarity", 1)), Color("#F59E0B")))
 	box.add_child(title_row)
 	box.add_child(Ui.wrapped_muted("Forme de base : %s · Visuel : %s" % [
 		VayloraTranslations.translate(pack, str(data.get("base_form_key", "")), "fr") if str(data.get("base_form_key", "")) != "" else "—",

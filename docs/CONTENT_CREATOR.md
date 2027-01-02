@@ -313,7 +313,7 @@ share one **Portée : [min] - [max]** row, and **Zone d'effet** shares its row w
 
 ### `species` — Espèces
 
-Fields: `name`, `description`, `base_form`, `role`, `rarity` (1–5),
+Fields: `name`, `description`, `base_form`,
 `visual_entity` (visual entity ref, optional), `model` (optional legacy ref), `tint`,
 `hp` (1–9999), `ap` (1–10), `mp` (0–20), `readiness_seconds` (0.5–999), `force`,
 `puissance`, `defense`, `resistance`, `esquive`, `precision` (0–999), `crit_chance`

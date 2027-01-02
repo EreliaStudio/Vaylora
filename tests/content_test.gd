@@ -198,7 +198,7 @@ func _run() -> void:
 	pack.delete_content("ability", "desc_test")
 	pack.delete_content("status", "desc_test")
 	var built_species: Dictionary = custom["species"].get("flameling", {})
-	_check(built_species.get("base_stats", {}).get("readiness_seconds", 0.0) == 4.2 and built_species.get("feat_index", {}).has("ember_heart"), "species builder resolves base stats and feat index")
+	_check(built_species.get("base_stats", {}).get("readiness_seconds", 0.0) == 4.2 and built_species.get("feat_index", {}).has("ember_heart") and not built_species.has("role") and not built_species.has("rarity"), "species builder resolves base stats and feat index without role/rarity")
 	var root_rewards: Array = built_species.get("feat_index", {}).get("root", {}).get("rewards", [])
 	_check(root_rewards.size() == 1 and str(root_rewards[0].get("type", "")) == "ability" and str(root_rewards[0].get("ability", "")) == "ember_spit", "root feat rewards include the species base attack")
 	var flameling_ace: Dictionary = pack.build_content("creature", "flameling_ace")
@@ -511,9 +511,9 @@ func _run() -> void:
 		],
 	})
 	errs = pack.validate_content_entry("species", "test_bad_species")
-	_check(errs.size() >= 20 and _has_error(errs, "forme de base") and _has_error(errs, "Force de base") and _has_error(errs, "Puissance de base") and _has_error(errs, "Résistance de base") and _has_error(errs, "Esquive de base") and _has_error(errs, "Précision de base") and _has_error(errs, "chance de critique") and _has_error(errs, "Entité visuelle introuvable") and _has_error(errs, "Attaque de base introuvable") and _has_error(errs, "condition de capture") and _has_error(errs, "cercle 0"), "species validator rejects invalid identity, Force/Puissance/Défense/Résistance/Esquive/Précision stats, capture and Feat Board")
+	_check(errs.size() >= 18 and _has_error(errs, "forme de base") and _has_error(errs, "Force de base") and _has_error(errs, "Puissance de base") and _has_error(errs, "Résistance de base") and _has_error(errs, "Esquive de base") and _has_error(errs, "Précision de base") and _has_error(errs, "chance de critique") and _has_error(errs, "Entité visuelle introuvable") and _has_error(errs, "Attaque de base introuvable") and _has_error(errs, "condition de capture") and _has_error(errs, "cercle 0"), "species validator rejects invalid identity, Force/Puissance/Défense/Résistance/Esquive/Précision stats, capture and Feat Board")
 	pack.set_content_def("species", "test_bad_species", {
-		"name_key": "test.key.name", "base_form_key": "test.key.base_form", "role": "striker", "rarity": 1,
+		"name_key": "test.key.name", "base_form_key": "test.key.base_form",
 		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
 		"hp": 50, "ap": 3, "mp": 3, "readiness_seconds": 4.0, "force": 10, "puissance": 10, "defense": 10, "resistance": 10, "crit_chance": 5.0,
 		"base_ability": "strike",
@@ -555,7 +555,7 @@ func _run() -> void:
 	_check(_has_error(errs, "cycle de prérequis") and _has_error(errs, "position invalide"), "Feat Board validator rejects prerequisite cycles and invalid node positions")
 	pack.delete_content("species", "test_bad_species")
 	pack.set_content_def("species", "test_no_root", {
-		"name_key": "test.key.name", "base_form_key": "test.key.base_form", "role": "striker", "rarity": 1,
+		"name_key": "test.key.name", "base_form_key": "test.key.base_form",
 		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
 		"hp": 50, "ap": 3, "mp": 3, "readiness_seconds": 4.0, "force": 10, "puissance": 10, "defense": 10, "resistance": 10, "crit_chance": 5.0,
 		"base_ability": "strike", "capture_conditions": [{"type": "hp_below", "value": "25"}],
@@ -596,7 +596,7 @@ func _run() -> void:
 	var locked_tier2 := VayloraContent.locked_form_node_ids(tier_form_nodes, ["form_c"])
 	_check(locked_tier1 == ["form_b"] and locked_tier2.has("form_a") and locked_tier2.has("form_b") and not locked_tier2.has("form_c"), "form tier locking locks other form nodes with tier <= unlocked form tier")
 	pack.set_content_def("species", "test_forms", {
-		"name_key": "test.key.name", "base_form_key": "test.key.base_form", "role": "striker", "rarity": 1,
+		"name_key": "test.key.name", "base_form_key": "test.key.base_form",
 		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
 		"hp": 50, "ap": 3, "mp": 3, "readiness_seconds": 4.0, "force": 10, "puissance": 10, "defense": 10, "resistance": 10, "crit_chance": 5.0,
 		"base_ability": "strike", "capture_conditions": [{"type": "hp_below", "value": "25"}],

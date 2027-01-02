@@ -171,8 +171,6 @@ static func species_page_spec() -> Dictionary:
 	}
 	config["fields"] = [
 		{"key": "base_form_key", "label": "Clé de la forme de base", "type": "translation_key", "default": "", "section": "Identité"},
-		{"key": "role", "label": "Rôle", "type": "option", "choices": D.ROLE_CHOICES, "default": "striker"},
-		{"key": "rarity", "label": "Rareté (1–5)", "type": "int", "min": 1, "max": 5, "default": 1},
 		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 		{"key": "visual_entity", "label": "Entité visuelle", "type": "content_ref", "content": "entity", "default": "", "section": "Visuel", "hint": "Entité du catalogue visuel (page Entités) utilisée pour représenter l'espèce."},
 		{"key": "tint", "label": "Teinte", "type": "color", "alpha": true, "default": [1.0, 1.0, 1.0, 1.0]},

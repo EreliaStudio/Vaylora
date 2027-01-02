@@ -310,8 +310,8 @@ static func build_species(id: String, data: Dictionary) -> Dictionary:
 	result["description_key"] = str(data.get("description_key", "content.species.%s.description" % id))
 	result["base_form_key"] = str(data.get("base_form_key", "content.species.%s.base_form" % id))
 	result.erase("element")
-	result["role"] = str(data.get("role", "striker"))
-	result["rarity"] = _int(data.get("rarity", 1), 1)
+	result.erase("role")
+	result.erase("rarity")
 	result["base_ability"] = str(data.get("base_ability", ""))
 	var base_ability := str(result["base_ability"])
 	var feat_index: Dictionary = {}

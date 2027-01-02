@@ -85,15 +85,6 @@ const EFFECT_SOURCE_TYPE_CHOICES := [
 	{"id": "ratio", "label": "Ratio"},
 ]
 
-const ROLE_CHOICES := [
-	{"id": "striker", "label": "Frappeur"},
-	{"id": "bruiser", "label": "Briseur"},
-	{"id": "tank", "label": "Gardien"},
-	{"id": "support", "label": "Soutien"},
-	{"id": "controller", "label": "Contrôleur"},
-	{"id": "skirmisher", "label": "Escarmoucheur"},
-]
-
 const CREATURE_ROLE_CHOICES := [
 	{"id": "wild", "label": "Sauvage"},
 	{"id": "trainer", "label": "Dresseur"},

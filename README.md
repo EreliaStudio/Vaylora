@@ -1,6 +1,6 @@
 # Vaylora
 
-**v0.2.0 — content creator foundation.** Vaylora is a single-player creature-collection tactical
+**v0.2.1 — content creator foundation.** Vaylora is a single-player creature-collection tactical
 RPG built on [Godot Voxel Framework](https://github.com/EreliaStudio/GodotVoxelFramework)
 (addon v0.51.0). The repository contains the Godot 4.8 project, the generic framework addon
 under `addons/voxel_framework/`, and the Vaylora game/content-creator layer under `game/`.
@@ -23,7 +23,7 @@ the gameplay runtime (region generation, tile exploration, combat loop, saves) c
 # Run the content creator (Godot 4.8; opens the Voxel Studio directly, F7 toggles it)
 /home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 --path .
 
-# Full headless validation (import, 492 assertions, starter pack validation, main smoke)
+# Full headless validation (import, 499 assertions, starter pack validation, main smoke)
 GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh
 ```
 
@@ -60,7 +60,7 @@ mode.
 
 | Page (Studio tab) | Content type / folder | What it defines |
 | --- | --- | --- |
-| **Attaques** | `ability` / `abilities/` | Attack design: target type, **range shape** (single/line/diagonal/circle/cone/cross), range min/max, **LoS required**, **area shape** (none/circle/line/diagonal/cone/cross) + radius/size, AP cost, cooldown and an ordered **effects list** (each effect has a **timing** + type + values). Effect types: damage (base power, `physical`/`magical` damage type, multiple `ratios` `{stat, ratio %}` on Force/Puissance, crit allowed, hits), heal (base power + ratios), status (existing status from the Statuts page, duration, chance), gauge readiness (seconds/percent), shield (base power + ratios + duration), buff/debuff (stat among HP/Force/Puissance/Défense/Résistance/AP/MP/readiness/crit chance, modifier, duration, chance), push/pull, swap, cleanse. No elements. Effects can be reordered (↑/↓) or duplicated; order drives resolution and description. **Attacks always hit** (no accuracy or hit-chance percentage; legacy accuracy fields are ignored and stripped). The description is generated automatically by iterating the effects list into natural French and English sentences grouped by timing, with a FR/EN language selector on the read-only auto description card. Everything is edited in one full-width form (spinboxes, combo boxes, lists), with no preview or side inspector. |
+| **Attaques** | `ability` / `abilities/` | Attack design: target type, **range shape** (single/line/diagonal/circle/cone/cross) with the **LoS required** checkbox at the end of the same row, **range min/max on one `Portée : [min] - [max]` row**, **area shape** (none/circle/line/diagonal/cone/cross) with a conditional **Taille** spin box on the same row (hidden when Aucune), AP cost, cooldown and an ordered **effects list** (each effect has a **timing** + type + values). Effect types: damage (base power, `physical`/`magical` damage type, multiple `ratios` `{stat, ratio %}` on Force/Puissance, crit allowed, hits), heal (base power + ratios), status (existing status from the Statuts page, duration, chance), gauge readiness (seconds/percent), shield (base power + ratios + duration), buff/debuff (stat among HP/Force/Puissance/Défense/Résistance/AP/MP/readiness/crit chance, modifier, duration, chance), push/pull, swap, cleanse. No elements. Effects can be reordered (↑/↓) or duplicated; order drives resolution and description. **Attacks always hit** (no accuracy or hit-chance percentage; legacy accuracy fields are ignored and stripped). The description is generated automatically by iterating the effects list into natural French and English sentences grouped by timing, with a FR/EN language selector on the read-only auto description card. Everything is edited in one full-width form (spinboxes, combo boxes, lists), with no preview or side inspector. |
 | **Passifs** | `passive` / `passives/` | Passive = a list of **application moment (timing) + target + effect** pairs: cooldown and effects list. Each effect chooses its target (`self` porteur by default, `trigger_target`, `event_source`, `all_allies`, `all_enemies`), can be reordered (↑/↓) or duplicated. Timings include turn start/end, AP/MP spend, attack cast/received, cast/hit, damage dealt/taken, heal, status, enemy KO, ally damaged, low HP and capture ready. The description is generated automatically by iterating the pairs into natural French and English sentences (non-self targets are mentioned). Edited in the same single full-width form, with no preview or side inspector. Reusable as Feat Board passive rewards. |
 | **Statuts** | `status` / `statuses/` | Editable status definitions: FR/EN `names` and `descriptions`, default duration (1–20), stacking (`refresh`/`stack`/`independent`), max stacks (1–10), tick phase (`turn_start`/`turn_end`), `cleansable`, optional color/icon, declarative **effects** (base + ratios damage, heal, shield, gauge, buff/debuff…) with status timings (`on_apply`, `on_turn_start`, `on_turn_end`, `on_damage_taken`, `on_damage_dealt`…), and restriction flags (`prevents_move`, `prevents_action`). Attack/passive status effects and capture conditions reference existing statuses; generated descriptions use their FR/EN names. |
 | **Espèces** | `species` / `species/` | Species identity, base stats (HP/AP/MP/readiness seconds/**Force**/**Puissance**/**Défense**/**Résistance**/crit chance 0–100 %), visual entity + tint, base attack, **capture conditions** (all listed conditions must hold; `damaged_by_damage_type` replaces the removed element condition), and the full **Feat Board embedded directly in the species** (acyclic Path-of-Exile-style graph with clickable/draggable nodes, prerequisite links, cycle checks, radial auto-layout/manual positions). Selecting a node switches the right inspector to **node mode**: name text input, **4-type combo** (Passif / Capacité / Statistique / Nouvelle forme, cosmetic graph display type), form **tier** (unlocking a form tier locks all form nodes with tier ≤), prerequisite rows, **unlock conditions** and a **rewards list** (multiple rewards per node: passive ref, attack, stat + modifier one per stat, or new form species). |
@@ -179,7 +179,7 @@ game/
     vaylora_creator.gd       installs the home hub + all pages + visual entity page, open_home()
   seed_prefabs/              bundled arena/town prefab JSON copied to user://prefabs
 starter_pack/                framework sample assets + Vaylora starter pack manifest
-tests/                       content_test.gd (138), creator_test.gd (354)
+tests/                       content_test.gd (138), creator_test.gd (361)
 tools/                       validate.gd, capture.gd
 scripts/test.sh              full headless validation
 docs/                        screenshots + CONTENT_CREATOR.md field reference
@@ -194,7 +194,7 @@ and validation reference.
 
 ## Screenshots
 
-Fresh captures are stored in `docs/screenshots/vaylora_creator_v12/` (never overwritten; older `v02/`–`v11/` are kept as previous milestones):
+Fresh captures are stored in `docs/screenshots/vaylora_creator_v12/` (never overwritten; older `v02/`–`v11/` are kept as previous milestones); the Attaques inline-layout update captures are in `docs/screenshots/vaylora_creator_v13/` (`10_attaques_haut.png` shows the LoS checkbox, paired Portée row and conditional Taille with Cercle; `10b_attaques_effets.png` shows the effects editor):
 
 | | |
 | --- | --- |
@@ -230,7 +230,7 @@ Fresh captures are stored in `docs/screenshots/vaylora_creator_v12/` (never over
 ## Validation
 
 - `scripts/test.sh` — addon generic check, import, `tests/content_test.gd` (**138** assertions),
-  `tests/creator_test.gd` (**354** assertions), starter pack validation JSON, main scene smoke.
+  `tests/creator_test.gd` (**361** assertions), starter pack validation JSON, main scene smoke.
 - `tools/capture.gd` — reproducible windowed/Xvfb capture helper used for the screenshots:
   `godot --path . -s tools/capture.gd -- --page encounters --item champion_ignis --out <png>`.
 - Framework source: `EreliaStudio/GodotVoxelFramework` @ `7bad3cf` (v0.51.0, grouped creator

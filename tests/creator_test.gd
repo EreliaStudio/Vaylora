@@ -283,6 +283,27 @@ func _run() -> void:
 	_check(not attack_page.set_field_value("description", "Description manuelle interdite") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 30 dégâts"), "attack auto description cannot be overwritten manually")
 	_check(attack_page._section_order == ["GÉNÉRAL", "PORTÉE ET ZONE", "EFFETS", "DESCRIPTION"] and attack_page._field_nodes["range_shape"]["wrapper"].get_child(0) is HBoxContainer and attack_page._field_nodes["range_shape"].has("label_node"), "attack page uses compact label-left rows grouped into named section cards without empty identity section")
 	_check(attack_page._field_nodes["description"]["label_node"].tooltip_text.contains("automatiquement") and _find_button(attack_page, "SectionHeader_description") != null, "field hints moved to tooltip indicators and section cards expose collapse headers")
+	var range_row: HBoxContainer = attack_page._field_nodes["range_shape"]["wrapper"].get_child(0)
+	var los_check := attack_page._field_nodes["line_of_sight"]["node"] as CheckBox
+	var range_shape_option := attack_page._field_nodes["range_shape"]["node"] as OptionButton
+	_check(los_check != null and range_shape_option != null and los_check.get_parent() == range_row and range_row.get_child(range_row.get_child_count() - 1) == los_check and range_shape_option.get_index() < los_check.get_index() and attack_page._field_nodes["line_of_sight"]["wrapper"] == attack_page._field_nodes["range_shape"]["wrapper"], "line of sight checkbox sits at the end of the range shape row after its combo box")
+	var range_min_spin := attack_page._field_nodes["range_min"]["node"] as SpinBox
+	var range_max_spin := attack_page._field_nodes["range_max"]["node"] as SpinBox
+	var range_pair_row = range_min_spin.get_parent() if range_min_spin != null else null
+	_check(range_min_spin != null and range_max_spin != null and range_pair_row is HBoxContainer and range_pair_row == range_max_spin.get_parent() and attack_page._field_nodes["range_min"]["wrapper"] == attack_page._field_nodes["range_max"]["wrapper"] and attack_page._field_nodes["range_min"]["label_node"] != null and attack_page._field_nodes["range_min"]["label_node"].text == "Portée", "range min and max share one row labelled Portée with two spin boxes")
+	_check(attack_page.set_field_value("range_min", 1) and attack_page.set_field_value("range_max", 4) and int(pack.get_content_def("ability", "ember_spit").get("range_min", 0)) == 1 and int(pack.get_content_def("ability", "ember_spit").get("range_max", 0)) == 4 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "paired range bounds remain individually editable and validated")
+	attack_page.set_field_value("range_min", 2)
+	attack_page.set_field_value("range_max", 5)
+	var area_shape_option := attack_page._field_nodes["area_shape"]["node"] as OptionButton
+	var area_radius_spin := attack_page._field_nodes["area_radius"]["node"] as SpinBox
+	var area_extra_box = attack_page._field_nodes["area_radius"].get("inline_extra_box")
+	_check(area_shape_option != null and area_radius_spin != null and area_extra_box is HBoxContainer and area_shape_option.get_parent() == area_extra_box.get_parent() and not area_extra_box.visible and not area_radius_spin.is_visible_in_tree(), "area shape row shows Zone d'effet and hides Taille when no area shape is selected")
+	_check(_select_option(area_shape_option, "circle") and area_extra_box.visible and area_radius_spin.is_visible_in_tree() and str(pack.get_content_def("ability", "ember_spit").get("area_shape", "")) == "circle" and (_find_control(attack_page, "AutoDescription_description") as Label) != null, "selecting an area shape reveals the Taille spin box on the same row")
+	attack_page.set_field_value("area_shape", "none")
+	area_shape_option = attack_page._field_nodes["area_shape"]["node"] as OptionButton
+	area_extra_box = attack_page._field_nodes["area_radius"].get("inline_extra_box")
+	_check(not area_extra_box.visible and not area_radius_spin.is_visible_in_tree() and str(pack.get_content_def("ability", "ember_spit").get("area_shape", "")) == "none", "clearing the area shape hides Taille again")
+	_check(attack_page.set_field_value("area_shape", "circle") and attack_page.set_field_value("area_radius", 1) and pack.validate_content_entry("ability", "ember_spit").is_empty() and attack_page.set_field_value("area_shape", "none") and attack_page.set_field_value("area_radius", 0) and pack.validate_content_entry("ability", "ember_spit").is_empty(), "inline area shape and radius fields keep validating together")
 	attack_page._set_section_expanded("DESCRIPTION", false)
 	var description_body: VBoxContainer = attack_page._section_cards["DESCRIPTION"]["body"]
 	_check(not description_body.visible and _find_button(attack_page, "SectionHeader_description").text.begins_with("▸"), "section headers collapse and expand their card body")

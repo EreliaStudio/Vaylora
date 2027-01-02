@@ -62,11 +62,11 @@ static func ability_page_spec() -> Dictionary:
 	config["fields"] = [
 		{"key": "target_type", "label": "Ciblage", "type": "option", "choices": D.TARGET_TYPE_CHOICES, "default": "enemy"},
 		{"key": "range_shape", "label": "Type de portée", "type": "option", "choices": D.RANGE_SHAPE_CHOICES, "default": "single", "section": "Portée et zone"},
-		{"key": "range_min", "label": "Portée min", "type": "int", "min": 0, "max": 12, "default": 0},
-		{"key": "range_max", "label": "Portée max", "type": "int", "min": 0, "max": 12, "default": 3},
-		{"key": "line_of_sight", "label": "Ligne de vue (LoS) requise", "type": "bool", "default": false},
-		{"key": "area_shape", "label": "Forme de zone d'effet", "type": "option", "choices": D.AREA_SHAPE_CHOICES, "default": "none"},
-		{"key": "area_radius", "label": "Rayon / taille de zone", "type": "int", "min": 0, "max": 6, "default": 0},
+		{"key": "range_min", "label": "Portée", "type": "int", "min": 0, "max": 12, "default": 0, "inline_pair": "range_max"},
+		{"key": "range_max", "label": "Portée max", "type": "int", "min": 0, "max": 12, "default": 3, "inline_pair_of": "range_min"},
+		{"key": "line_of_sight", "label": "Ligne de vue (LoS) requise", "type": "bool", "default": false, "inline_with": "range_shape"},
+		{"key": "area_shape", "label": "Zone d'effet", "type": "option", "choices": D.AREA_SHAPE_CHOICES, "default": "none", "inline_extra": "area_radius"},
+		{"key": "area_radius", "label": "Taille", "type": "int", "min": 0, "max": 6, "default": 0, "inline_extra_of": "area_shape", "hidden_when": {"field": "area_shape", "value": "none"}},
 		{"key": "ap_cost", "label": "Coût en AP", "type": "int", "min": 0, "max": 10, "default": 1},
 		{"key": "cooldown", "label": "Cooldown", "type": "int", "min": 0, "max": 20, "default": 0, "suffix": " tours"},
 		{

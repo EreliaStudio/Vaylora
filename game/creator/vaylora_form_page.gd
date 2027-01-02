@@ -303,6 +303,160 @@ func _restructure_form_into_sections() -> void:
 			"expanded": true,
 		}
 		_section_order.append(title)
+	_apply_inline_field_layouts()
+
+
+func _apply_inline_field_layouts() -> void:
+	for key_variant in _field_nodes.keys():
+		var entry: Dictionary = _field_nodes[key_variant]
+		var field: Dictionary = entry.get("field", {})
+		var inline_with := str(field.get("inline_with", ""))
+		if inline_with != "" and _field_nodes.has(inline_with):
+			_merge_inline_control(entry, _field_nodes[inline_with])
+		var inline_pair := str(field.get("inline_pair", ""))
+		if inline_pair != "" and _field_nodes.has(inline_pair):
+			_merge_inline_pair(entry, _field_nodes[inline_pair])
+		var inline_extra := str(field.get("inline_extra", ""))
+		if inline_extra != "" and _field_nodes.has(inline_extra):
+			_merge_inline_extra(entry, _field_nodes[inline_extra])
+	_apply_hidden_when_rules()
+
+
+## Moves a control (e.g. a bool checkbox) to the end of another field's compact row.
+func _merge_inline_control(entry: Dictionary, anchor_entry: Dictionary) -> void:
+	var control = entry.get("node")
+	var anchor_wrapper = anchor_entry.get("wrapper")
+	if not (control is Control) or not (anchor_wrapper is Control):
+		return
+	var anchor_wrapper_control := anchor_wrapper as Control
+	if anchor_wrapper_control.get_child_count() == 0:
+		return
+	var anchor_row = anchor_wrapper_control.get_child(0)
+	if not (anchor_row is HBoxContainer):
+		return
+	var source_wrapper = entry.get("wrapper")
+	if control.get_parent() != null:
+		control.get_parent().remove_child(control)
+	(control as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
+	(control as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if source_wrapper is Control:
+		var body = (source_wrapper as Control).get_parent()
+		if body != null:
+			body.remove_child(source_wrapper)
+		(source_wrapper as Control).queue_free()
+	(anchor_row as HBoxContainer).add_child(control)
+	entry["wrapper"] = anchor_wrapper_control
+
+
+## Merges two numeric fields into one row: "Label : [min] - [max]".
+func _merge_inline_pair(entry: Dictionary, partner_entry: Dictionary) -> void:
+	var control = entry.get("node")
+	var partner_control = partner_entry.get("node")
+	var wrapper = entry.get("wrapper")
+	var partner_wrapper = partner_entry.get("wrapper")
+	if not (control is Control) or not (partner_control is Control) or not (wrapper is VBoxContainer):
+		return
+	var wrapper_box := wrapper as VBoxContainer
+	var body = wrapper_box.get_parent()
+	if body == null or not (partner_wrapper is Control):
+		return
+	if control.get_parent() != null:
+		control.get_parent().remove_child(control)
+	if partner_control.get_parent() != null:
+		partner_control.get_parent().remove_child(partner_control)
+	for child in wrapper_box.get_children():
+		wrapper_box.remove_child(child)
+		child.queue_free()
+	if (partner_wrapper as Control).get_parent() == body:
+		body.remove_child(partner_wrapper)
+	(partner_wrapper as Control).queue_free()
+	var row := Ui.hbox(8)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var label_col := Ui.hbox(4)
+	label_col.custom_minimum_size.x = 236
+	label_col.size_flags_horizontal = Control.SIZE_FILL
+	label_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var label_node := Ui.label(str((entry.get("field", {}) as Dictionary).get("label", "")), "MutedLabel")
+	label_node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_col.add_child(label_node)
+	row.add_child(label_col)
+	(control as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(control as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)
+	var dash := Ui.muted("-")
+	dash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(dash)
+	(partner_control as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(partner_control as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(partner_control)
+	wrapper_box.add_child(row)
+	entry["label_node"] = label_node
+	entry["wrapper"] = wrapper_box
+	partner_entry["wrapper"] = wrapper_box
+	partner_entry["label_node"] = null
+
+
+## Appends a secondary control to a field's compact row (e.g. "Zone d'effet : [combo]  Taille : [spin]").
+func _merge_inline_extra(entry: Dictionary, extra_entry: Dictionary) -> void:
+	var source_control = entry.get("node")
+	var extra_control = extra_entry.get("node")
+	var wrapper = entry.get("wrapper")
+	var extra_wrapper = extra_entry.get("wrapper")
+	if not (source_control is Control) or not (extra_control is Control) or not (wrapper is Control):
+		return
+	var wrapper_control := wrapper as Control
+	if wrapper_control.get_child_count() == 0:
+		return
+	var row = wrapper_control.get_child(0)
+	if not (row is HBoxContainer):
+		return
+	if extra_control.get_parent() != null:
+		extra_control.get_parent().remove_child(extra_control)
+	if extra_wrapper is Control:
+		var body = (extra_wrapper as Control).get_parent()
+		if body != null:
+			body.remove_child(extra_wrapper)
+		(extra_wrapper as Control).queue_free()
+	var extra_box := Ui.hbox(6)
+	extra_box.name = "InlineExtra_%s" % str((extra_entry.get("field", {}) as Dictionary).get("key", ""))
+	extra_box.size_flags_horizontal = Control.SIZE_SHRINK_END
+	extra_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var extra_label := Ui.muted(str((extra_entry.get("field", {}) as Dictionary).get("label", "")))
+	extra_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	extra_box.add_child(extra_label)
+	(extra_control as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
+	(extra_control as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if extra_control is SpinBox:
+		(extra_control as SpinBox).custom_minimum_size.x = 110
+	extra_box.add_child(extra_control)
+	(row as HBoxContainer).add_child(extra_box)
+	extra_entry["wrapper"] = wrapper_control
+	extra_entry["inline_extra_box"] = extra_box
+	extra_entry["label_node"] = null
+	if source_control is OptionButton:
+		(source_control as OptionButton).item_selected.connect(func(_index: int) -> void:
+			_apply_hidden_when_rules()
+		)
+
+
+func _apply_hidden_when_rules() -> void:
+	for key_variant in _field_nodes.keys():
+		var entry: Dictionary = _field_nodes[key_variant]
+		var field: Dictionary = entry.get("field", {})
+		var hidden_when = field.get("hidden_when", {})
+		if not (hidden_when is Dictionary) or (hidden_when as Dictionary).is_empty():
+			continue
+		var extra_box = entry.get("inline_extra_box")
+		if not (extra_box is CanvasItem):
+			continue
+		var ref_entry: Dictionary = _field_nodes.get(str((hidden_when as Dictionary).get("field", "")), {})
+		var ref_node = ref_entry.get("node")
+		var should_show := true
+		if ref_node is OptionButton:
+			var current := VoxelCreatorUi.option_value(ref_node as OptionButton)
+			if current == str((hidden_when as Dictionary).get("value", "")):
+				should_show = false
+		(extra_box as CanvasItem).visible = should_show
 
 
 func _set_section_expanded(title: String, expanded: bool) -> void:
@@ -1067,6 +1221,7 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 	var field_type := str(field.get("type", "string"))
 	if not CUSTOM_FIELD_TYPES.has(field_type):
 		super._write_control(entry, value)
+		_apply_hidden_when_rules()
 		return
 	if not entry.has("custom"):
 		return

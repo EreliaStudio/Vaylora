@@ -2,6 +2,19 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.2.1] — 2027-01-02
+
+- **Attaques page inline layout**:
+  - **Ligne de vue (LoS) requise** checkbox moved to the end of the **Type de portée** row,
+    right after its combo box.
+  - **Portée** min/max spin boxes merged into one row: `Portée : [min] - [max]`.
+  - **Zone d'effet** combo and **Taille** spin box share one row; Taille is only shown when
+    the selected area shape is not `Aucune`.
+  - Added reusable Vaylora form-field inline metadata (`inline_with`, `inline_pair`,
+    `inline_extra`, `hidden_when`) to merge/lock field rows.
+- Tests: creator **361**, content **138** → **499 assertions** green. Fresh layout captures
+  in `docs/screenshots/vaylora_creator_v13/` (Attaques top and effects).
+
 ## [0.2.0] — 2027-01-02
 
 - **Content model refonte (spec chapter 4 / 9.2)** — starting page-by-page creator review with

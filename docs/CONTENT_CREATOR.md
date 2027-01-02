@@ -62,6 +62,14 @@ extensions in `game/creator/vaylora_form_page.gd`:
 | `localized` | `{fr, en}` string dictionary | Two editors labelled Français / English (single-line `LineEdit`, or `TextEdit` when `multiline` is true), used for FR/EN content names/descriptions (statuses). |
 | `flags` | `{flag_id: bool}` dictionary | One `CheckBox` per choice from `choices`, used for declarative status restriction flags. |
 
+Vaylora fields also accept inline-row metadata processed after section cards are built:
+`inline_with: <key>` moves a bool control (LoS checkbox) to the end of another field's
+compact row; `inline_pair: <key>` merges two numeric fields into one
+`Label : [min] - [max]` row (`range_min`/`range_max` as `Portée : [min] - [max]`);
+`inline_extra: <key>` appends an extra control to a field row with its own label, and
+`hidden_when: {field, value}` hides that extra control while the referenced option equals
+the value (`Zone d'effet` + conditional `Taille`).
+
 Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(id)`,
 `set_field_value(key, value)`, `_on_new()`, `_on_duplicate()`, `_on_delete()`, `refresh()`,
 `refresh_preview()`, plus `get_selected_data()`, encounter helpers `team_add_member()`,
@@ -226,7 +234,9 @@ field. Damage/heal/shield effects use base `power` + `ratios` (Force/Puissance),
 `physical`/`magical` and status effects pick an existing status definition from a dropdown.
 Legacy single-kind ability fields migrate to the effects list by validators/builders. Range
 shape, LoS, area shape/radius and effects are edited directly in the full-width form (no
-preview, no side inspector).
+preview, no side inspector): the LoS checkbox ends the **Type de portée** row, range bounds
+share one **Portée : [min] - [max]** row, and **Zone d'effet** shares its row with a
+**Taille** spin box that appears only when an area shape is selected.
 
 ### `species` — Espèces
 
@@ -425,7 +435,7 @@ importer only fills missing files so user-edited prefabs are preserved).
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
   `damaged_by_damage_type`).
-- `tests/creator_test.gd` — **354** assertions: Studio page registration (hub first), hub by
+- `tests/creator_test.gd` — **361** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
   Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,
@@ -433,7 +443,9 @@ importer only fills missing files so user-edited prefabs are preserved).
   prev/next, toggle list, new/duplicate/delete, filter reset on create, error banner),
   single full-width form layout without previews/inspector (except species graph workspace),
   collapsible section cards + section nav + toggle-all + compact rows + tooltip hints on
-  every non-species page, attack targeting/LoS/area fields, effects editor add/remove/type/
+  every non-species page, attack targeting/LoS/area fields (inline LoS checkbox after the
+  range-shape combo, paired Portée min/max row, conditional Taille on the Zone d'effet row),
+  effects editor add/remove/type/
   timing/value edits with physical/magical type selector, multi-stat ratio add/edit/remove
   and status dropdown, no accuracy/element/visual slot, effect reorder (↑/↓) and duplicate
   with description order refresh, natural FR/EN automatic description live regeneration +

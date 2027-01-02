@@ -161,6 +161,8 @@ func _run() -> void:
 	var hub_grid: Control = hub_page._body.find_child("HubCategories", true, false)
 	_check(hub_page._body.find_child("HubRow_abilities", true, false) != null and hub_page._body.find_child("HubRow_statuses", true, false) != null and hub_page._body.find_child("HubRow_passives", true, false) == null and hub_page._body.find_child("HubRow_species", true, false) != null and hub_page._body.find_child("HubRow_encounters", true, false) != null and hub_page._body.find_child("HubRow_entities", true, false) != null and hub_page._body.find_child("HubOpen_shape", true, false) != null and _count_labels_with_variation(hub_grid, "MutedLabel") == 0, "home hub lists every Vaylora content page (single Passifs & Statuts row), visual entities and 3D resources without subtitles or summaries")
 	_check(hub_page._body.get_child_count() == 1 and hub_page._body.get_child(0) == hub_grid, "home hub only shows the compact category grid when the pack is valid")
+	var hub_new_abilities: Button = hub_page._body.find_child("HubNew_abilities", true, false)
+	_check(hub_new_abilities != null and hub_new_abilities.text == "Nouveau", "home hub row action is labelled Nouveau instead of a plus symbol")
 	var hub_open_abilities: Button = hub_page._body.find_child("HubOpen_abilities", true, false)
 	hub_open_abilities.pressed.emit()
 	await process_frame

@@ -143,7 +143,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   deterministic `precision`/`esquive` rule (no RNG).
 - **Creator navigation & ergonomics**: the Studio opens on the **Accueil** hub
   (`VayloraHubPage`: compact category cards Combat/Créatures/Monde/Visuels with entry counts,
-  validation warnings, Ouvrir and `+` new buttons; validation errors above the grid when
+  validation warnings, Ouvrir and Nouveau buttons; validation errors above the grid when
   invalid). No descriptive/subtitle/summary copy in the creator UI: it is a private tool for
   the author — keep labels, controls and tooltips only (no visible onboarding paragraphs). Page specs declare nav groups (`group`,
   `group_title`, `group_order`): Accueil (0), Combat (10), Créatures (20), Monde (30),
@@ -200,7 +200,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 159 content assertions, 388 creator assertions, starter validation, main smoke,
+  (import, 159 content assertions, 389 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

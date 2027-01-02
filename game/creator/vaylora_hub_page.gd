@@ -188,9 +188,8 @@ func _build_page_row(page: Dictionary, titles: Dictionary) -> Control:
 	open_button.tooltip_text = "Ouvrir %s" % title
 	open_button.pressed.connect(_open_page.bind(page_id))
 	row.add_child(open_button)
-	var new_button := Ui.button("+", false, false, true)
+	var new_button := Ui.button("Nouveau")
 	new_button.name = "HubNew_%s" % page_id
-	new_button.custom_minimum_size = Vector2(32, 30)
 	new_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	new_button.tooltip_text = "Nouvelle entrée : %s" % title
 	new_button.pressed.connect(_new_in_page.bind(page_id))

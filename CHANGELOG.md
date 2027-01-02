@@ -2,6 +2,13 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.9.2] — 2027-01-02
+
+- **Home hub row actions**: the « + » symbol on every content row is now a full
+  **« Nouveau »** button next to **« Ouvrir »**.
+- Tests: content **159**, creator **389** → **548 assertions** green. Capture:
+  `docs/screenshots/vaylora_creator_v21/00_accueil_nouveau.png`.
+
 ## [0.9.1] — 2027-01-02
 
 - **Screen-by-screen creator review fixes**:

@@ -1,7 +1,7 @@
 class_name VayloraHubPage
 extends VoxelCreatorPage
 ## Vaylora creator home: category cards (Visuels, Créatures, Combat, Monde) linking to every
-## content page, entry counts, quick "new entry" buttons and the pack validation errors list.
+## content page, quick "new entry" buttons and the pack validation errors list.
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
@@ -148,7 +148,6 @@ func _build_page_row(page: Dictionary, titles: Dictionary) -> Control:
 	var page_id := str(page.get("id", ""))
 	var type_id := str(page.get("type", ""))
 	var title := str(titles.get(page_id, page.get("title", page_id)))
-	var count := pack.get_content_defs(type_id).size()
 	var errors: Array = pack.validate_content_type(type_id)
 	var row := Ui.hbox(8)
 	row.name = "HubRow_%s" % page_id
@@ -157,9 +156,6 @@ func _build_page_row(page: Dictionary, titles: Dictionary) -> Control:
 	name_label.add_theme_font_size_override("font_size", 14)
 	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(name_label)
-	var count_badge := Ui.badge("%d" % count, Color("#38BDF8"))
-	count_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(count_badge)
 	if not errors.is_empty():
 		var error_badge := Ui.badge("⚠ %d" % errors.size(), Color("#F87171"))
 		error_badge.tooltip_text = "\n".join(errors.slice(0, 6))

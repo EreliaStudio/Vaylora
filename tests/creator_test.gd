@@ -166,6 +166,15 @@ func _run() -> void:
 	var world_card := hub_page._body.find_child("HubCategory_world", true, false)
 	_check(assets_card != null and creatures_card != null and combat_card != null and world_card != null and assets_card.get_parent() == combat_card.get_parent() and assets_card.get_index() == 0 and combat_card.get_index() == 1 and creatures_card.get_parent() == world_card.get_parent() and creatures_card.get_index() == 0 and world_card.get_index() == 1 and VayloraPages.species_page_spec().get("title", "") == "Espèce" and VayloraPages.creature_page_spec().get("title", "") == "Créature" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_CREATURE]["plural"] == "Créature" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_SPECIES]["plural"] == "Espèce", "home categories follow Visuels / Créatures / Combat / Monde and use Espèce / Créature vocabulary")
 	_check(hub_page._body.get_child_count() == 1 and hub_page._body.get_child(0) == hub_grid, "home hub only shows the compact category grid when the pack is valid")
+	var hub_rows_have_single_label := true
+	for row_node in hub_page._body.find_children("HubRow_*", "", true, false):
+		var row_label_count := 0
+		for row_child in row_node.get_children():
+			if row_child is Label:
+				row_label_count += 1
+		if row_label_count != 1:
+			hub_rows_have_single_label = false
+	_check(hub_rows_have_single_label, "home hub rows omit entry counters")
 	var hub_new_abilities: Button = hub_page._body.find_child("HubNew_abilities", true, false)
 	_check(hub_new_abilities != null and hub_new_abilities.text == "Nouveau", "home hub row action is labelled Nouveau instead of a plus symbol")
 	var hub_open_abilities: Button = hub_page._body.find_child("HubOpen_abilities", true, false)

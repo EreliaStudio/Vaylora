@@ -2,6 +2,13 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.1] — 2027-01-02
+
+- **Accueil**: removed the entry counter badges from hub rows (Voxel, Modèle, etc.); rows now
+  show only their label, validation warning when applicable, **Ouvrir** and **Nouveau**.
+- Tests: content **160**, creator **395** → **555 assertions** green. Capture:
+  `docs/screenshots/vaylora_creator_v28/00_accueil.png`.
+
 ## [0.11.0] — 2027-01-02
 
 - **Accueil hub review fixes**:

@@ -268,7 +268,9 @@ func _run() -> void:
 	await process_frame
 	var attack_page: VayloraFormPage = editor.get_page("abilities")
 	attack_page.select_entry("ember_spit")
-	_check(attack_page._field_nodes.has("range_shape") and attack_page._field_nodes.has("area_shape") and attack_page._field_nodes.has("line_of_sight") and attack_page._field_nodes.has("effects") and not attack_page._field_nodes.has("pattern") and not attack_page._field_nodes.has("power"), "attack page exposes range shape, LoS, area shape and effects list fields")
+	_check(attack_page._field_nodes.has("range_shape") and attack_page._field_nodes.has("area_shape") and attack_page._field_nodes.has("line_of_sight") and attack_page._field_nodes.has("effects") and attack_page._field_nodes.has("precision") and not attack_page._field_nodes.has("pattern") and not attack_page._field_nodes.has("power"), "attack page exposes attack precision, range shape, LoS, area shape and effects list fields")
+	_check(str(attack_page._field_nodes["precision"]["field"].get("label", "")) == "Précision" and attack_page._field_nodes["precision"]["field"].get("min", 0) == 0 and attack_page._field_nodes["precision"]["field"].get("max", 0) == 999 and attack_page.set_field_value("precision", 20) and int(pack.get_content_def("ability", "ember_spit").get("precision", 0)) == 20 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "attack precision field is editable and validated")
+	attack_page.set_field_value("precision", 14)
 	_check(not attack_page._field_nodes.has("visual_casting") and not attack_page._field_nodes.has("visual_cast") and not attack_page._field_nodes.has("visual_projectile") and not attack_page._field_nodes.has("visual_target_hit") and not attack_page._field_nodes.has("visual_target_instant"), "attack page exposes no work-in-progress visual effect slots")
 	_check(attack_page._field_nodes.has("description") and str(attack_page._field_nodes["description"]["type"]) == "auto_description", "attack page replaces the manual description with an automatic description field")
 	var attack_desc_label := _find_control(attack_page, "AutoDescription_description") as Label
@@ -388,7 +390,7 @@ func _run() -> void:
 	attack_page._on_new()
 	var new_attack_id := attack_page.get_selected_id()
 	var new_attack_effect: Dictionary = (pack.get_content_def("ability", new_attack_id).get("effects", []) as Array)[0]
-	_check(new_attack_id == "ability" and pack.validate_content_entry("ability", new_attack_id).is_empty() and str(new_attack_effect.get("damage_type", "")) == "physical" and (new_attack_effect.get("ratios", []) as Array).size() == 1 and str(new_attack_effect["ratios"][0].get("stat", "")) == "force" and is_equal_approx(float(new_attack_effect["ratios"][0].get("ratio", 0.0)), 100.0), "new attack defaults to a valid physical damage effect with a 100% Force ratio")
+	_check(new_attack_id == "ability" and pack.validate_content_entry("ability", new_attack_id).is_empty() and int(pack.get_content_def("ability", new_attack_id).get("precision", 0)) == 10 and str(new_attack_effect.get("damage_type", "")) == "physical" and (new_attack_effect.get("ratios", []) as Array).size() == 1 and str(new_attack_effect["ratios"][0].get("stat", "")) == "force" and is_equal_approx(float(new_attack_effect["ratios"][0].get("ratio", 0.0)), 100.0), "new attack defaults to precision 10 and a valid physical damage effect with a 100% Force ratio")
 	attack_page._on_delete()
 	_check(pack.get_content_defs("ability").size() == 10, "deleting the default attack restores the seeded attacks")
 

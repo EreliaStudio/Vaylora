@@ -116,6 +116,12 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   built/content dictionary via its `description_formats` + `description_params` (falling
   back to `descriptions` / `description`). The creator always displays the formula; runtime
   will pass actual caster stats with `use_formula = false`.
+- `VayloraDefs.attack_hits(attacker_precision, attack_precision, target_esquive)` — deterministic
+  hit rule: returns true iff `attacker_precision + attack_precision > target_esquive`
+  (strict `>`; equality is dodged). No RNG outside critical hits; buffs/debuffs/passifs on
+  Esquive/Précision shift dodge and accuracy. Seed baseline: Flamillon precision 6 +
+  `strike` precision 10 = 16 vs Flamillon Esquive 10 (hits), +6 Esquive dodges basic
+  attacks, while advanced `cinder_lash` precision 26 still hits.
 - `VayloraDefs.display_name(data, fallback, locale)` resolves localized `names` `{fr, en}`
   (falling back to legacy `name` then the id) for browser/header/dropdown labels.
 - `VayloraDefs.team_for_badges(encounter, badges)` — clamps badges to 0…8 (8 = 9th team)
@@ -138,9 +144,10 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
     and type values), `description` (default French), `descriptions` (`{fr, en}`),
     `description_formats` (`{fr, en}` templates) and `description_params`, all regenerated
     from effects.
-  - `ability`: normalized targeting (`range_shape`, `line_of_sight`, `area_shape`,
-    `area_radius`), AP/cooldown, `effects` (each with `timing`, type values and normalized
-    `ratios`; no element key and no target), `description` (default French), `descriptions`
+  - `ability`: `precision` (attack accuracy stat), normalized targeting (`range_shape`,
+    `line_of_sight`, `area_shape`, `area_radius`), AP/cooldown, `effects` (each with
+    `timing`, type values and normalized `ratios`; no element key and no target),
+    `description` (default French), `descriptions`
     (`{fr, en}`), `description_formats` and `description_params`, all regenerated from
     effects with authored status names.
   - `status`: `names`/`descriptions` `{fr, en}` (plus derived FR `name`/`description`),
@@ -177,7 +184,7 @@ Every effect is `{timing, type, ...values}` with `timing` in `EFFECT_TIMING_CHOI
 
 | Effect `type` | Values / validation |
 | --- | --- |
-| `damage` | `power` 1–9999, `damage_type` (`physical`/`magical` only), `ratios` list `{stat, ratio}` (`stat` in `force`/`puissance`, ratio 0–999 %, max 4, no duplicate stat), `crit_allowed`, `hits` 1–10. Damage = base + Σ(ratio × stat); crit ×2 before mitigation by Défense (physical) or Résistance (magical). No per-effect hit chance; legacy `accuracy` is ignored/stripped (Esquive/Précision stats are authored for future hit/dodge resolution). |
+| `damage` | `power` 1–9999, `damage_type` (`physical`/`magical` only), `ratios` list `{stat, ratio}` (`stat` in `force`/`puissance`, ratio 0–999 %, max 4, no duplicate stat), `crit_allowed`, `hits` 1–10. Damage = base + Σ(ratio × stat); crit ×2 before mitigation by Défense (physical) or Résistance (magical). No per-effect hit chance; legacy `accuracy` is ignored/stripped. Attack hit resolution is deterministic: `attacker precision + attack precision > target esquive` (strict `>`, equality is dodged; see `VayloraDefs.attack_hits`). |
 | `heal` | `power` 1–9999, `ratios` (same rules). |
 | `status` | `status_id` referencing an existing `status` definition, `duration` 1–20. Always applies (no `chance`; legacy `chance` is ignored/stripped). |
 | `gauge` | `seconds` −30…30, `percent` −100…100 (not both zero). |
@@ -257,13 +264,15 @@ duplicated.
 
 The UI page/type labels are **Attaques**; internal id/folder stay `ability`/`abilities/`.
 Fields: `name`, `description` (automatic from effects, read-only in UI), `target_type`,
-`range_shape` (single/line/diagonal/circle/cone/cross), `range_min`/`range_max`
+`precision` (attack accuracy 0–999, default 10, Général section), `range_shape`
+(single/line/diagonal/circle/cone/cross), `range_min`/`range_max`
 (0–12, min <= max), `line_of_sight` (LoS), `area_shape` (none/circle/line/diagonal/cone/cross),
 `area_radius` (0–6; must be >= 1 when `area_shape != none`), `ap_cost` (0–10), `cooldown`
-(0–20) and `effects` (>= 1, ordered list; reorder with ↑/↓, duplicate). There is no
-per-effect accuracy field (legacy accuracy fields are ignored/stripped) and no application
-chance on status/buff/debuff (legacy chance ignored/stripped). There is no element
-field. Damage/heal/shield effects use base `power` + `ratios` (Force/Puissance), damage uses
+(0–20) and `effects` (>= 1, ordered list; reorder with ↑/↓, duplicate). Hit resolution is
+deterministic: `attacker precision (creature stat) + attack precision > target esquive`
+(strict, equality is dodged; `VayloraDefs.attack_hits`); there is no per-effect accuracy
+field (legacy accuracy fields are ignored/stripped) and no application chance on
+status/buff/debuff (legacy chance ignored/stripped). There is no element field. Damage/heal/shield effects use base `power` + `ratios` (Force/Puissance), damage uses
 `physical`/`magical` and status effects pick an existing status definition from a dropdown.
 Legacy single-kind ability fields migrate to the effects list by validators/builders. Range
 shape, LoS, area shape/radius and effects are edited directly in the full-width form (no
@@ -427,12 +436,14 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
   (damage/status/push/heal/gauge/shield/etc.), physical/magical damage, single and multiple
   stat ratios (bubble_jet scales on Puissance + Force), varied range/area shapes and
   automatic FR/EN decimal-multiplier formula descriptions; no application chance and no
-  element.
+  element. Attack precision runs from 10 (`strike`) to 26 (`cinder_lash`): basic attacks
+  are dodgeable with a small Esquive investment, advanced ones keep hitting.
 - **Passifs (2)**: ember_instinct (on_damage_dealt, target self → MP +1 buff), tide_ward
   (on_ally_damaged, target trigger_target → Force-ratio shield) with automatic FR/EN descriptions.
 - **Species (4)**: flameling (root reward + 3 nodes incl. one form → solarion), solarion
   (magical damage capture condition), tidepup (3 feats incl. passive), mosspod (2 feats) with
-  Force/Puissance/Défense/Résistance/Esquive/Précision stats and percent crit chance.
+  Force/Puissance/Défense/Résistance stats, Esquive 10/12/9/4 and Précision 6/8/5/2,
+  percent crit chance.
 - **AI profiles (4)**: wild_instinct, aggressive_melee, defensive_support, controller
   (deterministic target policies; no `random` choice).
 - **Unique creatures (10)**: wild, trainer, champion and ace instances with feat nodes and
@@ -463,19 +474,20 @@ importer only fills missing files so user-edited prefabs are preserved).
 
 ## Tests and tools
 
-- `tests/content_test.gd` — **149** assertions: registration/metadata, seed counts/validation
-  (incl. 4 statuses), builders/helpers (attack effects/timing normalization with
-  physical/magical types and multiple ratios, passive pairs with effect targets, status
-  builder, natural FR/EN automatic effect descriptions with decimal-multiplier formulas for
-  every effect type incl. ratios and custom status labels, description format templates/params
-  and real rendering from caster stats for damage/heal/shield, legacy chance/accuracy fields
-  ignored/stripped, no random AI target policy, Esquive/Précision stats and buff labels,
-  legacy accuracy/scaling/kind migration and visual WIP keys
+- `tests/content_test.gd` — **151** assertions: registration/metadata, seed counts/validation
+  (incl. 4 statuses), builders/helpers (attack precision stat and deterministic hit rule
+  including strict equality, attack effects/timing normalization with physical/magical types
+  and multiple ratios, passive pairs with effect targets, status builder, natural FR/EN
+  automatic effect descriptions with decimal-multiplier formulas for every effect type incl.
+  ratios and custom status labels, description format templates/params and real rendering
+  from caster stats for damage/heal/shield, legacy chance/accuracy fields ignored/stripped,
+  no random AI target policy, Esquive/Précision stats and buff labels, legacy
+  accuracy/scaling/kind migration and visual WIP keys
   ignored/stripped, Feat Board rewards/tier locks/cycles/positions, biome strata/Perlin/
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
   `damaged_by_damage_type`).
-- `tests/creator_test.gd` — **362** assertions: Studio page registration (hub first), hub by
+- `tests/creator_test.gd` — **363** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
   Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,
@@ -491,7 +503,7 @@ importer only fills missing files so user-edited prefabs are preserved).
   with description order refresh, natural FR/EN automatic description live regeneration +
   stored format templates/params (decimal multipliers, no chance) + formula-only display +
   language selector + manual-write refusal, no chance control on status/buff effects,
-  passive timing + target + effect editing and
+  attack precision field/default/edit, passive timing + target + effect editing and
   description suffix, Statuts page (FR/EN localized names/descriptions, mechanics, status
   effect timings, restriction flags, CRUD), species/creature Esquive/Précision stats and
   modifiers, Feat Board graph editor + node-mode inspector

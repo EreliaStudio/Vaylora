@@ -2,6 +2,24 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.5.0] — 2027-01-02
+
+- **Attack precision stat + deterministic hit rule**:
+  - Every attack (`ability`) now has a `precision` integer field (0–999, default 10, edited
+    in the Attaques **Général** section, validated, exposed by the builder).
+  - Hit resolution is deterministic: an attack hits when
+    `creature precision + attack precision > target esquive` (strict `>`; equality is
+    dodged). Added `VayloraDefs.attack_hits(attacker_precision, attack_precision,
+    target_esquive)`. No RNG outside critical hits; buffs/debuffs/passifs on Esquive and
+    Précision (and future « Ne rate jamais » / « Esquive garantie » traits) drive dodging
+    and accuracy.
+  - Seed balance: basic `strike` precision 10 (Flamillon precision 6 → 16 total), while
+    species Esquive starts slightly below (Flamillon 10, Solarion 12, Ondin 9, Moussillon 4):
+    a small Esquive investment starts dodging basic attacks, while advanced attacks keep
+    hitting (e.g. `cinder_lash` precision 26 → 32 total vs Flamillon). Species Précision
+    values are 6 / 8 / 5 / 2.
+- Tests: content **151**, creator **363** → **514 assertions** green. Starter pack **1.6.0**.
+
 ## [0.4.0] — 2027-01-02
 
 - **Formula display uses decimal multipliers**: scaled formulas now render like

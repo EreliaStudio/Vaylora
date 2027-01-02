@@ -228,6 +228,8 @@ static func validate_ability(data: Dictionary, pack: VoxelContentPack, _id: Stri
 		errors.append("Le nom est obligatoire.")
 	if not D.is_choice(D.TARGET_TYPE_CHOICES, data.get("target_type", "")):
 		errors.append("Type de ciblage invalide : %s." % str(data.get("target_type", "")))
+	if not _int_in(data.get("precision", 10), 0, 999):
+		errors.append("La Précision de l'attaque doit être un entier entre 0 et 999.")
 	var range_shape := _text(data.get("range_shape", data.get("pattern", "single")))
 	if not D.is_choice(D.RANGE_SHAPE_CHOICES, range_shape):
 		errors.append("Type de portée invalide : %s." % range_shape)

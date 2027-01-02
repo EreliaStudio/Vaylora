@@ -42,8 +42,13 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   (dodge), `precision` (accuracy/counter to dodge) and `crit_chance` stored as a 0–100
   percentage. Species/creature fields carry these stats and modifiers (`mod_force`,
   `mod_puissance`, `mod_defense`, `mod_resistance`, `mod_esquive`, `mod_precision`,
-  `mod_crit_chance`, `mod_hp`, `mod_ap`, `mod_mp`, `mod_readiness_seconds`). Hit/dodge
-  resolution using `precision`/`esquive` is not implemented yet (rule to decide).
+  `mod_crit_chance`, `mod_hp`, `mod_ap`, `mod_mp`, `mod_readiness_seconds`). Every attack
+  (`ability`) also carries an integer `precision` (0–999, default 10). Hit resolution is
+  deterministic: `attack_hits(attacker_precision, attack_precision, target_esquive)` is
+  true iff `attacker_precision + attack_precision > target_esquive` (strict; equality is
+  dodged). No RNG outside critical hits; buffs/debuffs on Esquive/Précision drive dodging
+  and accuracy. Seed keeps species Esquive slightly below basic attack totals so a small
+  Esquive investment dodges basic attacks while advanced attacks still hit.
 - **No application RNG**: `status`, `buff` and `debuff` effects have no `chance` field
   (removed from data/editor/validators/descriptions); they always apply and legacy `chance`
   keys are ignored by validators and stripped by builders. AI target policies expose no
@@ -92,8 +97,8 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   English) and refreshes live from the effects. Scaled formulas display decimal multipliers
   (`(30 + 1 × Puissance)`, `(24 + 0,8 × Puissance + 0,3 × Force)`; locale decimal comma/dot)
   instead of percentages. There is no per-effect accuracy field; legacy `accuracy` fields
-  are ignored by validators and stripped by builders/descriptions. Attack hit/dodge will use
-  the `precision`/`esquive` stats at runtime.
+  are ignored by validators and stripped by builders/descriptions. Attack hit/dodge uses
+  the deterministic `precision`/`esquive` rule (no RNG).
 - **Creator navigation & ergonomics**: the Studio opens on the **Accueil** hub
   (`VayloraHubPage`: compact category cards Combat/Créatures/Monde/Visuels with entry counts,
   validation warnings, Ouvrir and `+` new buttons; validation errors above the grid when
@@ -150,7 +155,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 149 content assertions, 362 creator assertions, starter validation, main smoke,
+  (import, 151 content assertions, 363 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

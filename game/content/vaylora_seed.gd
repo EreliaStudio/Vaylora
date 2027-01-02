@@ -13,12 +13,13 @@ static func _effect(effect_type: String, extra: Dictionary = {}) -> Dictionary:
 	return effect
 
 
-static func _attack(id: String, name: String, target_type: String, ap_cost: int, range_min: int, range_max: int, range_shape: String, line_of_sight: bool, area_shape: String, area_radius: int, effects: Array, extra: Dictionary = {}) -> Dictionary:
+static func _attack(id: String, name: String, precision: int, target_type: String, ap_cost: int, range_min: int, range_max: int, range_shape: String, line_of_sight: bool, area_shape: String, area_radius: int, effects: Array, extra: Dictionary = {}) -> Dictionary:
 	var data := {
 		"id": id,
 		"name": name,
 		"description": "",
 		"target_type": target_type,
+		"precision": precision,
 		"range_shape": range_shape,
 		"ap_cost": ap_cost,
 		"range_min": range_min,
@@ -276,52 +277,52 @@ static func _seed_visual_entities(pack: VoxelContentPack) -> void:
 
 static func _seed_abilities(pack: VoxelContentPack) -> void:
 	var defs := {
-		"strike": _attack("strike", "Frappe", "enemy", 1, 1, 1, "single", false, "none", 0, [
+		"strike": _attack("strike", "Frappe", 10, "enemy", 1, 1, 1, "single", false, "none", 0, [
 			_effect("damage", {"power": 20, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
 		]),
-		"ember_spit": _attack("ember_spit", "Crachat de braise", "enemy", 2, 2, 5, "single", true, "none", 0, [
+		"ember_spit": _attack("ember_spit", "Crachat de braise", 14, "enemy", 2, 2, 5, "single", true, "none", 0, [
 			_effect("damage", {"power": 30, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
 			_effect("status", {"status_id": "burn", "duration": 2}),
 		], {
 			"cooldown": 1,
 		}),
-		"bubble_jet": _attack("bubble_jet", "Jet d'écume", "enemy", 1, 1, 3, "single", false, "none", 0, [
+		"bubble_jet": _attack("bubble_jet", "Jet d'écume", 11, "enemy", 1, 1, 3, "single", false, "none", 0, [
 			_effect("damage", {"power": 24, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 80.0}, {"stat": "force", "ratio": 30.0}], "crit_allowed": true, "hits": 1}),
 			_effect("push", {"distance": 1}),
 		]),
-		"mend_aura": _attack("mend_aura", "Souffle réparateur", "ally", 1, 0, 3, "single", false, "circle", 1, [
+		"mend_aura": _attack("mend_aura", "Souffle réparateur", 16, "ally", 1, 0, 3, "single", false, "circle", 1, [
 			_effect("heal", {"power": 28, "ratios": [{"stat": "puissance", "ratio": 50.0}]}),
 		], {
 			"cooldown": 1,
 		}),
-		"time_snare": _attack("time_snare", "Entrave temporelle", "enemy", 1, 1, 4, "single", true, "none", 0, [
+		"time_snare": _attack("time_snare", "Entrave temporelle", 16, "enemy", 1, 1, 4, "single", true, "none", 0, [
 			_effect("gauge", {"seconds": -1.5, "percent": -20.0}),
 		], {
 			"cooldown": 2,
 		}),
-		"haste_call": _attack("haste_call", "Appel véloce", "ally", 1, 0, 4, "single", false, "none", 0, [
+		"haste_call": _attack("haste_call", "Appel véloce", 14, "ally", 1, 0, 4, "single", false, "none", 0, [
 			_effect("gauge", {"seconds": 1.5, "percent": 25.0}),
 		], {
 			"cooldown": 2,
 		}),
-		"bulwark": _attack("bulwark", "Rempart", "self", 1, 0, 0, "single", false, "none", 0, [
+		"bulwark": _attack("bulwark", "Rempart", 18, "self", 1, 0, 0, "single", false, "none", 0, [
 			_effect("shield", {"power": 24, "ratios": [], "duration": 2}),
 			_effect("status", {"status_id": "guard", "duration": 2}),
 		], {
 			"cooldown": 2,
 		}),
-		"cinder_lash": _attack("cinder_lash", "Fouet de cendres", "enemy", 2, 1, 2, "cone", false, "none", 0, [
+		"cinder_lash": _attack("cinder_lash", "Fouet de cendres", 26, "enemy", 2, 1, 2, "cone", false, "none", 0, [
 			_effect("damage", {"power": 34, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
 			_effect("status", {"status_id": "burn", "duration": 2}),
 		], {
 			"cooldown": 2,
 		}),
-		"root_snare": _attack("root_snare", "Ronces entravantes", "enemy", 1, 1, 3, "single", false, "none", 0, [
+		"root_snare": _attack("root_snare", "Ronces entravantes", 12, "enemy", 1, 1, 3, "single", false, "none", 0, [
 			_effect("status", {"status_id": "rooted", "duration": 1}),
 		], {
 			"cooldown": 1,
 		}),
-		"light_pulse": _attack("light_pulse", "Impulsion lumineuse", "enemy", 2, 1, 4, "line", true, "none", 0, [
+		"light_pulse": _attack("light_pulse", "Impulsion lumineuse", 22, "enemy", 2, 1, 4, "line", true, "none", 0, [
 			_effect("damage", {"power": 28, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
 		]),
 	}
@@ -352,8 +353,8 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"puissance": 24,
 			"defense": 12,
 			"resistance": 10,
-			"esquive": 14,
-			"precision": 18,
+			"esquive": 10,
+			"precision": 6,
 			"crit_chance": 8.0,
 			"base_ability": "ember_spit",
 			"capture_conditions": [
@@ -397,8 +398,8 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"puissance": 32,
 			"defense": 16,
 			"resistance": 14,
-			"esquive": 16,
-			"precision": 22,
+			"esquive": 12,
+			"precision": 8,
 			"crit_chance": 10.0,
 			"base_ability": "cinder_lash",
 			"capture_conditions": [
@@ -429,8 +430,8 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"puissance": 22,
 			"defense": 14,
 			"resistance": 16,
-			"esquive": 12,
-			"precision": 16,
+			"esquive": 9,
+			"precision": 5,
 			"crit_chance": 4.0,
 			"base_ability": "bubble_jet",
 			"capture_conditions": [
@@ -471,7 +472,7 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"defense": 24,
 			"resistance": 22,
 			"esquive": 4,
-			"precision": 10,
+			"precision": 2,
 			"crit_chance": 2.0,
 			"base_ability": "bulwark",
 			"capture_conditions": [

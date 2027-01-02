@@ -492,6 +492,12 @@ static func team_for_badges(encounter: Dictionary, badges: int) -> Array:
 	return []
 
 
+## Deterministic hit rule (no RNG): attacker Precision + attack Precision must be strictly
+## greater than the target's Esquive. Equality is dodged.
+static func attack_hits(attacker_precision: float, attack_precision: float, target_esquive: float) -> bool:
+	return attacker_precision + attack_precision > target_esquive
+
+
 static func prefab_path(prefab_id: String) -> String:
 	return prefab_dir.path_join(PrefabStore.sanitize_id(prefab_id) + ".json")
 

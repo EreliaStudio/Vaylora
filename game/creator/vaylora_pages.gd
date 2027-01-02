@@ -53,7 +53,7 @@ static func _wrap(page_id: String, title: String, tooltip: String, order: int, c
 
 static func ability_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_ABILITY, "Nouvelle attaque", "ability", "Attaques")
-	config["hint"] = "Créez une attaque : type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown et liste d'effets configurables. Les attaques touchent toujours ; la description est générée automatiquement à partir des effets."
+	config["hint"] = "Créez une attaque : précision, type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown et liste d'effets configurables. La description est générée automatiquement à partir des effets."
 	config["new_defaults"] = {
 		"effects": [
 			{"timing": "on_hit", "type": "damage", "power": 20, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 100.0}], "crit_allowed": true, "hits": 1},
@@ -61,6 +61,7 @@ static func ability_page_spec() -> Dictionary:
 	}
 	config["fields"] = [
 		{"key": "target_type", "label": "Ciblage", "type": "option", "choices": D.TARGET_TYPE_CHOICES, "default": "enemy"},
+		{"key": "precision", "label": "Précision", "type": "int", "min": 0, "max": 999, "default": 10},
 		{"key": "range_shape", "label": "Type de portée", "type": "option", "choices": D.RANGE_SHAPE_CHOICES, "default": "single", "section": "Portée et zone"},
 		{"key": "range_min", "label": "Portée", "type": "int", "min": 0, "max": 12, "default": 0, "inline_pair": "range_max"},
 		{"key": "range_max", "label": "Portée max", "type": "int", "min": 0, "max": 12, "default": 3, "inline_pair_of": "range_min"},

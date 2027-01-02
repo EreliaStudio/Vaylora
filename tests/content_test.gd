@@ -86,6 +86,7 @@ func _run() -> void:
 	var built_attack: Dictionary = pack.build_content("ability", "ember_spit")
 	var attack_effects: Array = built_attack.get("effects", [])
 	_check(built_attack.get("range_shape", "") == "single" and built_attack.get("line_of_sight", false) == true and built_attack.get("area_shape", "") == "none" and attack_effects.size() == 2, "attack builder normalizes range/LoS/area and effects list")
+	_check(int(built_attack.get("precision", 0)) == 14 and int(pack.get_content_def("ability", "strike").get("precision", 0)) == 10 and int(pack.get_content_def("ability", "cinder_lash").get("precision", 0)) == 26, "attack builder exposes the attack precision stat with basic and advanced values")
 	_check(str(attack_effects[0].get("type", "")) == "damage" and str(attack_effects[0].get("timing", "")) == "on_hit" and int(attack_effects[0].get("power", 0)) == 30 and str(attack_effects[0].get("damage_type", "")) == "magical" and not attack_effects[0].has("accuracy") and not attack_effects[0].has("scaling_stat") and bool(attack_effects[0].get("crit_allowed", false)) and int(attack_effects[0].get("hits", 0)) == 1 and (attack_effects[0].get("ratios", []) as Array).size() == 1 and str(attack_effects[0]["ratios"][0].get("stat", "")) == "puissance" and is_equal_approx(float(attack_effects[0]["ratios"][0].get("ratio", 0.0)), 100.0), "attack damage effect keeps timing, power, magical type, ratios, crit and hits without hit chance")
 	var built_bubble: Dictionary = pack.build_content("ability", "bubble_jet")
 	var bubble_ratios: Array = built_bubble.get("effects", [])[0].get("ratios", [])
@@ -115,6 +116,7 @@ func _run() -> void:
 	_check(VayloraDefs.render_description(built_mend, "fr", false, {"puissance": 24}) == "À l'impact : soigne 40 PV." and VayloraDefs.render_description(built_mend, "en", false, {"puissance": 24}) == "On hit: restores 40 HP.", "heal real values use base + Puissance ratio from caster stats")
 	var built_bulwark: Dictionary = pack.build_content("ability", "bulwark")
 	_check(VayloraDefs.render_description(built_bulwark, "fr", false, {"force": 22, "puissance": 24}) == "À l'impact : accorde un bouclier de 24 points pendant 2 tours, puis applique Garde pendant 2 tours.", "shield real values with empty ratios keep base power")
+	_check(VayloraDefs.attack_hits(6, 10, 15) and not VayloraDefs.attack_hits(6, 10, 16) and VayloraDefs.attack_hits(8, 26, 30) and not VayloraDefs.attack_hits(8, 26, 34) and not VayloraDefs.attack_hits(0, 0, 0), "deterministic hit rule: creature precision + attack precision must be strictly greater than target esquive (equality is dodged)")
 	var built_burn: Dictionary = pack.build_content("status", "burn")
 	_check(built_burn.get("names", {}).get("fr", "") == "Brûlure" and built_burn.get("names", {}).get("en", "") == "Burn" and str(built_burn.get("descriptions", {}).get("en", "")).contains("magical") and int(built_burn.get("default_duration", 0)) == 2 and str(built_burn.get("tick_phase", "")) == "turn_end" and bool(built_burn.get("cleansable", false)) and (built_burn.get("effects", []) as Array).size() == 1 and str(built_burn["effects"][0].get("damage_type", "")) == "magical" and built_burn["effects"][0].get("ratios", null) == [], "status builder normalizes names/descriptions, mechanics and declarative effects")
 	var built_rooted: Dictionary = pack.build_content("status", "rooted")
@@ -165,8 +167,8 @@ func _run() -> void:
 	_check(root_rewards.size() == 1 and str(root_rewards[0].get("type", "")) == "ability" and str(root_rewards[0].get("ability", "")) == "ember_spit", "root feat rewards include the species base attack")
 	var flameling_ace: Dictionary = pack.build_content("creature", "flameling_ace")
 	var built_flameling: Dictionary = pack.build_content("species", "flameling")
-	_check(built_flameling.get("base_stats", {}).get("force", 0) == 22 and built_flameling.get("base_stats", {}).get("puissance", 0) == 24 and built_flameling.get("base_stats", {}).get("resistance", 0) == 10 and built_flameling.get("base_stats", {}).get("esquive", 0) == 14 and built_flameling.get("base_stats", {}).get("precision", 0) == 18 and built_flameling.get("base_stats", {}).get("crit_chance", 0.0) == 8.0 and not built_flameling.has("element"), "species builder exposes Force/Puissance/Défense/Résistance/Esquive/Précision and crit chance in percent without element")
-	_check(flameling_ace.get("effective_stats", {}).get("hp", 0) == 90 and flameling_ace.get("effective_stats", {}).get("force", 0) == 27 and flameling_ace.get("effective_stats", {}).get("defense", 0) == 13 and flameling_ace.get("effective_stats", {}).get("puissance", 0) == 24 and flameling_ace.get("effective_stats", {}).get("resistance", 0) == 10 and flameling_ace.get("effective_stats", {}).get("esquive", 0) == 14 and flameling_ace.get("effective_stats", {}).get("precision", 0) == 18 and flameling_ace.get("effective_stats", {}).get("crit_chance", 0.0) == 8.0, "creature builder merges species stats + modifiers + multiple feat stat rewards")
+	_check(built_flameling.get("base_stats", {}).get("force", 0) == 22 and built_flameling.get("base_stats", {}).get("puissance", 0) == 24 and built_flameling.get("base_stats", {}).get("resistance", 0) == 10 and built_flameling.get("base_stats", {}).get("esquive", 0) == 10 and built_flameling.get("base_stats", {}).get("precision", 0) == 6 and built_flameling.get("base_stats", {}).get("crit_chance", 0.0) == 8.0 and not built_flameling.has("element"), "species builder exposes Force/Puissance/Défense/Résistance/Esquive/Précision and crit chance in percent without element")
+	_check(flameling_ace.get("effective_stats", {}).get("hp", 0) == 90 and flameling_ace.get("effective_stats", {}).get("force", 0) == 27 and flameling_ace.get("effective_stats", {}).get("defense", 0) == 13 and flameling_ace.get("effective_stats", {}).get("puissance", 0) == 24 and flameling_ace.get("effective_stats", {}).get("resistance", 0) == 10 and flameling_ace.get("effective_stats", {}).get("esquive", 0) == 10 and flameling_ace.get("effective_stats", {}).get("precision", 0) == 6 and flameling_ace.get("effective_stats", {}).get("crit_chance", 0.0) == 8.0, "creature builder merges species stats + modifiers + multiple feat stat rewards")
 	_check(flameling_ace.get("effective_stats", {}).get("ap", 0) == 4 and flameling_ace.get("abilities", []).has("ember_spit") and flameling_ace.get("passives", []).has("ember_instinct"), "creature builder resolves AP modifier, granted attacks and passives")
 	_check((pack.build_content("creature", "flameling_wild").get("forms", []) as Array).is_empty(), "creature builder exposes form rewards list")
 	var tidepup_healer: Dictionary = pack.build_content("creature", "tidepup_healer")
@@ -291,7 +293,7 @@ func _run() -> void:
 
 	# Ability / attacks
 	pack.set_content_def("ability", "test_bad_ability", {
-		"name": "", "target_type": "world", "range_shape": "spiral",
+		"name": "", "target_type": "world", "precision": 1000, "range_shape": "spiral",
 		"area_shape": "blob", "ap_cost": 11, "range_min": 5, "range_max": 2, "line_of_sight": "yes",
 		"area_radius": 9, "cooldown": 25,
 		"effects": [
@@ -308,10 +310,10 @@ func _run() -> void:
 		],
 	})
 	var errs: Array = pack.validate_content_entry("ability", "test_bad_ability")
-	_check(errs.size() >= 32 and _has_error(errs, "nom") and not _has_error(errs, "Élément invalide") and _has_error(errs, "Type de ciblage invalide") and _has_error(errs, "Type de portée invalide") and _has_error(errs, "Forme de zone d'effet invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and _has_error(errs, "cooldown"), "attack validator rejects invalid targeting, LoS/area, AP and cooldown without any element check")
+	_check(errs.size() >= 33 and _has_error(errs, "nom") and not _has_error(errs, "Élément invalide") and _has_error(errs, "Type de ciblage invalide") and _has_error(errs, "Précision de l'attaque") and _has_error(errs, "Type de portée invalide") and _has_error(errs, "Forme de zone d'effet invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and _has_error(errs, "cooldown"), "attack validator rejects invalid targeting, LoS/area, AP and cooldown without any element check")
 	_check(_has_error(errs, "moment d'application (timing) invalide") and _has_error(errs, "type d'effet invalide") and _has_error(errs, "puissance de dégâts") and _has_error(errs, "ratios doit être une liste") and _has_error(errs, "type de dégâts invalide") and _has_error(errs, "nombre de coups") and _has_error(errs, "puissance de soin") and _has_error(errs, "statistique de ratio invalide") and _has_error(errs, "le ratio doit être entre 0 et 999") and _has_error(errs, "statistique en double") and _has_error(errs, "identifiant de statut obligatoire") and _has_error(errs, "statut introuvable : ghost_status") and _has_error(errs, "durée du statut") and _has_error(errs, "variation de jauge non nulle") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "modificateur") and _has_error(errs, "distance") and _has_error(errs, "statuts dissipés") and not _has_error(errs, "précision"), "attack validator rejects invalid effects, ratios, damage types and unknown statuses without any hit-chance check")
 	pack.set_content_def("ability", "test_bad_ability", {
-		"name": "Valide", "target_type": "enemy", "range_shape": "diagonal",
+		"name": "Valide", "target_type": "enemy", "precision": 25, "range_shape": "diagonal",
 		"area_shape": "diagonal", "area_radius": 2, "ap_cost": 1, "range_min": 0, "range_max": 4,
 		"line_of_sight": true, "cooldown": 1,
 		"effects": [
@@ -329,7 +331,7 @@ func _run() -> void:
 		"effects": [{"timing": "on_hit", "type": "damage", "power": 20, "ratios": [{"stat": "force", "ratio": 100.0}], "damage_type": "physical", "accuracy": 15, "crit_allowed": true, "hits": 1}],
 	})
 	var legacy_accuracy_built: Dictionary = pack.build_content("ability", "test_legacy_accuracy")
-	_check(pack.validate_content_entry("ability", "test_legacy_accuracy").is_empty() and not (legacy_accuracy_built.get("effects", [])[0] as Dictionary).has("accuracy") and not legacy_accuracy_built.has("accuracy") and not str(legacy_accuracy_built.get("description", "")).contains("précision"), "legacy accuracy fields are ignored and stripped; attacks always hit")
+	_check(pack.validate_content_entry("ability", "test_legacy_accuracy").is_empty() and int(legacy_accuracy_built.get("precision", 0)) == 10 and not (legacy_accuracy_built.get("effects", [])[0] as Dictionary).has("accuracy") and not legacy_accuracy_built.has("accuracy") and not str(legacy_accuracy_built.get("description", "")).contains("précision"), "legacy accuracy fields are ignored and stripped; attack precision defaults to 10")
 	pack.delete_content("ability", "test_legacy_accuracy")
 	pack.set_content_def("ability", "test_legacy_visuals", {
 		"name": "Sans visuel WIP", "target_type": "enemy", "range_shape": "single",

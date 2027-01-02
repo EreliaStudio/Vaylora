@@ -1,8 +1,8 @@
 # Vaylora
 
-**v0.11.1 — content creator foundation.** Vaylora is a single-player creature-collection tactical
+**v0.11.2 — content creator foundation.** Vaylora is a single-player creature-collection tactical
 RPG built on [Godot Voxel Framework](https://github.com/EreliaStudio/GodotVoxelFramework)
-(addon v0.52.2). The repository contains the Godot 4.8 project, the generic framework addon
+(addon v0.52.3). The repository contains the Godot 4.8 project, the generic framework addon
 under `addons/voxel_framework/`, and the Vaylora game/content-creator layer under `game/`.
 
 The framework addon stays strictly generic: it never imports Vaylora files. Every Vaylora
@@ -23,7 +23,7 @@ the gameplay runtime (region generation, tile exploration, combat loop, saves) c
 # Run the content creator (Godot 4.8; opens the Voxel Studio directly, F7 toggles it)
 /home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 --path .
 
-# Full headless validation (import, 555 assertions, starter pack validation, main smoke)
+# Full headless validation (import, 551 assertions, starter pack validation, main smoke)
 GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh
 ```
 
@@ -49,11 +49,11 @@ active group title. Combat groups Attaques and Passifs & Statuts; Créatures gro
 Créature and IA. The studio title/subtitle are configurable via project settings
 (`vaylora/studio_title`, `vaylora/studio_subtitle`).
 
-**Content browser and entry header.** Each content page shows a visible, collapsible
-**Contenus** panel with a name/id search filter, entry list (display name, id, live valid ✓ /
-warning ⚠ badge) and « + Nouveau », plus an **entry header** above the workspace (display
-name, id, validation badge, position, previous/next, new/duplicate/delete icons) and an error
-banner when the selected entry is invalid. Non-species Vaylora pages share the same ergonomic
+**Entry header and Ouvrir menu.** Each content page shows an **entry header** above the
+workspace (folder-icon **Ouvrir** menu listing all entries with the selected one checked,
+display name, id, validation badge, position, previous/next, new/duplicate/delete icons) and
+an error banner when the selected entry is invalid; there is no left content panel (like the
+built-in Voxel/Model pages). Non-species Vaylora pages share the same ergonomic
 single-view form: a compact section bar with shortcuts (**Général**, **Portée et zone**,
 **Effets**, **Description**…), collapsible section cards, label-left compact rows and
 tooltip-only field hints (`?`), keeping the controls dense and scannable like the Modèle /
@@ -193,7 +193,7 @@ game/
     vaylora_content.gd       install()/ensure_types()/schemas + runtime helpers
   creator/
     vaylora_hub_page.gd      Accueil hub: category cards, entry counts, Ouvrir/+ actions, validation
-    vaylora_form_page.gd     VoxelCreatorSchemaPage extension: content browser + entry header,
+    vaylora_form_page.gd     VoxelCreatorSchemaPage extension: entry header + Ouvrir menu,
                              nested lists, reference lists, string lists, localized/flags fields,
                              9-team composer, prefab picker and Feat Board graph field
     vaylora_feat_board_graph.gd  interactive PoE-style Feat Board tree (nodes, links, drag, auto-layout)
@@ -218,7 +218,7 @@ and validation reference.
 
 ## Screenshots
 
-Fresh captures are stored in `docs/screenshots/vaylora_creator_v12/` (never overwritten; older `v02/`–`v11/` are kept as previous milestones); the Attaques inline-layout update captures are in `docs/screenshots/vaylora_creator_v13/` (`10_attaques_haut.png` shows the LoS checkbox, paired Portée row and conditional Taille with Cercle; `10b_attaques_effets.png` shows the effects editor); the latest Attaques captures are in `docs/screenshots/vaylora_creator_v14/` (`10_attaques_precision_portee_zone.png` shows Précision 16 with Portée 0–3 and Zone d'effet Cercle/Taille 1 on Souffle réparateur, `10b_attaques_precision_max.png` shows Précision 22 + Précision maximale checked on Impulsion lumineuse, `10c_attaques_effets_description.png` shows the effects editor without chance and the formula-only auto description); the first Passifs review captures are in `docs/screenshots/vaylora_creator_v15/` (`14_passifs_haut.png`, `14b_passifs_effets_description.png`, `14c_passifs_cible.png`); the permanent-passive, status-duration and effects-editor updates are in `docs/screenshots/vaylora_creator_v16/` (`10_attaques_ajouter_effet_ratios.png` shows the light-blue `+ Ratio` and `Ajouter un effet` buttons after their lists plus the effect duration unit combo; `14_passifs_permanent_sans_cooldown.png` shows the Permanent header tag, no cooldown and the effect duration unit combo; `15_statuts_duree_tours_secondes.png` shows the turns/seconds duration unit and default duration on a status); the unified Passifs & Statuts and button updates are in `docs/screenshots/vaylora_creator_v17/` (`14_passif_type_infini.png` shows the Type row with Passif selected and no duration, `15_statut_type_duree.png` shows Statut with inline `Durée : [2] [Tours]`, `15b_statut_duree_secondes.png` shows `Durée : [12.5] [Secondes]`, `10_attaques_boutons_centres.png` shows the centered larger `+ Ratio` and `Ajouter un effet` buttons); the « Ajouter un ratio » label update is captured in `docs/screenshots/vaylora_creator_v18/10_attaques_boutons_centres.png`; the translation-key model captures are in `docs/screenshots/vaylora_creator_v19/` (`10_attaques_cle_traduction.png` shows the single « Clé du nom » input on an attack, `14_passif_cle_traduction.png` and `15_statuts_cles_traduction.png` show single name/description keys on Passifs & Statuts, `20_voxel_cle_traduction.png` shows a built-in voxel storing `content.voxel.stone.name`); the screen-by-screen review captures are in `docs/screenshots/vaylora_creator_v20/` (`01_launcher_fr.png` shows the French launcher title, `30_creatures_refs_resolues.png` shows resolved top-level references, `80_biomes_entetes_resolues.png` shows resolved list headers and the compact Biomes nav bar, `93_partie_ancrages_fr.png` shows the French « Ajouter un ancrage » labels, `95_entites_apercu_resolu.png` shows the resolved entity preview and selectors, `96_voxel_selecteurs_resolus.png` shows resolved shape/material selectors); the hub row action label update is captured in `docs/screenshots/vaylora_creator_v21/00_accueil_nouveau.png` (the « Nouveau » buttons replace the bare « + » symbols); the effect calculation-source, explicit effect-list, automatic status-description and icon-only appearance updates are captured in `docs/screenshots/vaylora_creator_v22/` (`10_attaques_sources.png`, `10b_attaques_sources_multiples.png`, `11_passif_apparence_icone.png`, `11b_passif_effets_don_statistique.png`, `12_statut_description_auto.png`, `12b_statut_effets_sources.png`, `12c_phantom_description_auto.png`); the species role/rarity removal is captured in `docs/screenshots/vaylora_creator_v23/20_especes_sans_role_rarete.png`; the Accueil hub review fixes (configurable header, Nouveau prefab, standard built-in rows, Espèce/Créature vocabulary and Visuels-first order) are captured in `docs/screenshots/vaylora_creator_v26/00_accueil.png`, and the counter-free hub in `docs/screenshots/vaylora_creator_v28/00_accueil.png`:
+Fresh captures are stored in `docs/screenshots/vaylora_creator_v12/` (never overwritten; older `v02/`–`v11/` are kept as previous milestones); the Attaques inline-layout update captures are in `docs/screenshots/vaylora_creator_v13/` (`10_attaques_haut.png` shows the LoS checkbox, paired Portée row and conditional Taille with Cercle; `10b_attaques_effets.png` shows the effects editor); the latest Attaques captures are in `docs/screenshots/vaylora_creator_v14/` (`10_attaques_precision_portee_zone.png` shows Précision 16 with Portée 0–3 and Zone d'effet Cercle/Taille 1 on Souffle réparateur, `10b_attaques_precision_max.png` shows Précision 22 + Précision maximale checked on Impulsion lumineuse, `10c_attaques_effets_description.png` shows the effects editor without chance and the formula-only auto description); the first Passifs review captures are in `docs/screenshots/vaylora_creator_v15/` (`14_passifs_haut.png`, `14b_passifs_effets_description.png`, `14c_passifs_cible.png`); the permanent-passive, status-duration and effects-editor updates are in `docs/screenshots/vaylora_creator_v16/` (`10_attaques_ajouter_effet_ratios.png` shows the light-blue `+ Ratio` and `Ajouter un effet` buttons after their lists plus the effect duration unit combo; `14_passifs_permanent_sans_cooldown.png` shows the Permanent header tag, no cooldown and the effect duration unit combo; `15_statuts_duree_tours_secondes.png` shows the turns/seconds duration unit and default duration on a status); the unified Passifs & Statuts and button updates are in `docs/screenshots/vaylora_creator_v17/` (`14_passif_type_infini.png` shows the Type row with Passif selected and no duration, `15_statut_type_duree.png` shows Statut with inline `Durée : [2] [Tours]`, `15b_statut_duree_secondes.png` shows `Durée : [12.5] [Secondes]`, `10_attaques_boutons_centres.png` shows the centered larger `+ Ratio` and `Ajouter un effet` buttons); the « Ajouter un ratio » label update is captured in `docs/screenshots/vaylora_creator_v18/10_attaques_boutons_centres.png`; the translation-key model captures are in `docs/screenshots/vaylora_creator_v19/` (`10_attaques_cle_traduction.png` shows the single « Clé du nom » input on an attack, `14_passif_cle_traduction.png` and `15_statuts_cles_traduction.png` show single name/description keys on Passifs & Statuts, `20_voxel_cle_traduction.png` shows a built-in voxel storing `content.voxel.stone.name`); the screen-by-screen review captures are in `docs/screenshots/vaylora_creator_v20/` (`01_launcher_fr.png` shows the French launcher title, `30_creatures_refs_resolues.png` shows resolved top-level references, `80_biomes_entetes_resolues.png` shows resolved list headers and the compact Biomes nav bar, `93_partie_ancrages_fr.png` shows the French « Ajouter un ancrage » labels, `95_entites_apercu_resolu.png` shows the resolved entity preview and selectors, `96_voxel_selecteurs_resolus.png` shows resolved shape/material selectors); the hub row action label update is captured in `docs/screenshots/vaylora_creator_v21/00_accueil_nouveau.png` (the « Nouveau » buttons replace the bare « + » symbols); the effect calculation-source, explicit effect-list, automatic status-description and icon-only appearance updates are captured in `docs/screenshots/vaylora_creator_v22/` (`10_attaques_sources.png`, `10b_attaques_sources_multiples.png`, `11_passif_apparence_icone.png`, `11b_passif_effets_don_statistique.png`, `12_statut_description_auto.png`, `12b_statut_effets_sources.png`, `12c_phantom_description_auto.png`); the species role/rarity removal is captured in `docs/screenshots/vaylora_creator_v23/20_especes_sans_role_rarete.png`; the Accueil hub review fixes (configurable header, Nouveau prefab, standard built-in rows, Espèce/Créature vocabulary and Visuels-first order) are captured in `docs/screenshots/vaylora_creator_v26/00_accueil.png`, the counter-free hub in `docs/screenshots/vaylora_creator_v28/00_accueil.png`, and the cleaned Voxel inspector (no helper paragraphs or tile span, row-based tags, dynamic light) in `docs/screenshots/vaylora_creator_v32/` (`01_voxel_haut.png`, `01b_voxel_bas_tags.png`, `01c_voxel_lumiere.png`):
 
 | | |
 | --- | --- |
@@ -254,12 +254,13 @@ Fresh captures are stored in `docs/screenshots/vaylora_creator_v12/` (never over
 ## Validation
 
 - `scripts/test.sh` — addon generic check, import, `tests/content_test.gd` (**160** assertions),
-  `tests/creator_test.gd` (**395** assertions), starter pack validation JSON, main scene smoke.
+  `tests/creator_test.gd` (**391** assertions), starter pack validation JSON, main scene smoke.
 - `tools/capture.gd` — reproducible windowed/Xvfb capture helper used for the screenshots:
   `godot --path . -s tools/capture.gd -- --page encounters --item champion_ignis --out <png>`;
-  repeatable `--set-field key=value` sets fields before capture.
-- Framework source: `EreliaStudio/GodotVoxelFramework` @ `fcc64fe` (v0.52.2, configurable
-  studio header, French prefab action, hidden duplicate page title). Copy
+  repeatable `--set-field key=value` sets fields before capture, `--toggle-text` enables a
+  labelled checkbox and `--scroll-inspector N` scrolls the inspector.
+- Framework source: `EreliaStudio/GodotVoxelFramework` @ `4a346ad` (v0.52.3, Voxel page without
+  descriptive paragraphs or tile-span controls, row-based tags). Copy
   `addons/voxel_framework/` back and forth to stay in sync.
 
 ## Next steps

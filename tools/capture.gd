@@ -19,6 +19,7 @@ var _scroll_inspector := -1
 var _search := ""
 var _set_fields: Array = []
 var _toggle_texts: Array = []
+var _voxel_tags: Array = []
 
 
 func _initialize() -> void:
@@ -67,6 +68,9 @@ func _initialize() -> void:
 			"--toggle-text":
 				index += 1
 				_toggle_texts.append(args[index] if index < args.size() else "")
+			"--voxel-tag":
+				index += 1
+				_voxel_tags.append(args[index] if index < args.size() else "")
 		index += 1
 	call_deferred("_run")
 
@@ -164,6 +168,10 @@ func _run() -> void:
 					if toggle != null and not toggle.button_pressed:
 						toggle.button_pressed = true
 						await process_frame
+			if page != null and page.has_method("_add_tag"):
+				for tag in _voxel_tags:
+					page._add_tag(str(tag))
+					await process_frame
 			if page != null and _feat_node != "" and page.has_method("open_feat_node"):
 				page.open_feat_node(_feat_node)
 				await process_frame

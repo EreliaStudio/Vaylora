@@ -21,26 +21,17 @@ var _section_cards: Dictionary = {}
 var _section_order: Array = []
 var _section_nav_bar: PanelContainer = null
 var _section_nav_buttons: Dictionary = {}
-# Content browser (left list + search), entry header (title, validation, prev/next and
-# document actions) and validation error banner.
+# Entry header (title, validation, open menu, prev/next and document actions) and validation
+# error banner. Entries are opened from the compact header menu (no left content panel).
 var _root_row: HBoxContainer = null
 var _workspace_box: VBoxContainer = null
 var _workspace_row: HBoxContainer = null
-var _browser_panel: PanelContainer = null
-var _browser_search: LineEdit = null
-var _browser_rows: VBoxContainer = null
-var _browser_scroll: ScrollContainer = null
-var _browser_count_badge: Label = null
-var _browser_new_button: Button = null
-var _browser_query := ""
-var _browser_signature := ""
-var _entry_rows: Dictionary = {}
 var _entry_header: PanelContainer = null
 var _entry_title_label: Label = null
 var _entry_meta_row: HBoxContainer = null
 var _entry_tag_label: Label = null
 var _entry_position_label: Label = null
-var _entry_toggle_button: Button = null
+var _entry_open_button: MenuButton = null
 var _entry_prev_button: Button = null
 var _entry_next_button: Button = null
 var _entry_new_button: Button = null
@@ -79,7 +70,7 @@ func _build_new_defaults() -> Dictionary:
 
 func _build_page() -> void:
 	super._build_page()
-	_install_content_browser()
+	_install_entry_header()
 	if bool(page_config.get("form_layout", content_type != "species")):
 		_apply_form_first_layout()
 	else:
@@ -657,15 +648,13 @@ func _refresh_props() -> void:
 func _refresh_validation() -> void:
 	super._refresh_validation()
 	_update_validation_chrome()
-	if _browser_rows != null:
-		_refresh_browser()
 
 
 # ---------------------------------------------------------------------------
-# Content browser (visible list + search), entry header and validation banner
+# Entry header (with Ouvrir menu) and validation banner
 # ---------------------------------------------------------------------------
 
-func _install_content_browser() -> void:
+func _install_entry_header() -> void:
 	if _center_panel == null or _right_panel == null or _center_box == null:
 		return
 	var row := _center_panel.get_parent()
@@ -698,9 +687,6 @@ func _install_content_browser() -> void:
 	_workspace_row.add_child(_right_panel)
 	_workspace_box.add_child(_workspace_row)
 	_root_row.add_child(_workspace_box)
-	_browser_panel = _build_content_browser()
-	_root_row.add_child(_browser_panel)
-	_root_row.move_child(_browser_panel, 0)
 	# Move id + validation labels into the entry header and drop the old document bar.
 	if _id_label != null:
 		var id_parent := _id_label.get_parent()
@@ -766,13 +752,19 @@ func _build_entry_header() -> PanelContainer:
 	panel.add_child(margin)
 	var row := Ui.hbox(8)
 	margin.add_child(row)
-	_entry_toggle_button = Ui.button("☰", false, false, true)
-	_entry_toggle_button.name = "EntryToggleList"
-	_entry_toggle_button.custom_minimum_size = Vector2(34, 30)
-	_entry_toggle_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_entry_toggle_button.tooltip_text = "Masquer la liste des contenus"
-	_entry_toggle_button.pressed.connect(_toggle_content_browser)
-	row.add_child(_entry_toggle_button)
+	_entry_open_button = MenuButton.new()
+	_entry_open_button.name = "EntryOpenMenu"
+	_entry_open_button.custom_minimum_size = Vector2(34, 30)
+	_entry_open_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	Icons.apply_menu_icon(_entry_open_button, "open", str(page_config.get("open_tooltip", "Ouvrir une entrée")), 18)
+	var open_popup := _entry_open_button.get_popup()
+	open_popup.about_to_popup.connect(func() -> void: _populate_entry_open_menu(open_popup))
+	open_popup.index_pressed.connect(func(index: int) -> void:
+		if open_popup.is_item_disabled(index):
+			return
+		select_entry(str(open_popup.get_item_metadata(index)))
+	)
+	row.add_child(_entry_open_button)
 	var title_col := Ui.vbox(1)
 	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -790,9 +782,9 @@ func _build_entry_header() -> PanelContainer:
 	_entry_position_label.name = "EntryPosition"
 	_entry_position_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_entry_position_label)
-	_entry_prev_button = _make_header_button("EntryPrev", "‹", "Entrée précédente dans la liste", func() -> void: _browser_step(-1), 32)
+	_entry_prev_button = _make_header_button("EntryPrev", "‹", "Entrée précédente dans la liste", func() -> void: _entry_step(-1), 32)
 	row.add_child(_entry_prev_button)
-	_entry_next_button = _make_header_button("EntryNext", "›", "Entrée suivante dans la liste", func() -> void: _browser_step(1), 32)
+	_entry_next_button = _make_header_button("EntryNext", "›", "Entrée suivante dans la liste", func() -> void: _entry_step(1), 32)
 	row.add_child(_entry_next_button)
 	row.add_child(VSeparator.new())
 	_entry_new_button = _make_header_icon_button("EntryNew", "new", "Nouvelle entrée")
@@ -827,65 +819,18 @@ func _make_header_icon_button(node_name: String, icon_name: String, tooltip: Str
 	return button
 
 
-func _build_content_browser() -> PanelContainer:
-	var panel := Ui.panel()
-	panel.name = "ContentBrowser"
-	panel.custom_minimum_size.x = 264
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var box := Ui.vbox(8)
-	panel.add_child(box)
-	var head := Ui.hbox(6)
-	var title := Ui.section("CONTENUS")
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	_browser_count_badge = Ui.badge("0", Color("#38BDF8"))
-	_browser_count_badge.name = "ContentCount"
-	head.add_child(_browser_count_badge)
-	box.add_child(head)
-	_browser_search = Ui.line_edit("", "Rechercher (nom ou id)…")
-	_browser_search.name = "ContentSearch"
-	_browser_search.clear_button_enabled = true
-	_browser_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_browser_search.text_changed.connect(_on_browser_search_changed)
-	box.add_child(_browser_search)
-	_browser_scroll = ScrollContainer.new()
-	_browser_scroll.name = "ContentListScroll"
-	_browser_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_browser_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_browser_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(_browser_scroll)
-	_browser_rows = Ui.vbox(4)
-	_browser_rows.name = "ContentList"
-	_browser_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_browser_scroll.add_child(_browser_rows)
-	_browser_new_button = Ui.button("+ Nouveau")
-	_browser_new_button.name = "BrowserNew"
-	_browser_new_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_browser_new_button.tooltip_text = "Créer une nouvelle entrée"
-	_browser_new_button.pressed.connect(_on_new)
-	box.add_child(_browser_new_button)
-	return panel
-
-
 func _display_name(id: String, data: Dictionary) -> String:
 	return D.display_name(data, id, "fr", pack.translations if pack != null else null)
 
 
-func _browser_visible_ids() -> Array:
+func _entry_ids() -> Array:
 	var ids: Array = []
 	if pack == null or not pack.has_content_type(content_type):
 		return ids
 	var defs: Dictionary = pack.get_content_defs(content_type)
-	var query := _browser_query.strip_edges().to_lower()
 	for id_variant in defs.keys():
-		if not (defs[id_variant] is Dictionary):
-			continue
-		var id := str(id_variant)
-		if query != "":
-			var data: Dictionary = defs[id_variant]
-			if not _display_name(id, data).to_lower().contains(query) and not id.to_lower().contains(query):
-				continue
-		ids.append(id)
+		if defs[id_variant] is Dictionary:
+			ids.append(str(id_variant))
 	ids.sort_custom(func(a: String, b: String) -> bool:
 		var def_a = defs.get(a, {})
 		var def_b = defs.get(b, {})
@@ -898,113 +843,25 @@ func _browser_visible_ids() -> Array:
 	return ids
 
 
-func _refresh_browser() -> void:
-	if _browser_rows == null or _browser_search == null or pack == null or not pack.has_content_type(content_type):
-		return
-	var defs: Dictionary = pack.get_content_defs(content_type)
-	var ids := _browser_visible_ids()
-	var signature := "%s|%s" % [_browser_query, "|".join(PackedStringArray(ids))]
-	if signature != _browser_signature:
-		_browser_signature = signature
-		_browser_rebuild_rows(ids, defs)
-	else:
-		_browser_update_rows(ids, defs)
-	var has_query := _browser_query.strip_edges() != ""
-	_browser_count_badge.text = ("%d/%d" % [ids.size(), defs.size()]) if has_query else str(defs.size())
-	_refresh_entry_header(ids)
-
-
-func _browser_rebuild_rows(ids: Array, defs: Dictionary) -> void:
-	var saved_scroll := _browser_scroll.scroll_vertical if _browser_scroll != null else 0
-	Ui.clear(_browser_rows)
-	_entry_rows.clear()
-	for id_variant in ids:
-		var id := str(id_variant)
-		var data = defs.get(id, {})
-		_browser_rows.add_child(_build_entry_row(id, data if data is Dictionary else {}))
+func _populate_entry_open_menu(popup: PopupMenu) -> void:
+	popup.clear()
+	var defs: Dictionary = pack.get_content_defs(content_type) if (pack != null and pack.has_content_type(content_type)) else {}
+	var ids := _entry_ids()
 	if ids.is_empty():
-		var message := "Aucun contenu." if _browser_query.strip_edges() == "" else "Aucun résultat pour « %s »." % _browser_query.strip_edges()
-		_browser_rows.add_child(Ui.wrapped_muted(message))
-	if _browser_scroll != null:
-		_browser_scroll.set_deferred("scroll_vertical", saved_scroll)
-
-
-func _browser_update_rows(ids: Array, defs: Dictionary) -> void:
+		popup.add_item("Aucune entrée", 0)
+		popup.set_item_disabled(0, true)
+		return
 	for id_variant in ids:
 		var id := str(id_variant)
 		var data = defs.get(id, {})
-		_style_entry_row(id, data if data is Dictionary else {})
-
-
-func _build_entry_row(id: String, data: Dictionary) -> Button:
-	var row := Button.new()
-	row.name = "EntryRow_%s" % id
-	row.theme_type_variation = "ListButton"
-	row.toggle_mode = true
-	row.focus_mode = Control.FOCUS_NONE
-	row.custom_minimum_size.y = 44
-	row.clip_contents = true
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.pressed.connect(_on_browser_entry_pressed.bind(id))
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 8)
-	margin.add_theme_constant_override("margin_right", 8)
-	margin.add_theme_constant_override("margin_top", 3)
-	margin.add_theme_constant_override("margin_bottom", 3)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(margin)
-	var line := Ui.hbox(6)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(line)
-	var texts := Ui.vbox(0)
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.add_child(texts)
-	var name_label := Ui.label(_display_name(id, data), "BodyLabel")
-	name_label.add_theme_font_size_override("font_size", 13)
-	name_label.clip_text = true
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texts.add_child(name_label)
-	var id_label := Ui.label(id, "MutedLabel")
-	id_label.add_theme_font_size_override("font_size", 10)
-	id_label.clip_text = true
-	id_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	id_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texts.add_child(id_label)
-	var badge := Ui.label("", "MutedLabel")
-	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.add_child(badge)
-	_entry_rows[id] = {"button": row, "name_label": name_label, "badge": badge}
-	_style_entry_row(id, data)
-	return row
-
-
-func _style_entry_row(id: String, data: Dictionary) -> void:
-	if not _entry_rows.has(id):
-		return
-	var row_data: Dictionary = _entry_rows[id]
-	var button: Button = row_data["button"]
-	button.set_pressed_no_signal(id == _selected_id)
-	var name_label: Label = row_data["name_label"]
-	name_label.text = _display_name(id, data)
-	var badge: Label = row_data["badge"]
-	var errors: Array = []
-	if pack != null and pack.has_content_type(content_type):
-		errors = pack.validate_content_entry(content_type, id)
-	if errors.is_empty():
-		badge.text = "✓"
-		badge.add_theme_color_override("font_color", Color("#34D399"))
-		button.tooltip_text = "%s (%s)" % [_display_name(id, data), id]
-	else:
-		badge.text = "⚠"
-		badge.add_theme_color_override("font_color", Color("#F87171"))
-		button.tooltip_text = "%s (%s) — %d erreur(s) :
-%s" % [_display_name(id, data), id, errors.size(), "
-".join(errors.slice(0, 6))]
+		var label := _display_name(id, data if data is Dictionary else {})
+		if label.strip_edges() == "":
+			label = id
+		var index := popup.item_count
+		popup.add_radio_check_item(label, index)
+		popup.set_item_metadata(index, id)
+		if id == _selected_id:
+			popup.set_item_checked(index, true)
 
 
 func _refresh_entry_header(ids: Array = []) -> void:
@@ -1021,8 +878,8 @@ func _refresh_entry_header(ids: Array = []) -> void:
 			header_tag = "Passif" if D.trait_kind(data) == D.TRAIT_KIND_PASSIVE else "Statut"
 		_entry_tag_label.text = header_tag
 		_entry_tag_label.visible = has_selection and header_tag != ""
-	if ids.is_empty() and has_selection:
-		ids = _browser_visible_ids()
+	if ids.is_empty():
+		ids = _entry_ids()
 	var index := ids.find(_selected_id) if has_selection else -1
 	_entry_position_label.text = ("%d / %d" % [index + 1, ids.size()]) if index >= 0 else ""
 	if _entry_prev_button != null:
@@ -1035,8 +892,8 @@ func _refresh_entry_header(ids: Array = []) -> void:
 		_entry_duplicate_button.disabled = not has_selection
 	if _entry_delete_button != null:
 		_entry_delete_button.disabled = not has_selection
-	if _browser_new_button != null:
-		_browser_new_button.disabled = pack == null
+	if _entry_open_button != null:
+		_entry_open_button.disabled = ids.is_empty()
 
 
 func _update_validation_chrome() -> void:
@@ -1067,23 +924,6 @@ func _update_validation_chrome() -> void:
 		lines.append("… et %d autre(s) erreur(s)." % (errors.size() - 8))
 	_error_banner.text = "
 ".join(lines)
-
-
-func _on_browser_search_changed(text: String) -> void:
-	_browser_query = text
-	_refresh_browser()
-
-
-func _on_browser_entry_pressed(id: String) -> void:
-	select_entry(id)
-
-
-func _reset_browser_filter() -> void:
-	if _browser_query == "" and (_browser_search == null or _browser_search.text == ""):
-		return
-	_browser_query = ""
-	if _browser_search != null:
-		_browser_search.text = ""
 
 
 func _commit_translation_key(key: String, text: String) -> void:
@@ -1189,7 +1029,6 @@ func _copy_translation(old_key: String, new_key: String) -> void:
 
 
 func _on_new() -> void:
-	_reset_browser_filter()
 	super._on_new()
 	if pack != null and _selected_id != "":
 		_auto_assign_entry_keys(_selected_id)
@@ -1197,7 +1036,6 @@ func _on_new() -> void:
 
 
 func _on_duplicate() -> void:
-	_reset_browser_filter()
 	var previous_id := _selected_id
 	super._on_duplicate()
 	if pack != null and _selected_id != "" and _selected_id != previous_id:
@@ -1205,21 +1043,13 @@ func _on_duplicate() -> void:
 		refresh()
 
 
-func _browser_step(delta: int) -> void:
-	var ids := _browser_visible_ids()
+func _entry_step(delta: int) -> void:
+	var ids := _entry_ids()
 	if ids.is_empty():
 		return
 	var index := ids.find(_selected_id)
 	var next_index := 0 if index < 0 else posmod(index + delta, ids.size())
 	select_entry(str(ids[next_index]))
-
-
-func _toggle_content_browser() -> void:
-	if _browser_panel == null:
-		return
-	_browser_panel.visible = not _browser_panel.visible
-	if _entry_toggle_button != null:
-		_entry_toggle_button.tooltip_text = "Masquer la liste des contenus" if _browser_panel.visible else "Afficher la liste des contenus"
 
 
 # ---------------------------------------------------------------------------

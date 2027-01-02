@@ -70,15 +70,12 @@ var _slots_box: VBoxContainer
 var _atlas_grid: AtlasGrid
 var _atlas_info: Label
 var _slot_tile_spin: SpinBox
-var _slot_span_x_spin: SpinBox
-var _slot_span_y_spin: SpinBox
 var _slot_anim_check: CheckBox
 var _slot_frame_count_spin: SpinBox
 var _slot_duration_spin: SpinBox
 var _slot_stride_spin: SpinBox
 var _slot_controls: Array[Control] = []
-var _tags_box: HFlowContainer
-var _tag_edit: LineEdit
+var _tags_box: VBoxContainer
 var _light_check: CheckBox
 var _light_controls: VBoxContainer
 var _light_type_select: OptionButton
@@ -221,7 +218,6 @@ func _build() -> void:
 	right_scroll.add_child(props)
 
 	props.add_child(Ui.section("DÉFINITION"))
-	props.add_child(Ui.wrapped_muted("Un voxel = une forme de rendu, une collision optionnelle, un matériau, des slots (tuiles + flipbook), des tags et une lumière optionnelle."))
 	props.add_child(Ui.muted("Clé du nom" if VoxelTranslations.key_mode else "Nom affiché"))
 	_name_edit = Ui.line_edit("", "Nom du voxel")
 	_name_edit.text_changed.connect(_on_name_changed)
@@ -271,23 +267,6 @@ func _build() -> void:
 	tile_row.add_child(_slot_tile_spin)
 	props.add_child(tile_row)
 	_slot_controls.append(_slot_tile_spin)
-	var span_row := Ui.hbox(6)
-	var span_lbl := Ui.muted("Étendue")
-	span_lbl.custom_minimum_size.x = 88
-	span_row.add_child(span_lbl)
-	_slot_span_x_spin = Ui.spin(1, 64, 1, 1, 0)
-	_slot_span_x_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_slot_span_x_spin.value_changed.connect(func(_v): _on_slot_span_changed())
-	span_row.add_child(_slot_span_x_spin)
-	_slot_controls.append(_slot_span_x_spin)
-	var times_lbl := Ui.muted("×")
-	span_row.add_child(times_lbl)
-	_slot_span_y_spin = Ui.spin(1, 64, 1, 1, 0)
-	_slot_span_y_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_slot_span_y_spin.value_changed.connect(func(_v): _on_slot_span_changed())
-	span_row.add_child(_slot_span_y_spin)
-	_slot_controls.append(_slot_span_y_spin)
-	props.add_child(span_row)
 	_slot_anim_check = CheckBox.new()
 	_slot_anim_check.text = "Animation flipbook"
 	_slot_anim_check.toggled.connect(_on_slot_animation_toggled)
@@ -321,21 +300,20 @@ func _build() -> void:
 	duration_row.add_child(_slot_duration_spin)
 	_slot_controls.append(_slot_duration_spin)
 	props.add_child(duration_row)
-	props.add_child(Ui.wrapped_muted("Frames consécutives dans l'atlas, même taille. Pas par défaut = largeur de l'étendue. Aucune phase par cellule : toutes les instances sont synchronisées."))
 
 	props.add_child(Ui.divider())
 	props.add_child(Ui.section("TAGS"))
-	_tags_box = HFlowContainer.new()
+	_tags_box = Ui.vbox(4)
+	_tags_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	props.add_child(_tags_box)
-	var tag_row := Ui.hbox(6)
-	_tag_edit = Ui.line_edit("", "Nouveau tag (libre)")
-	_tag_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tag_edit.text_submitted.connect(func(_t): _on_add_tag_pressed())
-	tag_row.add_child(_tag_edit)
-	var tag_add := Ui.button("Ajouter")
+	var tag_add := Ui.button("Ajouter un tag", true, false, false)
+	tag_add.name = "TagAddButton"
+	tag_add.tooltip_text = "Ajouter une ligne de tag"
+	tag_add.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	tag_add.custom_minimum_size = Vector2(180, 36)
+	tag_add.add_theme_font_size_override("font_size", 14)
 	tag_add.pressed.connect(_on_add_tag_pressed)
-	tag_row.add_child(tag_add)
-	props.add_child(tag_row)
+	props.add_child(tag_add)
 
 	props.add_child(Ui.divider())
 	props.add_child(Ui.section("LUMIÈRE DYNAMIQUE (OPTIONNELLE)"))
@@ -592,8 +570,6 @@ func _selected_slot_config() -> Dictionary:
 
 func _set_slot_controls_enabled(enabled: bool, has_animation: bool = false) -> void:
 	_slot_tile_spin.editable = enabled
-	_slot_span_x_spin.editable = enabled
-	_slot_span_y_spin.editable = enabled
 	_slot_anim_check.disabled = not enabled
 	_slot_frame_count_spin.editable = enabled and has_animation
 	_slot_duration_spin.editable = enabled and has_animation
@@ -609,15 +585,7 @@ func _sync_slot_controls() -> void:
 	_updating = true
 	var tile := int(cfg.get("tile", 0))
 	_atlas_grid.selected_index = tile
-	var span = cfg.get("tile_span", [1, 1])
-	var span_x := 1
-	var span_y := 1
-	if span is Array and span.size() >= 2:
-		span_x = int(span[0])
-		span_y = int(span[1])
 	_slot_tile_spin.set_value_no_signal(float(tile))
-	_slot_span_x_spin.set_value_no_signal(float(span_x))
-	_slot_span_y_spin.set_value_no_signal(float(span_y))
 	var anim = cfg.get("animation", null)
 	var has_anim := anim is Dictionary
 	_slot_anim_check.set_pressed_no_signal(has_anim)
@@ -629,7 +597,7 @@ func _sync_slot_controls() -> void:
 		if duration_ms <= 0.0:
 			duration_ms = float(animation.get("duration", 0.8)) * 1000.0
 		_slot_duration_spin.set_value_no_signal(maxf(1.0, duration_ms))
-		var stride := int(animation.get("frame_stride", span_x))
+		var stride := int(animation.get("frame_stride", 1))
 		_slot_stride_spin.set_value_no_signal(float(maxi(1, stride)))
 	_updating = false
 
@@ -684,16 +652,6 @@ func _on_slot_tile_changed(value: int) -> void:
 	_commit_slot()
 
 
-func _on_slot_span_changed() -> void:
-	if _updating:
-		return
-	var cfg := _selected_slot_config()
-	if cfg.is_empty():
-		return
-	cfg["tile_span"] = [maxi(1, int(_slot_span_x_spin.value)), maxi(1, int(_slot_span_y_spin.value))]
-	_commit_slot()
-
-
 func _on_slot_animation_toggled(pressed: bool) -> void:
 	if _updating:
 		return
@@ -701,8 +659,7 @@ func _on_slot_animation_toggled(pressed: bool) -> void:
 	if cfg.is_empty():
 		return
 	if pressed:
-		var span_x := maxi(1, int(_slot_span_x_spin.value))
-		cfg["animation"] = {"frame_count": maxi(2, int(_slot_frame_count_spin.value)), "duration_ms": maxf(1.0, float(_slot_duration_spin.value)), "frame_stride": span_x}
+		cfg["animation"] = {"frame_count": maxi(2, int(_slot_frame_count_spin.value)), "duration_ms": maxf(1.0, float(_slot_duration_spin.value)), "frame_stride": 1}
 	else:
 		cfg.erase("animation")
 	_commit_slot()
@@ -735,28 +692,60 @@ func _rebuild_tags() -> void:
 	var tags = def.get("tags", [])
 	if not (tags is Array):
 		return
-	for tag_variant in tags:
-		var tag := str(tag_variant)
-		var btn := Ui.badge(tag + "  ×", Color("#38BDF8"))
-		btn.tooltip_text = "Cliquer pour retirer le tag"
-		btn.mouse_filter = Control.MOUSE_FILTER_STOP
-		btn.gui_input.connect(func(event):
-			if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-				_remove_tag(tag)
+	for tag_index in tags.size():
+		var tag := str(tags[tag_index])
+		var tag_row := Ui.hbox(6)
+		tag_row.name = "TagRow_%d" % tag_index
+		tag_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tag_edit := Ui.line_edit(tag, "Tag")
+		tag_edit.name = "TagEdit_%d" % tag_index
+		tag_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tag_edit.text_submitted.connect(func(new_text: String) -> void:
+			_on_tag_edited(tag_index, new_text)
 		)
-		_tags_box.add_child(btn)
+		tag_edit.focus_exited.connect(func() -> void:
+			_on_tag_edited(tag_index, tag_edit.text)
+		)
+		tag_row.add_child(tag_edit)
+		var tag_remove := Ui.button("", false, true)
+		tag_remove.name = "TagRemove_%d" % tag_index
+		tag_remove.custom_minimum_size = Vector2(28, 28)
+		Icons.apply_icon(tag_remove, "delete", "Retirer ce tag", 15)
+		tag_remove.pressed.connect(func() -> void: _remove_tag_at(tag_index))
+		tag_row.add_child(tag_remove)
+		_tags_box.add_child(tag_row)
+
+
+func _on_tag_edited(tag_index: int, new_text: String) -> void:
+	if _updating or _selected_id == "" or not pack.voxel_defs.has(_selected_id):
+		return
+	var def: Dictionary = pack.voxel_defs[_selected_id]
+	var tags: Array = def.get("tags", []) if def.get("tags", []) is Array else []
+	if tag_index < 0 or tag_index >= tags.size():
+		return
+	var clean := new_text.strip_edges()
+	if str(tags[tag_index]) == clean:
+		return
+	tags[tag_index] = clean
+	def["tags"] = tags
+	_commit()
 
 
 func _on_add_tag_pressed() -> void:
-	if _selected_id == "":
+	if _selected_id == "" or not pack.voxel_defs.has(_selected_id):
 		return
-	var tag := _tag_edit.text.strip_edges()
-	if tag == "":
-		return
-	_tag_edit.text = ""
-	if _add_tag(tag):
-		_message_label.text = "Tag « %s » ajouté." % tag
-		_message_label.add_theme_color_override("font_color", Color("#34D399"))
+	var def: Dictionary = pack.voxel_defs[_selected_id]
+	var tags: Array = def.get("tags", []) if def.get("tags", []) is Array else []
+	tags.append("")
+	def["tags"] = tags
+	_message_label.text = ""
+	_commit()
+	if _tags_box.get_child_count() > 0:
+		var last_row := _tags_box.get_child(_tags_box.get_child_count() - 1)
+		for child in last_row.get_children():
+			if child is LineEdit:
+				child.call_deferred("grab_focus")
+				break
 
 
 func _add_tag(tag: String) -> bool:
@@ -771,6 +760,18 @@ func _add_tag(tag: String) -> bool:
 	def["tags"] = tags
 	_commit()
 	return true
+
+
+func _remove_tag_at(tag_index: int) -> void:
+	if _selected_id == "" or not pack.voxel_defs.has(_selected_id):
+		return
+	var def: Dictionary = pack.voxel_defs[_selected_id]
+	var tags: Array = def.get("tags", []) if def.get("tags", []) is Array else []
+	if tag_index < 0 or tag_index >= tags.size():
+		return
+	tags.remove_at(tag_index)
+	def["tags"] = tags
+	_commit()
 
 
 func _remove_tag(tag: String) -> void:

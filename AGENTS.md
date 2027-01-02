@@ -7,7 +7,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 ## Architecture rules
 
 - `addons/voxel_framework/` is the **generic** Godot Voxel Framework addon copied from
-  `EreliaStudio/GodotVoxelFramework` (v0.52.2, commit `fcc64fe`). It must stay
+  `EreliaStudio/GodotVoxelFramework` (v0.52.3, commit `4a346ad`). It must stay
   game-agnostic: never import Vaylora files or put Vaylora rules/content inside it.
   `scripts/test.sh` checks this.
 - Vaylora is a consumer layer under `game/`:
@@ -151,15 +151,15 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   `group_title`, `group_order`): Accueil (0), Visuels (40, framework built-ins + Entités),
   Créatures (50), Combat (60), Monde (70). The generic creator header renders single-page
   groups as direct buttons and multi-page groups as radio menus with the active page title
-  (never a truncated tab strip). Every Vaylora content page has a visible, collapsible
-  **Contenus** panel (search by name/id, sorted rows with valid ✓ / warning ⚠ badge) and an
-  **entry header** (name, ID, validation badge, position, prev/next, new/duplicate/delete,
-  list toggle) plus an error banner for invalid entries; the old document-bar popup is not
-  used on Vaylora pages. New/duplicate clear the search filter. Non-species pages keep one
-  full-width form made of collapsible section cards with a sticky section shortcut bar +
-  « Tout replier », compact label-left rows, full-width cards for nested editors and
-  tooltip-only field hints (`?`); **Espèces** keeps the Feat Board graph workspace and right
-  inspector node mode. Keep new pages/fields consistent with this layout.
+  (never a truncated tab strip). Every Vaylora content page has an **entry header** (folder
+  **Ouvrir** menu listing all entries with the selected one checked, name, ID, validation
+  badge, position, prev/next, new/duplicate/delete) plus an error banner for invalid entries;
+  no left **Contenus** panel anywhere (entries are opened through the compact Ouvrir menu
+  like the built-in Voxel/Model pages). Non-species pages keep one full-width form made of
+  collapsible section cards with a sticky section shortcut bar + « Tout replier », compact
+  label-left rows, full-width cards for nested editors and tooltip-only field hints (`?`);
+  **Espèces** keeps the Feat Board graph workspace and right inspector node mode. Keep new
+  pages/fields consistent with this layout.
 - **Attacks** (`ability`) are presented as **Attaques**: targeting fields `target_type`,
   `range_shape` (single/line/diagonal/circle/cone/cross), `range_min/max`, `line_of_sight`,
   `area_shape` (none/circle/line/diagonal/cone/cross) + `area_radius`, AP/cooldown, and an
@@ -207,7 +207,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 160 content assertions, 395 creator assertions, starter validation, main smoke,
+  (import, 160 content assertions, 391 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

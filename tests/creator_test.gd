@@ -238,15 +238,21 @@ func _run() -> void:
 					species_hint_visible = true
 			_check(not species_hint_visible and page._field_nodes["visual_entity"]["node"].tooltip_text == species_hint, "species inspector shows hints as tooltips only (no descriptive paragraphs)")
 		_check(str(page._validation_label.text) == "✓ Valide", "page %s shows a valid badge" % page_id)
-		_check(page._browser_panel != null and page._browser_panel.visible and page._browser_search != null and page._browser_rows != null and page._entry_header != null and page._document_bar == null and page._id_label.get_parent() == page._entry_meta_row and page._validation_label.get_parent() == page._entry_meta_row, "page %s exposes the visible content browser and entry header (old document bar removed)" % page_id)
+		_check(page._entry_header != null and page._entry_open_button != null and page._entry_open_button.get_popup() != null and page._workspace_box.get_parent() == page._root_row and page._root_row.get_child_count() == 1 and page._document_bar == null and page._id_label.get_parent() == page._entry_meta_row and page._validation_label.get_parent() == page._entry_meta_row, "page %s exposes the entry header with an Ouvrir menu and no left content panel" % page_id)
 		var entry_count := pack.get_content_defs(type_id).size()
 		var selected_def: Dictionary = pack.get_content_def(type_id, page.get_selected_id())
-		_check(page._entry_rows.size() == entry_count and page._browser_rows.get_child_count() == entry_count and page._entry_title_label.text == VayloraDefs.display_name(selected_def, page.get_selected_id()) and page._entry_position_label.text.ends_with("/ %d" % entry_count), "page %s content browser lists every entry and the header shows name and position" % page_id)
+		var page_popup: PopupMenu = page._entry_open_button.get_popup()
+		page._populate_entry_open_menu(page_popup)
+		var selected_index := -1
+		for popup_index in page_popup.item_count:
+			if str(page_popup.get_item_metadata(popup_index)) == page.get_selected_id():
+				selected_index = popup_index
+		_check(page_popup.item_count == entry_count and selected_index >= 0 and page_popup.is_item_checked(selected_index) and page._entry_title_label.text == VayloraDefs.display_name(selected_def, page.get_selected_id()) and page._entry_position_label.text.ends_with("/ %d" % entry_count), "page %s Ouvrir menu lists every entry with the selected one checked and the header shows name and position" % page_id)
 	for page_id in ["abilities", "statuses", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
 		_check(editor.get_page_ids().has(page_id), "creator exposes custom page %s" % page_id)
 
 	# ------------------------------------------------------------------
-	# 1a. Content browser: search, prev/next, browser toggle, header actions, validation chrome.
+	# 1a. Entry header: Ouvrir menu, prev/next, header actions, validation chrome.
 	# ------------------------------------------------------------------
 	editor.open_page("abilities")
 	await process_frame
@@ -254,40 +260,38 @@ func _run() -> void:
 	nav_page.select_entry("ember_spit")
 	await process_frame
 	_check(nav_page._entry_title_label.text == "Crachat de braise" and nav_page._id_label.text == "ID : ember_spit" and nav_page._validation_label.text == "✓ Valide" and nav_page._entry_position_label.text.ends_with("/ 10"), "entry header shows name, id, valid badge and position")
-	_check(nav_page._entry_rows.has("ember_spit") and nav_page._entry_rows["ember_spit"]["button"].button_pressed and nav_page._entry_rows["ember_spit"]["badge"].text == "✓", "selected entry row is highlighted with a validation check")
-	_check(nav_page._entry_new_button != null and nav_page._entry_duplicate_button != null and nav_page._entry_delete_button != null and nav_page._entry_prev_button != null and nav_page._entry_next_button != null and _find_button(nav_page, "BrowserNew") != null, "entry header exposes prev/next, new, duplicate and delete actions and the browser has a new button")
-	nav_page._browser_search.text = "braise"
-	nav_page._browser_search.text_changed.emit("braise")
-	_check(nav_page._browser_visible_ids() == ["ember_spit"] and nav_page._entry_rows.size() == 1 and nav_page._browser_count_badge.text == "1/10", "content browser search filters entries by name or id and shows the filtered count")
-	nav_page._browser_search.text = "zzz"
-	nav_page._browser_search.text_changed.emit("zzz")
-	_check(nav_page._browser_visible_ids().is_empty() and nav_page._browser_rows.get_child_count() == 1 and nav_page._browser_rows.get_child(0) is Label, "empty search result shows an empty message")
-	nav_page._browser_search.text = ""
-	nav_page._browser_search.text_changed.emit("")
-	_check(nav_page._entry_rows.size() == 10 and nav_page._browser_count_badge.text == "10", "clearing the search restores every entry")
-	nav_page._browser_search.text = "zzz"
-	nav_page._browser_search.text_changed.emit("zzz")
-	_find_button(nav_page, "BrowserNew").pressed.emit()
+	var nav_popup: PopupMenu = nav_page._entry_open_button.get_popup()
+	nav_page._populate_entry_open_menu(nav_popup)
+	var ember_popup_index := -1
+	var strike_popup_index := -1
+	for popup_index in nav_popup.item_count:
+		if str(nav_popup.get_item_metadata(popup_index)) == "ember_spit":
+			ember_popup_index = popup_index
+		if str(nav_popup.get_item_metadata(popup_index)) == "strike":
+			strike_popup_index = popup_index
+	_check(nav_popup.item_count == 10 and ember_popup_index >= 0 and nav_popup.is_item_checked(ember_popup_index), "Ouvrir menu lists every entry with the selected entry checked")
+	_check(nav_page._entry_new_button != null and nav_page._entry_duplicate_button != null and nav_page._entry_delete_button != null and nav_page._entry_prev_button != null and nav_page._entry_next_button != null and _find_button(nav_page, "BrowserNew") == null and _find_button(nav_page, "EntryToggleList") == null, "entry header exposes Ouvrir, prev/next, new, duplicate and delete actions without a content panel")
+	nav_page._entry_new_button.pressed.emit()
 	await process_frame
-	var browser_created_id := nav_page.get_selected_id()
-	_check(browser_created_id != "ember_spit" and nav_page._browser_search.text == "" and nav_page._browser_query == "" and nav_page._browser_visible_ids().has(browser_created_id), "creating a new entry clears the search filter so the new entry is visible and selected")
+	var header_created_id := nav_page.get_selected_id()
+	_check(header_created_id != "ember_spit" and pack.has_content("ability", header_created_id) and nav_page._entry_ids().has(header_created_id), "creating a new entry from the header selects it and adds it to the Ouvrir menu")
 	nav_page._on_delete()
-	_check(pack.get_content_defs("ability").size() == 10, "deleting the browser-created attack restores the seeded count")
+	_check(pack.get_content_defs("ability").size() == 10, "deleting the header-created attack restores the seeded count")
 	nav_page.select_entry("ember_spit")
 	_find_button(nav_page, "EntryNext").pressed.emit()
 	var next_id := nav_page.get_selected_id()
-	_check(next_id != "ember_spit" and pack.has_content("ability", next_id) and nav_page._entry_rows[next_id]["button"].button_pressed, "entry header next button selects the following entry and updates list selection")
+	_check(next_id != "ember_spit" and pack.has_content("ability", next_id), "entry header next button selects the following entry")
 	_find_button(nav_page, "EntryPrev").pressed.emit()
 	_check(nav_page.get_selected_id() == "ember_spit", "entry header previous button returns to the previous entry")
-	_find_button(nav_page, "EntryToggleList").pressed.emit()
-	_check(not nav_page._browser_panel.visible, "entry header toggle hides the content browser")
-	_find_button(nav_page, "EntryToggleList").pressed.emit()
-	_check(nav_page._browser_panel.visible, "entry header toggle shows the content browser again")
+	if strike_popup_index >= 0:
+		nav_popup.index_pressed.emit(strike_popup_index)
+		await process_frame
+	_check(strike_popup_index >= 0 and nav_page.get_selected_id() == "strike", "Ouvrir menu opens the chosen entry")
 	nav_page.select_entry("ember_spit")
 	nav_page.set_field_value("name_key", "Bad Key")
-	_check(nav_page._validation_label.text.begins_with("⚠") and nav_page._error_banner_panel.visible and nav_page._error_banner.text.contains("nom") and nav_page._entry_rows["ember_spit"]["badge"].text == "⚠", "invalid translation key shows a header badge, an error banner and a warning badge in the list")
+	_check(nav_page._validation_label.text.begins_with("⚠") and nav_page._error_banner_panel.visible and nav_page._error_banner.text.contains("nom"), "invalid translation key shows a header badge and an error banner")
 	nav_page.set_field_value("name_key", "content.ability.ember_spit.name")
-	_check(nav_page._validation_label.text == "✓ Valide" and not nav_page._error_banner_panel.visible and nav_page._entry_rows["ember_spit"]["badge"].text == "✓" and nav_page._entry_title_label.text == "Crachat de braise" and VayloraTranslations.translate(pack, "content.ability.ember_spit.name", "fr") == "Crachat de braise", "fixing the translation key clears validation and the header/list resolve the translation from locale files")
+	_check(nav_page._validation_label.text == "✓ Valide" and not nav_page._error_banner_panel.visible and nav_page._entry_title_label.text == "Crachat de braise" and VayloraTranslations.translate(pack, "content.ability.ember_spit.name", "fr") == "Crachat de braise", "fixing the translation key clears validation and the header resolves the translation from locale files")
 
 	# ------------------------------------------------------------------
 	# 1b. Attacks + Passifs: targeting, area, effects list (timing + values).
@@ -498,7 +502,7 @@ func _run() -> void:
 
 	# Status entry: single translation key inputs, inline duration, unified effects, restrictions.
 	trait_page.select_entry("burn")
-	_check(trait_page._entry_title_label.text == "Brûlure" and trait_page._entry_rows["burn"]["name_label"].text == "Brûlure" and not pack.get_content_def("status", "burn").has("name") and not pack.get_content_def("status", "burn").has("names") and not pack.get_content_def("status", "burn").has("descriptions") and not pack.get_content_def("status", "burn").has("description_key") and trait_tag.text == "Statut" and VoxelCreatorUi.option_value(trait_kind_option) == "status" and duration_box.visible and VoxelCreatorUi.option_value(duration_unit_option) == "turns" and is_equal_approx(duration_spin.value, 2.0) and trait_page._field_nodes["description"]["wrapper"].visible and not trait_page._field_nodes.has("description_key"), "status entry uses a name key and automatic effect-driven description, Statut tag, inline turns duration 2 and no manual description field")
+	_check(trait_page._entry_title_label.text == "Brûlure" and trait_page._display_name("burn", pack.get_content_def("status", "burn")) == "Brûlure" and not pack.get_content_def("status", "burn").has("name") and not pack.get_content_def("status", "burn").has("names") and not pack.get_content_def("status", "burn").has("descriptions") and not pack.get_content_def("status", "burn").has("description_key") and trait_tag.text == "Statut" and VoxelCreatorUi.option_value(trait_kind_option) == "status" and duration_box.visible and VoxelCreatorUi.option_value(duration_unit_option) == "turns" and is_equal_approx(duration_spin.value, 2.0) and trait_page._field_nodes["description"]["wrapper"].visible and not trait_page._field_nodes.has("description_key"), "status entry uses a name key and automatic effect-driven description, Statut tag, inline turns duration 2 and no manual description field")
 	var name_key_edit := _find_control(trait_page, "TranslationKey_name_key") as LineEdit
 	_check(name_key_edit != null and name_key_edit.text == "content.status.burn.name" and _find_control(trait_page, "TranslationKey_description_key") == null, "Passifs & Statuts entries expose a name key editor only (automatic description, no manual key)")
 	name_key_edit.text = "content.status.burn.scald"

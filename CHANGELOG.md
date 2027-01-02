@@ -2,6 +2,22 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.2] — 2027-01-02
+
+- **Creator cleanup**:
+  - Removed the left **Contenus** panel from every Vaylora content page (search, list,
+    counter and panel new button); entries are now opened from the compact folder-icon
+    **Ouvrir** menu in the entry header, like the built-in Voxel page. Prev/next, position,
+    new/duplicate/delete and validation chrome stay in the header.
+  - **Voxel page**: removed the two descriptive helper paragraphs and the **Étendue** row
+    (slots stay single-tile sprites); **Tags** now use editable rows with a trash button each
+    and a centered light-blue **Ajouter un tag** button; dynamic light settings remain
+    available when enabled.
+  - Framework sync: GVF **v0.52.3** (commit `4a346ad`).
+- Tests: content **160**, creator **391** → **551 assertions** green. Captures:
+  `docs/screenshots/vaylora_creator_v32/` (`01_voxel_haut.png`,
+  `01b_voxel_bas_tags.png`, `01c_voxel_lumiere.png`).
+
 ## [0.11.1] — 2027-01-02
 
 - **Accueil**: removed the entry counter badges from hub rows (Voxel, Modèle, etc.); rows now

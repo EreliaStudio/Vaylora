@@ -25,22 +25,21 @@ invalid its validation errors are listed above the cards.
 `VayloraCreator.open_home(studio)` opens the Studio on the hub even if a prefab tab was
 active.
 
-### Content browser and entry header
+### Entry header and Ouvrir menu
 
-Every Vaylora content page shows a left **Contenus** panel (visible, collapsible with the
-entry-header ☰ button): a search box filtering by display name or id, the entry list sorted
-by display name (name, id, live valid ✓ / warning ⚠ badge, highlighted selection) and a
-« + Nouveau » button. Above the workspace, the **entry header** shows the display name,
-`ID : …`, compact validation badge, position (`3 / 10`), previous/next arrows and icon
-buttons for new, duplicate and delete. Validation errors are also listed in a banner under
-the header. Every page except **Espèces** is a single full-width form in the main view
+Every Vaylora content page has an **entry header** above the workspace: a folder-icon
+**Ouvrir** menu listing all entries sorted by display name with the selected one checked
+(like the built-in Voxel/Model pages), the display name, `ID : …`, compact validation badge,
+position (`3 / 10`), previous/next arrows and icon buttons for new, duplicate and delete.
+There is no left **Contenus** panel anywhere. Validation errors are also listed in a banner
+under the header. Every page except **Espèces** is a single full-width form in the main view
 (fields, spinboxes, combo boxes, lists and nested editors; no preview pane, no right
 inspector). Forms are organised into collapsible **section cards** with a sticky page bar of
 section shortcuts and a « Tout replier » toggle; simple fields use compact label-left rows,
 nested editors stay full width, and field hints are shown through a `?` tooltip indicator
 instead of long inline paragraphs. **Espèces** keeps the interactive Feat Board graph
-workspace and the right inspector node mode. New and duplicate actions clear an active
-search filter so the created entry is visible and selected.
+workspace and the right inspector node mode. New and duplicate actions select the created
+entry and add it to the Ouvrir menu.
 
 Content lives in JSON files inside the data-only pack (`user://pack/<folder>/<id>.json`).
 Saving in the Studio persists all registered custom folders, updates the pack content hash,
@@ -84,12 +83,11 @@ Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(i
 Feat Board helpers `select_feat_node()`, `open_feat_node()`, `close_feat_node()`,
 `clear_feat_node_selection()`, `get_selected_feat_node_id()`, `feat_add_node()`,
 `feat_remove_node()`, `feat_link_nodes()`, `feat_unlink_nodes()`, `feat_toggle_link()`,
-`feat_set_positions()`, `feat_auto_layout()`. Content-browser helpers/fields:
-`_browser_search` (LineEdit; set `.text` then emit `text_changed` or call
-`_on_browser_search_changed`), `_browser_visible_ids()`, `_browser_step(delta)`,
-`_entry_rows` (id → `{button, name_label, badge}`), `_entry_title_label`,
-`_entry_position_label`, `_validation_label` (compact header badge), `_error_banner`,
-`_browser_panel`, `_entry_header`. Hub page: `VayloraHubPage` (`_body`, `_open_page`,
+`feat_set_positions()`, `feat_auto_layout()`. Entry-header helpers/fields:
+`_entry_ids()`, `_entry_step(delta)`, `_populate_entry_open_menu(popup)`,
+`_entry_open_button` (MenuButton), `_entry_title_label`, `_entry_position_label`,
+`_validation_label` (compact header badge), `_error_banner`, `_entry_header`. Hub page:
+`VayloraHubPage` (`_body`, `_open_page`,
 `_new_in_page`), `VayloraCreator.home_page_spec()`, `VayloraCreator.open_home(studio)`, page
 specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_page_groups()`.
 
@@ -131,7 +129,7 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   Esquive dodges basic attacks, while advanced `cinder_lash` precision 26 still hits and
   `light_pulse` has `max_precision: true` (never misses, except against Fantomatique).
 - `VayloraDefs.display_name(data, fallback, locale, translations)` resolves `name_key`
-  through the locale catalog (key fallback; legacy `names`/`name` fallback) for browser/
+  through the locale catalog (key fallback; legacy `names`/`name` fallback) for menus/
   header/dropdown labels.
 - `VayloraDefs.team_for_badges(encounter, badges)` — clamps badges to 0…8 (8 = 9th team)
   and falls back to the nearest lower non-empty tier.
@@ -529,12 +527,12 @@ importer only fills missing files so user-edited prefabs are preserved).
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
   `damaged_by_damage_type`).
-- `tests/creator_test.gd` — **395** assertions: Studio page registration (hub first), hub by
+- `tests/creator_test.gd` — **391** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Visuels / Créatures / Combat / Monde, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries or
-  entry counters) / Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,
-  highlighted selection, validation badges), entry header (name, id, badge, position,
-  prev/next, toggle list, new/duplicate/delete, filter reset on create, error banner),
+  entry counters) / Ouvrir and Nouveau actions, entry header with Ouvrir menu (all entries,
+  selected one checked, menu selection opens the entry; no left content panel), name, id,
+  badge, position, prev/next, new/duplicate/delete, error banner,
   single full-width form layout without previews/inspector (except species graph workspace),
   collapsible section cards + section nav + toggle-all + compact rows + tooltip hints on
   every non-species page, attack targeting/LoS/area fields (inline LoS checkbox after the

@@ -30,7 +30,22 @@ var _nodes_list: VBoxContainer
 var _node_props: VBoxContainer
 var _node_summary: Label
 var _add_part_button: Button
-var _add_part_menu: PopupMenu
+var _explorer_overlay: Control
+var _explorer_window: PanelContainer
+var _explorer_search: LineEdit
+var _explorer_folders_box: VBoxContainer
+var _explorer_files_box: VBoxContainer
+var _explorer_files_scroll: ScrollContainer
+var _explorer_path_label: Label
+var _explorer_selection_label: Label
+var _explorer_add_button: Button
+var _explorer_empty_label: Label
+var _explorer_folder_id := "parts"
+var _explorer_selected_id := ""
+var _explorer_query := ""
+var _explorer_folder_buttons: Dictionary = {}
+var _explorer_file_rows: Dictionary = {}
+var _explorer_empty_entries: Array = []
 var _slot_markers: Array = []
 var _root_anchor_markers: Array = []
 var _central_anchor_marker: MeshInstance3D
@@ -88,6 +103,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var key_event := event as InputEventKey
 	if not key_event.pressed or key_event.echo:
+		return
+	if _explorer_overlay != null and _explorer_overlay.visible:
+		var explorer_code := key_event.keycode if key_event.keycode != KEY_NONE else key_event.physical_keycode
+		if explorer_code == KEY_ESCAPE:
+			_close_part_explorer()
+		elif explorer_code == KEY_ENTER or explorer_code == KEY_KP_ENTER:
+			_confirm_explorer_selection()
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit:
@@ -206,13 +228,8 @@ func _build() -> void:
 	_add_part_button.custom_minimum_size = Vector2(200, 38)
 	_add_part_button.add_theme_font_size_override("font_size", 14)
 	_add_part_button.tooltip_text = "Ajouter une partie sur l'ancre centrale"
-	_add_part_button.pressed.connect(_open_add_part_menu)
+	_add_part_button.pressed.connect(_open_part_explorer)
 	props.add_child(_add_part_button)
-	_add_part_menu = PopupMenu.new()
-	_add_part_menu.name = "AddPartMenu"
-	add_child(_add_part_menu)
-	_add_part_menu.about_to_popup.connect(func() -> void: _populate_add_part_menu(_add_part_menu))
-	_add_part_menu.index_pressed.connect(_on_add_part_menu_index_pressed)
 	props.add_child(Ui.divider())
 	_node_summary = Ui.muted("")
 	props.add_child(_node_summary)
@@ -222,6 +239,167 @@ func _build() -> void:
 	_message_label = Ui.muted("")
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	props.add_child(_message_label)
+	_build_part_explorer()
+
+
+func _build_part_explorer() -> void:
+	_explorer_overlay = Control.new()
+	_explorer_overlay.name = "PartExplorerOverlay"
+	_explorer_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_explorer_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_explorer_overlay.visible = false
+	add_child(_explorer_overlay)
+	var dim := ColorRect.new()
+	dim.name = "ExplorerDim"
+	dim.color = Color(0.02, 0.04, 0.07, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_explorer_overlay.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_explorer_overlay.add_child(center)
+	_explorer_window = PanelContainer.new()
+	_explorer_window.name = "PartExplorerWindow"
+	_explorer_window.custom_minimum_size = Vector2(880, 560)
+	var window_style := StyleBoxFlat.new()
+	window_style.bg_color = Color("#0B1423")
+	window_style.border_color = Color("#2E4A70")
+	window_style.set_border_width_all(1)
+	window_style.set_corner_radius_all(12)
+	window_style.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	window_style.shadow_size = 18
+	_explorer_window.add_theme_stylebox_override("panel", window_style)
+	center.add_child(_explorer_window)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	_explorer_window.add_child(margin)
+	var box := Ui.vbox(10)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(box)
+	var header := Ui.hbox(8)
+	header.add_child(Ui.section("EXPLORATEUR DE PARTIES"))
+	var header_spacer := Control.new()
+	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(header_spacer)
+	var close_btn := Ui.button("×", false, false, true)
+	close_btn.name = "ExplorerClose"
+	close_btn.custom_minimum_size = Vector2(30, 28)
+	close_btn.tooltip_text = "Fermer"
+	close_btn.pressed.connect(_close_part_explorer)
+	header.add_child(close_btn)
+	box.add_child(header)
+	_explorer_search = Ui.line_edit("", "Rechercher par nom ou id…")
+	_explorer_search.name = "ExplorerSearch"
+	_explorer_search.clear_button_enabled = true
+	_explorer_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_explorer_search.text_changed.connect(_on_explorer_search_changed)
+	_explorer_search.text_submitted.connect(func(_text: String) -> void: _confirm_explorer_selection())
+	box.add_child(_explorer_search)
+	_explorer_path_label = Ui.muted("workspace / parts")
+	_explorer_path_label.name = "ExplorerPath"
+	box.add_child(_explorer_path_label)
+	box.add_child(Ui.divider())
+	var body := Ui.hbox(12)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(body)
+	var sidebar := PanelContainer.new()
+	var side_style := StyleBoxFlat.new()
+	side_style.bg_color = Color("#0D1A2E")
+	side_style.border_color = Color("#223652")
+	side_style.set_border_width_all(1)
+	side_style.set_corner_radius_all(8)
+	side_style.content_margin_left = 8.0
+	side_style.content_margin_right = 8.0
+	side_style.content_margin_top = 8.0
+	side_style.content_margin_bottom = 8.0
+	sidebar.add_theme_stylebox_override("panel", side_style)
+	sidebar.custom_minimum_size.x = 190
+	sidebar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(sidebar)
+	var side_box := Ui.vbox(6)
+	sidebar.add_child(side_box)
+	var root_row := Ui.hbox(4)
+	var folder_icon := TextureRect.new()
+	folder_icon.texture = Icons.texture("open")
+	folder_icon.custom_minimum_size = Vector2(16, 16)
+	folder_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	folder_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	root_row.add_child(folder_icon)
+	var root_label := Ui.label("workspace", "BodyLabel")
+	root_label.add_theme_font_size_override("font_size", 13)
+	root_row.add_child(root_label)
+	side_box.add_child(root_row)
+	var side_scroll := ScrollContainer.new()
+	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_box.add_child(side_scroll)
+	_explorer_folders_box = Ui.vbox(3)
+	_explorer_folders_box.name = "ExplorerFolders"
+	_explorer_folders_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side_scroll.add_child(_explorer_folders_box)
+	var main_panel := PanelContainer.new()
+	var main_style := StyleBoxFlat.new()
+	main_style.bg_color = Color("#0D1A2E")
+	main_style.border_color = Color("#223652")
+	main_style.set_border_width_all(1)
+	main_style.set_corner_radius_all(8)
+	main_style.content_margin_left = 8.0
+	main_style.content_margin_right = 8.0
+	main_style.content_margin_top = 8.0
+	main_style.content_margin_bottom = 8.0
+	main_panel.add_theme_stylebox_override("panel", main_style)
+	main_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(main_panel)
+	var main_box := Ui.vbox(6)
+	main_panel.add_child(main_box)
+	var columns := Ui.hbox(8)
+	var name_col := Ui.muted("Fichier")
+	name_col.custom_minimum_size.x = 180
+	columns.add_child(name_col)
+	var key_col := Ui.muted("Nom / clé")
+	columns.add_child(key_col)
+	main_box.add_child(columns)
+	main_box.add_child(Ui.divider())
+	_explorer_files_scroll = ScrollContainer.new()
+	_explorer_files_scroll.name = "ExplorerFilesScroll"
+	_explorer_files_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_explorer_files_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_explorer_files_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_box.add_child(_explorer_files_scroll)
+	_explorer_files_box = Ui.vbox(3)
+	_explorer_files_box.name = "ExplorerFiles"
+	_explorer_files_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_explorer_files_scroll.add_child(_explorer_files_box)
+	_explorer_empty_label = Ui.muted("")
+	_explorer_empty_label.name = "ExplorerEmpty"
+	_explorer_empty_label.visible = false
+	main_box.add_child(_explorer_empty_label)
+	box.add_child(Ui.divider())
+	var footer := Ui.hbox(8)
+	_explorer_selection_label = Ui.muted("")
+	_explorer_selection_label.name = "ExplorerSelection"
+	_explorer_selection_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_explorer_selection_label.clip_text = true
+	_explorer_selection_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	footer.add_child(_explorer_selection_label)
+	var cancel_btn := Ui.button("Annuler", false, false, true)
+	cancel_btn.name = "ExplorerCancel"
+	cancel_btn.pressed.connect(_close_part_explorer)
+	footer.add_child(cancel_btn)
+	_explorer_add_button = Ui.button("Ajouter la partie", true, false, false)
+	_explorer_add_button.name = "ExplorerAdd"
+	_explorer_add_button.custom_minimum_size = Vector2(170, 36)
+	_explorer_add_button.disabled = true
+	_explorer_add_button.pressed.connect(_confirm_explorer_selection)
+	footer.add_child(_explorer_add_button)
+	box.add_child(footer)
 
 
 func _build_document_bar(parent: Control) -> void:
@@ -400,6 +578,7 @@ func _select(id: String, reset_camera: bool) -> void:
 	_gizmo_drag = {"active": false}
 	_gizmo_active_axis = -1
 	_gizmo_hover_axis = -1
+	_close_part_explorer()
 	_message_label.text = ""
 	_preview_initialized = false if reset_camera else _preview_initialized
 	_refresh_list()
@@ -638,42 +817,220 @@ func _rebuild_node_props() -> void:
 	))
 
 
-func _populate_add_part_menu(popup: PopupMenu) -> void:
-	popup.clear()
-	if pack == null or pack.part_defs.is_empty():
-		popup.add_item("Aucune partie disponible", 0)
-		popup.set_item_disabled(0, true)
-		return
-	var part_ids: Array = pack.part_defs.keys()
-	part_ids.sort_custom(func(a, b) -> bool:
-		var name_a := _part_display_name(str(a)).to_lower()
-		var name_b := _part_display_name(str(b)).to_lower()
-		if name_a != name_b:
-			return name_a < name_b
-		return str(a) < str(b)
+func _explorer_folders() -> Array:
+	var folders: Array = ["parts"]
+	var seen: Dictionary = {"parts": true}
+	if pack != null:
+		if pack.pack_dir != "":
+			var dir := DirAccess.open(pack.pack_dir)
+			if dir != null:
+				for folder_name in dir.get_directories():
+					if folder_name.begins_with(".") or seen.has(folder_name):
+						continue
+					seen[folder_name] = true
+					folders.append(folder_name)
+		for folder_def in [["models", pack.model_defs], ["animations", pack.anim_defs], ["materials", pack.material_defs], ["shapes", pack.shape_defs], ["collision_shapes", pack.collision_shape_defs], ["voxels", pack.voxel_defs]]:
+			var folder_name := str(folder_def[0])
+			if not (folder_def[1] as Dictionary).is_empty() and not seen.has(folder_name):
+				seen[folder_name] = true
+				folders.append(folder_name)
+	var others: Array = folders.slice(1)
+	others.sort()
+	var result: Array = ["parts"]
+	result.append_array(others)
+	return result
+
+
+func _refresh_explorer_folders() -> void:
+	Ui.clear(_explorer_folders_box)
+	_explorer_folder_buttons.clear()
+	for folder_variant in _explorer_folders():
+		var folder_name := str(folder_variant)
+		var selected := folder_name == _explorer_folder_id
+		var btn := Ui.list_button(("▾ " if selected else "▸ ") + folder_name, selected, func() -> void:
+			_set_explorer_folder(folder_name)
+		)
+		btn.name = "ExplorerFolder_" + folder_name
+		btn.custom_minimum_size.y = 28
+		_explorer_folders_box.add_child(btn)
+		_explorer_folder_buttons[folder_name] = btn
+
+
+func _set_explorer_folder(folder_name: String) -> void:
+	_explorer_folder_id = folder_name
+	_explorer_selected_id = ""
+	_refresh_explorer_folders()
+	_refresh_explorer_files()
+
+
+func _explorer_entries_for_folder() -> Array:
+	var entries: Array = []
+	if pack == null:
+		return entries
+	if _explorer_folder_id == "parts":
+		for id_variant in pack.part_defs.keys():
+			var id := str(id_variant)
+			var label := _part_display_name(id)
+			entries.append({"id": id, "file": id + ".json", "label": label, "selectable": true})
+	else:
+		if pack.pack_dir != "":
+			var dir := DirAccess.open(pack.pack_dir.path_join(_explorer_folder_id))
+			if dir != null:
+				for file_name in dir.get_files():
+					if file_name.begins_with("."):
+						continue
+					entries.append({"id": file_name, "file": file_name, "label": file_name, "selectable": false})
+	entries.sort_custom(func(a, b) -> bool:
+		return str(a.get("file", "")).to_lower() < str(b.get("file", "")).to_lower()
 	)
-	for part_id_variant in part_ids:
-		var part_id := str(part_id_variant)
-		var item_index := popup.item_count
-		popup.add_item(_part_display_name(part_id), item_index)
-		popup.set_item_metadata(item_index, part_id)
+	return entries
 
 
-func _open_add_part_menu() -> void:
-	if _add_part_menu == null or _add_part_button == null:
+func _on_explorer_search_changed(text: String) -> void:
+	_explorer_query = text
+	_refresh_explorer_files()
+
+
+func _refresh_explorer_files() -> void:
+	if _explorer_files_box == null:
 		return
-	_populate_add_part_menu(_add_part_menu)
-	_add_part_menu.position = Vector2i(_add_part_button.get_screen_position() + Vector2(0.0, _add_part_button.size.y + 2.0))
-	_add_part_menu.reset_size()
-	_add_part_menu.popup()
+	Ui.clear(_explorer_files_box)
+	_explorer_file_rows.clear()
+	if _explorer_path_label != null:
+		_explorer_path_label.text = "workspace / %s" % _explorer_folder_id
+	var query := _explorer_query.strip_edges().to_lower()
+	var filtered: Array = []
+	for entry_variant in _explorer_entries_for_folder():
+		var entry: Dictionary = entry_variant
+		if query != "":
+			var hay := "%s %s %s" % [str(entry.get("file", "")), str(entry.get("id", "")), str(entry.get("label", ""))]
+			if not hay.to_lower().contains(query):
+				continue
+		filtered.append(entry)
+	if _explorer_selected_id != "":
+		var still_present := false
+		for entry_variant in filtered:
+			if str((entry_variant as Dictionary).get("id", "")) == _explorer_selected_id:
+				still_present = true
+				break
+		if not still_present:
+			_explorer_selected_id = ""
+	for entry_variant in filtered:
+		_explorer_files_box.add_child(_build_explorer_file_row(entry_variant as Dictionary))
+	if _explorer_empty_label != null:
+		_explorer_empty_label.visible = filtered.is_empty()
+		if filtered.is_empty():
+			_explorer_empty_label.text = ("Aucun résultat pour « %s »." % _explorer_query.strip_edges()) if query != "" else "Dossier vide."
+	if _explorer_files_scroll != null:
+		_explorer_files_scroll.set_deferred("scroll_vertical", 0)
+	_update_explorer_selection()
 
 
-func _on_add_part_menu_index_pressed(index: int) -> void:
-	if _add_part_menu == null or index < 0 or index >= _add_part_menu.item_count or _add_part_menu.is_item_disabled(index):
+func _build_explorer_file_row(entry: Dictionary) -> Button:
+	var entry_id := str(entry.get("id", ""))
+	var btn := Button.new()
+	btn.name = "ExplorerFile_%s" % entry_id
+	btn.theme_type_variation = "ListButton"
+	btn.toggle_mode = true
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size.y = 38
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.pressed.connect(func() -> void: _select_explorer_entry(entry_id))
+	btn.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).double_click and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_select_explorer_entry(entry_id)
+			if bool(entry.get("selectable", false)):
+				_confirm_explorer_selection()
+	)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_bottom", 4)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(margin)
+	var row := Ui.hbox(8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+	var icon := TextureRect.new()
+	icon.texture = Icons.texture("model")
+	icon.modulate = Color("#8FA6C5")
+	icon.custom_minimum_size = Vector2(16, 16)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var name_label := Ui.label(str(entry.get("file", "")), "BodyLabel")
+	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.custom_minimum_size.x = 160
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(name_label)
+	var key_label := Ui.label(str(entry.get("label", "")), "MutedLabel")
+	key_label.add_theme_font_size_override("font_size", 12)
+	key_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	key_label.clip_text = true
+	key_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(key_label)
+	_explorer_file_rows[entry_id] = {"button": btn, "title_label": name_label, "key_label": key_label, "entry": entry}
+	return btn
+
+
+func _select_explorer_entry(entry_id: String) -> void:
+	_explorer_selected_id = entry_id
+	_update_explorer_selection()
+
+
+func _update_explorer_selection() -> void:
+	for id_variant in _explorer_file_rows:
+		var row_data: Dictionary = _explorer_file_rows[id_variant]
+		var btn: Button = row_data.get("button")
+		if btn != null:
+			btn.set_pressed_no_signal(str(id_variant) == _explorer_selected_id)
+	var has_part := _explorer_folder_id == "parts" and _explorer_selected_id != "" and pack != null and pack.part_defs.has(_explorer_selected_id)
+	if _explorer_add_button != null:
+		_explorer_add_button.disabled = not has_part
+	if _explorer_selection_label != null:
+		if _explorer_selected_id == "" or not _explorer_file_rows.has(_explorer_selected_id):
+			_explorer_selection_label.text = ""
+		else:
+			var selected_entry: Dictionary = _explorer_file_rows[_explorer_selected_id].get("entry", {})
+			_explorer_selection_label.text = str(selected_entry.get("label", ""))
+
+
+func _open_part_explorer() -> void:
+	if _explorer_overlay == null or pack == null:
 		return
-	var part_id := str(_add_part_menu.get_item_metadata(index))
-	if part_id != "":
-		_add_unparented_part(part_id)
+	_explorer_folder_id = "parts"
+	_explorer_selected_id = ""
+	_explorer_query = ""
+	if _explorer_search != null:
+		_explorer_search.text = ""
+	_refresh_explorer_folders()
+	_refresh_explorer_files()
+	_explorer_overlay.visible = true
+	move_child(_explorer_overlay, get_child_count() - 1)
+	if _explorer_search != null:
+		_explorer_search.grab_focus()
+
+
+func _close_part_explorer() -> void:
+	if _explorer_overlay != null:
+		_explorer_overlay.visible = false
+	if _explorer_search != null and _explorer_search.has_focus():
+		_explorer_search.release_focus()
+	_explorer_selected_id = ""
+
+
+func _confirm_explorer_selection() -> void:
+	if pack == null or _explorer_folder_id != "parts" or _explorer_selected_id == "" or not pack.part_defs.has(_explorer_selected_id):
+		return
+	var part_id := _explorer_selected_id
+	_close_part_explorer()
+	_add_unparented_part(part_id)
 
 
 func _add_unparented_part(part_id: String) -> int:

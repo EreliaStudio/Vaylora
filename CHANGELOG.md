@@ -2,6 +2,17 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.9] — 2027-01-02
+
+- **Modèle**: **Ajouter partie** opens a modal file-explorer window over the page, showing
+  the current workspace folder tree (`workspace`, `parts` selected, other workspace folders
+  read-only), `workspace / parts` breadcrumb, live search by file name/id/key, details list
+  (`<id>.json` + stored translation key), double-click or selection with **Annuler** /
+  **Ajouter la partie**. Synced from GVF **v0.52.10** (commit `c3f2700`).
+- Tests: content **160**, creator **391** → **551 assertions** green. Captures:
+  `docs/screenshots/vaylora_creator_v45/03_modele_explorateur.png`,
+  `03b_modele_explorateur_recherche.png`.
+
 ## [0.11.8] — 2027-01-02
 
 - **Modèle**:

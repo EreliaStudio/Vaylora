@@ -99,6 +99,15 @@ func _first_option_button(root: Node) -> OptionButton:
 	return null
 
 
+func _count_labels_with_variation(root: Node, variation: String) -> int:
+	var count := 0
+	if root is Label and (root as Label).theme_type_variation == variation:
+		count += 1
+	for child in root.get_children():
+		count += _count_labels_with_variation(child, variation)
+	return count
+
+
 func _first_checkbox(root: Node) -> CheckBox:
 	if root is CheckBox:
 		return root
@@ -139,9 +148,10 @@ func _run() -> void:
 	_check(group_ids == ["home", "combat", "creatures", "world", "assets"] and group_titles == ["Accueil", "Combat", "Créatures", "Monde", "Visuels"], "creator navigation groups pages into Accueil / Combat / Créatures / Monde / Visuels")
 	_check(editor._nav_row.get_child_count() == 5 and editor._group_buttons["home"] is Button and editor._group_buttons["home"].get_node_or_null("GroupMenu") == null and editor._group_buttons["combat"] is Button and editor._group_buttons["combat"].get_node_or_null("GroupMenu") is PopupMenu and editor._group_buttons["creatures"].get_node_or_null("GroupMenu") is PopupMenu and editor._group_buttons["world"].get_node_or_null("GroupMenu") is PopupMenu and editor._group_buttons["assets"].get_node_or_null("GroupMenu") is PopupMenu and str(editor._page_label.text) == "Accueil", "grouped navigation renders direct single-page buttons and popup menus for multi-page groups with the active page title")
 	var hub_page: VayloraHubPage = editor.get_page("home")
-	_check(hub_page.is_built and hub_page._body.find_child("HubCategories", true, false) != null and hub_page._body.find_child("HubHero", true, false) != null and hub_page._body.find_child("HubValidationErrors", true, false) == null, "home hub renders hero, category cards and a valid pack summary")
-	_check(hub_page._body.find_child("HubRow_abilities", true, false) != null and hub_page._body.find_child("HubRow_passives", true, false) != null and hub_page._body.find_child("HubRow_species", true, false) != null and hub_page._body.find_child("HubRow_encounters", true, false) != null and hub_page._body.find_child("HubRow_entities", true, false) != null and hub_page._body.find_child("HubOpen_shape", true, false) != null, "home hub lists every Vaylora content page, visual entities and the 3D resources")
-	_check(str(hub_page._body.find_child("HubValidationBadge", true, false).text) == "✓ Pack valide" and str(hub_page._body.find_child("HubEntryCount", true, false).text).contains("entrées"), "home hub shows the pack validation state and total entry count")
+	_check(hub_page.is_built and hub_page._body.find_child("HubCategories", true, false) != null and hub_page._body.find_child("HubHero", true, false) == null and hub_page._body.find_child("HubValidationErrors", true, false) == null, "home hub renders category cards directly without hero panel or validation card")
+	var hub_grid: Control = hub_page._body.find_child("HubCategories", true, false)
+	_check(hub_page._body.find_child("HubRow_abilities", true, false) != null and hub_page._body.find_child("HubRow_passives", true, false) != null and hub_page._body.find_child("HubRow_species", true, false) != null and hub_page._body.find_child("HubRow_encounters", true, false) != null and hub_page._body.find_child("HubRow_entities", true, false) != null and hub_page._body.find_child("HubOpen_shape", true, false) != null and _count_labels_with_variation(hub_grid, "MutedLabel") == 0, "home hub lists every Vaylora content page, visual entities and 3D resources without subtitles or summaries")
+	_check(hub_page._body.get_child_count() == 1 and hub_page._body.get_child(0) == hub_grid, "home hub only shows the compact category grid when the pack is valid")
 	var hub_open_abilities: Button = hub_page._body.find_child("HubOpen_abilities", true, false)
 	hub_open_abilities.pressed.emit()
 	await process_frame
@@ -191,6 +201,13 @@ func _run() -> void:
 		else:
 			_check(page._form_layout and page._form_scroll != null and page._preview_host == null and page._right_panel != null and not page._right_panel.visible and page._fields_box.visible, "page %s uses the full-width form layout without preview" % page_id)
 			_check(not page._section_cards.is_empty() and page._section_nav_bar != null and page._section_nav_buttons.size() == page._section_order.size() and page._section_cards.size() == page._section_order.size(), "page %s groups fields into collapsible section cards with a section nav bar" % page_id)
+		if page_id == "species":
+			var species_hint := str(page._field_nodes["visual_entity"]["field"].get("hint", ""))
+			var species_hint_visible := false
+			for hint_child in page._field_nodes["visual_entity"]["wrapper"].get_children():
+				if hint_child is Label and hint_child.theme_type_variation == "MutedLabel" and hint_child.text == species_hint:
+					species_hint_visible = true
+			_check(not species_hint_visible and page._field_nodes["visual_entity"]["node"].tooltip_text == species_hint, "species inspector shows hints as tooltips only (no descriptive paragraphs)")
 		_check(str(page._validation_label.text) == "✓ Valide", "page %s shows a valid badge" % page_id)
 		_check(page._browser_panel != null and page._browser_panel.visible and page._browser_search != null and page._browser_rows != null and page._entry_header != null and page._document_bar == null and page._id_label.get_parent() == page._entry_meta_row and page._validation_label.get_parent() == page._entry_meta_row, "page %s exposes the visible content browser and entry header (old document bar removed)" % page_id)
 		var entry_count := pack.get_content_defs(type_id).size()

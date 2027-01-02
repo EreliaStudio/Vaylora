@@ -13,12 +13,13 @@ direct button, a multi-page group opens a radio-checked menu, and the active pag
 shown next to the groups. Groups: **Accueil** (hub), **Combat** (Attaques, Passifs),
 **Créatures** (Espèces, Créatures, IA), **Monde** (Combats, Arènes, Villes, Biomes, Régions)
 and **Visuels** (Entités + built-in 3D resources: Matériaux, Forme, Collision, Voxel,
-Partie, Modèle, Animation). The Studio opens on the **Accueil** hub by default:
-hero + pack validation badge and entry count, validation error list when the pack is
-invalid, and four category cards listing every page with its entry count, validation warning
-badge, short summary, **Ouvrir** button and **`+`** button (creates a new entry and opens
-the page). `VayloraCreator.open_home(studio)` opens the Studio on the hub even if a prefab
-tab was active.
+Partie, Modèle, Animation). The Studio opens on the **Accueil** hub by default: four compact
+category cards listing every page with its entry count, validation warning badge, **Ouvrir**
+button and **`+`** button (creates a new entry and opens the page). The hub deliberately
+carries no subtitle/summary/onboarding copy (private authoring tool); when the pack is
+invalid its validation errors are listed above the cards.
+`VayloraCreator.open_home(studio)` opens the Studio on the hub even if a prefab tab was
+active.
 
 ### Content browser and entry header
 
@@ -380,10 +381,10 @@ importer only fills missing files so user-edited prefabs are preserved).
   suffix, legacy accuracy and visual WIP keys ignored/stripped, Feat Board rewards/tier locks/
   cycles/positions, biome strata/Perlin/height/roads/bush prefabs, 5-voxel height sampling),
   save/reload/hash/zip, negative validation per type (including passive effect targets).
-- `tests/creator_test.gd` — **319** assertions: Studio page registration (hub first), hub by
+- `tests/creator_test.gd` — **320** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
-  and menus, active highlight + page title), hub category rows / validation summary / Ouvrir
-  and Nouveau actions, visible content browser (search filter, empty result, filtered count,
+  and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
+  Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,
   highlighted selection, validation badges), entry header (name, id, badge, position,
   prev/next, toggle list, new/duplicate/delete, filter reset on create, error banner),
   single full-width form layout without previews/inspector (except species graph workspace),

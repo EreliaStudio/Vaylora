@@ -191,7 +191,6 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 	)
 	toolbar.add_child(auto_layout_button)
 	board_box.add_child(toolbar)
-	board_box.add_child(Ui.wrapped_muted("Clic : ouvrir le nœud dans l'inspecteur (nom, type, conditions de déblocage, récompenses) · Glisser : déplacer · Maj+clic sur un autre nœud : ajouter/retirer un prérequis (le nœud sélectionné exige le nœud cliqué). Feat Board stocké dans l'espèce (feat_nodes / requires / rewards)."))
 	var graph := VayloraFeatBoardGraph.new()
 	graph.name = "FeatBoardGraph"
 	graph.setup(page, id, feat_nodes)

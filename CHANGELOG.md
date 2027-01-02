@@ -2,6 +2,20 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.1.9] — 2027-01-02
+
+- **Simplified content creation menus (private authoring tool)**:
+  - **Accueil** hub stripped of descriptive copy: no hero panel, no category subtitles, no
+    page summaries, no "Que voulez-vous créer ?" intro. The hub shows compact category cards
+    (Combat, Créatures, Monde, Visuels) with page rows (name, entry count, validation warning,
+    **Ouvrir**, **`+`**) and the validation errors card only when the pack is invalid.
+  - Removed visible onboarding/description paragraphs from the launcher, the effects editor
+    footer, the swap effect card, the Feat Board inspector/preview instructions, the node
+    reward/condition notes and the 9-team legend. Field tooltips (`?`) and empty-state
+    messages stay.
+- Tests: creator **320**, content **126** → **446 assertions** green. Fresh v11 screenshots
+  (`docs/screenshots/vaylora_creator_v11/`).
+
 ## [0.1.8] — 2027-01-01
 
 - **Creator navigation overhaul (ergonomic content creation menus)**:

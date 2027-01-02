@@ -1,6 +1,6 @@
 # Vaylora
 
-**v0.1.8 — content creator foundation.** Vaylora is a single-player creature-collection tactical
+**v0.1.9 — content creator foundation.** Vaylora is a single-player creature-collection tactical
 RPG built on [Godot Voxel Framework](https://github.com/EreliaStudio/GodotVoxelFramework)
 (addon v0.51.0). The repository contains the Godot 4.8 project, the generic framework addon
 under `addons/voxel_framework/`, and the Vaylora game/content-creator layer under `game/`.
@@ -23,7 +23,7 @@ the gameplay runtime (region generation, tile exploration, combat loop, saves) c
 # Run the content creator (Godot 4.8; opens the Voxel Studio directly, F7 toggles it)
 /home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 --path .
 
-# Full headless validation (import, 445 assertions, starter pack validation, main smoke)
+# Full headless validation (import, 446 assertions, starter pack validation, main smoke)
 GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh
 ```
 
@@ -38,12 +38,13 @@ future game runtime reload the snapshot from it.
 All Vaylora content lives in custom folders of the data-only pack (`user://pack/`).
 
 **Home hub and grouped navigation.** The Studio opens on the **Accueil** hub
-(`VayloraHubPage`): category cards (**Combat**, **Créatures**, **Monde**, **Visuels**) listing
-every page with entry counts, validation warnings, a short summary and **Ouvrir** / **`+`**
-(new entry) buttons, plus the pack validation summary/errors. The creator header uses a
-compact grouped navigation bar instead of a truncated tab strip: **Accueil**, **Combat ▾**,
-**Créatures ▾**, **Monde ▾**, **Visuels ▾** (direct button for single-page groups, radio menu
-for multi-page groups) with the active page title shown next to it.
+(`VayloraHubPage`): compact category cards (**Combat**, **Créatures**, **Monde**, **Visuels**)
+listing every page with its entry count, validation warning and **Ouvrir** / **`+`** (new
+entry) buttons; no descriptive copy (private authoring tool). When the pack is invalid its
+validation errors are listed above the grid. The creator header uses a compact grouped
+navigation bar instead of a truncated tab strip: **Accueil**, **Combat ▾**, **Créatures ▾**,
+**Monde ▾**, **Visuels ▾** (direct button for single-page groups, popup menu for multi-page
+groups) with the active page title shown next to it.
 
 **Content browser and entry header.** Each content page shows a visible, collapsible
 **Contenus** panel with a name/id search filter, entry list (display name, id, live valid ✓ /
@@ -171,7 +172,7 @@ game/
     vaylora_creator.gd       installs the home hub + all pages + visual entity page, open_home()
   seed_prefabs/              bundled arena/town prefab JSON copied to user://prefabs
 starter_pack/                framework sample assets + Vaylora starter pack manifest
-tests/                       content_test.gd (126), creator_test.gd (319)
+tests/                       content_test.gd (126), creator_test.gd (320)
 tools/                       validate.gd, capture.gd
 scripts/test.sh              full headless validation
 docs/                        screenshots + CONTENT_CREATOR.md field reference
@@ -186,39 +187,39 @@ and validation reference.
 
 ## Screenshots
 
-Fresh captures are stored in `docs/screenshots/vaylora_creator_v10/` (never overwritten; older `v02/`–`v09/` are kept as previous milestones):
+Fresh captures are stored in `docs/screenshots/vaylora_creator_v11/` (never overwritten; older `v02/`–`v10/` are kept as previous milestones):
 
 | | |
 | --- | --- |
-| ![Accueil — hub par catégories (Combat, Créatures, Monde, Visuels), compteurs et actions Ouvrir / +](docs/screenshots/vaylora_creator_v10/00_accueil.png) | ![Launcher — Accueil du Studio, Reprendre l’édition, Sauvegarder le pack](docs/screenshots/vaylora_creator_v10/01_launcher.png) |
-| Accueil — hub par catégories (Combat, Créatures, Monde, Visuels), compteurs et actions Ouvrir / + | Launcher — Accueil du Studio, Reprendre l’édition, Sauvegarder le pack |
-| ![Attaques — navigation groupée, liste des contenus, en-tête d’entrée et formulaire en sections](docs/screenshots/vaylora_creator_v10/10_attaques.png) | ![Attaques — recherche « braise » dans la liste des contenus (1/10)](docs/screenshots/vaylora_creator_v10/10d_attaques_recherche.png) |
+| ![Accueil — hub compact par catégories (Combat, Créatures, Monde, Visuels), compteurs et actions Ouvrir / +](docs/screenshots/vaylora_creator_v11/00_accueil.png) | ![Launcher — Accueil du Studio, Reprendre l’édition, Sauvegarder le pack](docs/screenshots/vaylora_creator_v11/01_launcher.png) |
+| Accueil — hub compact par catégories (Combat, Créatures, Monde, Visuels), compteurs et actions Ouvrir / + | Launcher — Accueil du Studio, Reprendre l’édition, Sauvegarder le pack |
+| ![Attaques — navigation groupée, liste des contenus, en-tête d’entrée et formulaire en sections](docs/screenshots/vaylora_creator_v11/10_attaques.png) | ![Attaques — recherche « braise » dans la liste des contenus (1/10)](docs/screenshots/vaylora_creator_v11/10d_attaques_recherche.png) |
 | Attaques — navigation groupée, liste des contenus, en-tête d’entrée et formulaire en sections | Attaques — recherche « braise » dans la liste des contenus (1/10) |
-| ![Attaques — effets réordonnables/duplicables (timing, type, valeurs)](docs/screenshots/vaylora_creator_v10/10b_attaques_effets.png) | ![Attaques — description naturelle localisée FR/EN](docs/screenshots/vaylora_creator_v10/10c_attaques_description.png) |
+| ![Attaques — effets réordonnables/duplicables (timing, type, valeurs)](docs/screenshots/vaylora_creator_v11/10b_attaques_effets.png) | ![Attaques — description naturelle localisée FR/EN](docs/screenshots/vaylora_creator_v11/10c_attaques_description.png) |
 | Attaques — effets réordonnables/duplicables (timing, type, valeurs) | Attaques — description naturelle localisée FR/EN |
-| ![Passifs — définition et effets dans la vue principale](docs/screenshots/vaylora_creator_v10/14_passifs.png) | ![Passifs — couples moment d’application + cible + effet](docs/screenshots/vaylora_creator_v10/14b_passifs_effets.png) |
+| ![Passifs — définition et effets dans la vue principale](docs/screenshots/vaylora_creator_v11/14_passifs.png) | ![Passifs — couples moment d’application + cible + effet](docs/screenshots/vaylora_creator_v11/14b_passifs_effets.png) |
 | Passifs — définition et effets dans la vue principale | Passifs — couples moment d’application + cible + effet |
-| ![Passifs — cible d’effet (cible du déclencheur) et description localisée](docs/screenshots/vaylora_creator_v10/14c_passifs_cible.png) | ![Espèces — liste des contenus + Feat Board en graphe et inspecteur](docs/screenshots/vaylora_creator_v10/02_especes.png) |
+| ![Passifs — cible d’effet (cible du déclencheur) et description localisée](docs/screenshots/vaylora_creator_v11/14c_passifs_cible.png) | ![Espèces — liste des contenus + Feat Board en graphe et inspecteur](docs/screenshots/vaylora_creator_v11/02_especes.png) |
 | Passifs — cible d’effet (cible du déclencheur) et description localisée | Espèces — liste des contenus + Feat Board en graphe et inspecteur |
-| ![Espèces — mode nœud (nom, type, prérequis, conditions)](docs/screenshots/vaylora_creator_v10/13_especes_node_mode.png) | ![Espèces — liste de récompenses multiples du nœud](docs/screenshots/vaylora_creator_v10/13b_especes_node_rewards.png) |
+| ![Espèces — mode nœud (nom, type, prérequis, conditions)](docs/screenshots/vaylora_creator_v11/13_especes_node_mode.png) | ![Espèces — liste de récompenses multiples du nœud](docs/screenshots/vaylora_creator_v11/13b_especes_node_rewards.png) |
 | Espèces — mode nœud (nom, type, prérequis, conditions) | Espèces — liste de récompenses multiples du nœud |
-| ![Créatures uniques — espèce, IA, Feat Board débloqué](docs/screenshots/vaylora_creator_v10/03_creatures.png) | ![IA — politiques et règles d’attaque](docs/screenshots/vaylora_creator_v10/04_ia.png) |
+| ![Créatures uniques — espèce, IA, Feat Board débloqué](docs/screenshots/vaylora_creator_v11/03_creatures.png) | ![IA — politiques et règles d’attaque](docs/screenshots/vaylora_creator_v11/04_ia.png) |
 | Créatures uniques — espèce, IA, Feat Board débloqué | IA — politiques et règles d’attaque |
-| ![Combats — fiche du champion](docs/screenshots/vaylora_creator_v10/05_combats.png) | ![Combats — éditeur des 9 équipes](docs/screenshots/vaylora_creator_v10/11_combats_equipes.png) |
+| ![Combats — fiche du champion](docs/screenshots/vaylora_creator_v11/05_combats.png) | ![Combats — éditeur des 9 équipes](docs/screenshots/vaylora_creator_v11/11_combats_equipes.png) |
 | Combats — fiche du champion | Combats — éditeur des 9 équipes |
-| ![Arènes — badge, champion, ville, prefab](docs/screenshots/vaylora_creator_v10/06_arenes.png) | ![Arènes — prefab intérieur (sélecteur, créer, actualiser)](docs/screenshots/vaylora_creator_v10/12_arenes_prefab.png) |
+| ![Arènes — badge, champion, ville, prefab](docs/screenshots/vaylora_creator_v11/06_arenes.png) | ![Arènes — prefab intérieur (sélecteur, créer, actualiser)](docs/screenshots/vaylora_creator_v11/12_arenes_prefab.png) |
 | Arènes — badge, champion, ville, prefab | Arènes — prefab intérieur (sélecteur, créer, actualiser) |
-| ![Villes — services, prefab, connexions](docs/screenshots/vaylora_creator_v10/07_villes.png) | ![Biomes — strates géologiques](docs/screenshots/vaylora_creator_v10/08_biomes_strates.png) |
+| ![Villes — services, prefab, connexions](docs/screenshots/vaylora_creator_v11/07_villes.png) | ![Biomes — strates géologiques](docs/screenshots/vaylora_creator_v11/08_biomes_strates.png) |
 | Villes — services, prefab, connexions | Biomes — strates géologiques |
-| ![Biomes — sous-biomes, combats sauvages et prefabs](docs/screenshots/vaylora_creator_v10/08b_biomes_sous_biomes.png) | ![Biomes — couches Perlin et paliers de 5 voxels](docs/screenshots/vaylora_creator_v10/08c_biomes_perlin_5voxels.png) |
+| ![Biomes — sous-biomes, combats sauvages et prefabs](docs/screenshots/vaylora_creator_v11/08b_biomes_sous_biomes.png) | ![Biomes — couches Perlin et paliers de 5 voxels](docs/screenshots/vaylora_creator_v11/08c_biomes_perlin_5voxels.png) |
 | Biomes — sous-biomes, combats sauvages et prefabs | Biomes — couches Perlin et paliers de 5 voxels |
-| ![Régions — ville de départ, villes, biomes, arènes](docs/screenshots/vaylora_creator_v10/09_regions.png) |  |
+| ![Régions — ville de départ, villes, biomes, arènes](docs/screenshots/vaylora_creator_v11/09_regions.png) |  |
 | Régions — ville de départ, villes, biomes, arènes |  |
 
 ## Validation
 
 - `scripts/test.sh` — addon generic check, import, `tests/content_test.gd` (**126** assertions),
-  `tests/creator_test.gd` (**319** assertions), starter pack validation JSON, main scene smoke.
+  `tests/creator_test.gd` (**320** assertions), starter pack validation JSON, main scene smoke.
 - `tools/capture.gd` — reproducible windowed/Xvfb capture helper used for the screenshots:
   `godot --path . -s tools/capture.gd -- --page encounters --item champion_ignis --out <png>`.
 - Framework source: `EreliaStudio/GodotVoxelFramework` @ `7bad3cf` (v0.51.0, grouped creator

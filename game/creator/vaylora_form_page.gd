@@ -59,6 +59,8 @@ func _build_page() -> void:
 	_install_content_browser()
 	if bool(page_config.get("form_layout", content_type != "species")):
 		_apply_form_first_layout()
+	else:
+		_strip_inline_inspector_hints()
 	if content_type == "species" and _fields_box != null:
 		var parent := _fields_box.get_parent()
 		if parent != null:
@@ -541,6 +543,25 @@ func _install_content_browser() -> void:
 			_document_bar.get_parent().remove_child(_document_bar)
 		_document_bar.queue_free()
 		_document_bar = null
+
+
+func _strip_inline_inspector_hints() -> void:
+	# Inspector-layout pages (Espèces) keep the generic label-above-control rows: move
+	# visible hint paragraphs to control tooltips (no descriptive copy in the creator UI).
+	for key_variant in _field_nodes:
+		var entry: Dictionary = _field_nodes[key_variant]
+		var field: Dictionary = entry.get("field", {})
+		var hint_text := str(field.get("hint", "")).strip_edges()
+		var control: Control = entry.get("node") as Control
+		if control != null and hint_text != "":
+			control.tooltip_text = hint_text
+		var wrapper = entry.get("wrapper")
+		if wrapper == null or hint_text == "":
+			continue
+		for child in (wrapper as Node).get_children():
+			if child is Label and (child as Label).theme_type_variation == "MutedLabel" and (child as Label).text.strip_edges() == hint_text:
+				(wrapper as Node).remove_child(child)
+				child.queue_free()
 
 
 func _build_entry_header() -> PanelContainer:
@@ -1539,7 +1560,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				)
 				move_row.add_child(move_spin)
 			"swap":
-				card_box.add_child(Ui.wrapped_muted("Échange la position de la cible avec le lanceur (aucune valeur à régler)."))
+				pass
 			"cleanse":
 				var cleanse_row := _effect_row(card_box, "Statuts dissipés")
 				var cleanse_spin := Ui.spin(1.0, 10.0, 1.0, float(effect.get("count", 1)), 0)
@@ -1559,7 +1580,6 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 		_rebuild_custom(entry)
 	)
 	root.add_child(add_button)
-	root.add_child(Ui.wrapped_muted("Chaque effet associe un moment d'application (timing) à un type et ses valeurs. Utilisez ↑ / ↓ pour changer l'ordre ; un passif précise aussi la cible de chaque effet."))
 
 
 # ---------------------------------------------------------------------------
@@ -1695,7 +1715,6 @@ func _populate_feat_board_editor(entry: Dictionary, root: VBoxContainer) -> void
 	if state.is_empty():
 		root.add_child(Ui.wrapped_muted("Aucun nœud de Feat Board : créez le nœud racine (cercle 0) puis ajoutez des feats reliés."))
 		return
-	root.add_child(Ui.wrapped_muted("Cliquez un nœud dans le graphe pour ouvrir l'inspecteur de nœud (nom, type, conditions de déblocage, récompenses)."))
 	var selector_row := Ui.hbox(4)
 	root.add_child(selector_row)
 	selector_row.add_child(Ui.muted("Ouvrir le nœud"))
@@ -1704,7 +1723,6 @@ func _populate_feat_board_editor(entry: Dictionary, root: VBoxContainer) -> void
 		open_feat_node(VoxelCreatorUi.option_value(selector))
 	)
 	selector_row.add_child(selector)
-	root.add_child(Ui.wrapped_muted("Graphe : clic = ouvrir le nœud · glisser = déplacer · Maj+clic sur un autre nœud = ajouter/retirer un prérequis (le nœud sélectionné exige le nœud cliqué)."))
 
 
 func _sync_feat_inspector_mode() -> void:
@@ -1790,7 +1808,6 @@ func _populate_feat_node_mode() -> void:
 		if _feat_node_mode_box.get_child_count() > before_count:
 			var wrapper := _feat_node_mode_box.get_child(before_count)
 			wrapper.name = "FeatNodeField_%s" % key
-	_feat_node_mode_box.add_child(Ui.wrapped_muted("Les conditions de déblocage sont évaluées sur la créature. Chaque récompense (passif, capacité, statistique, nouvelle forme) est appliquée quand le nœud est débloqué. Les nœuds de nouvelle forme verrouillent toutes les formes de tier <= à leur tier."))
 
 
 func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes: Array, entry: Dictionary) -> void:
@@ -2072,7 +2089,6 @@ func _build_feat_rewards_editor(parent: VBoxContainer, node: Dictionary, _nodes:
 		_sync_feat_inspector_mode()
 	)
 	wrapper.add_child(add_reward)
-	wrapper.add_child(Ui.wrapped_muted("Plusieurs récompenses sont possibles : passif (défini dans la page Passifs), capacité (attaque), statistique (une par stat) ou nouvelle forme (espèce). Pour les formes, le tier du nœud verrouille toutes les formes de tier <=."))
 
 
 func register_feat_graph(graph) -> void:
@@ -2945,7 +2961,6 @@ func _populate_team_picker(entry: Dictionary, root: VBoxContainer) -> void:
 	var content_type := str(field.get("content", D.TYPE_CREATURE))
 	var max_members := int(field.get("max_members", D.MAX_TEAM_MEMBERS))
 	var rebuild := func() -> void: _rebuild_custom(entry)
-	root.add_child(Ui.wrapped_muted("Équipe 1 = 0 badge · … · Équipe 8 = 7 badges · Équipe 9 = 8 badges et plus."))
 	var top_row := Ui.hbox(6)
 	var fill_button := Ui.button("Copier l'équipe 1 dans les 9", false, false, true)
 	fill_button.name = "TeamsCopyFirstAll"

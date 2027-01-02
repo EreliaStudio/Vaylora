@@ -18,6 +18,7 @@ const TIMING_LABELS := {
 		"on_cast": "Au lancement",
 		"on_hit": "À l'impact",
 		"on_attack_cast": "Quand la créature lance une attaque",
+		"before_attack_received": "Avant de subir une attaque",
 		"on_attack_received": "Quand la créature subit une attaque",
 		"on_turn_start": "Au début du tour",
 		"on_turn_end": "À la fin du tour",
@@ -37,6 +38,7 @@ const TIMING_LABELS := {
 		"on_cast": "On cast",
 		"on_hit": "On hit",
 		"on_attack_cast": "When the creature uses an attack",
+		"before_attack_received": "Before being attacked",
 		"on_attack_received": "When the creature is attacked",
 		"on_turn_start": "At turn start",
 		"on_turn_end": "At turn end",
@@ -87,12 +89,14 @@ const STATUS_LABELS := {
 		"burn": "Brûlure",
 		"guard": "Garde",
 		"rooted": "Enracinement",
+		"phantom": "Fantomatique",
 		"chilled": "Gel",
 	},
 	"en": {
 		"burn": "Burn",
 		"guard": "Guard",
 		"rooted": "Rooted",
+		"phantom": "Phantom",
 		"chilled": "Chilled",
 	},
 }
@@ -289,11 +293,23 @@ static func _register_scaled_param(params: Dictionary, key: String, effect: Dict
 	return "{%s}" % key
 
 
-static func _duration_template(params: Dictionary, index: int, duration: int, code: String) -> String:
-	var token := _register_fixed_param(params, "duration_%d" % index, duration, code, str(duration))
+static func _effect_duration_unit(effect: Dictionary) -> String:
+	return "seconds" if str(effect.get("duration_unit", "turns")) == "seconds" else "turns"
+
+
+static func _duration_template(params: Dictionary, index: int, duration: float, unit: String, code: String) -> String:
+	if unit == "seconds":
+		var seconds_value := maxf(0.0, duration)
+		var seconds_token := _register_fixed_param(params, "duration_%d" % index, seconds_value, code, _format_abs(seconds_value, code))
+		var singular := seconds_value <= 1.0
+		if code == "en":
+			return "%s %s" % [seconds_token, "second" if singular else "seconds"]
+		return "%s %s" % [seconds_token, "seconde" if singular else "secondes"]
+	var count := int(round(duration))
+	var token := _register_fixed_param(params, "duration_%d" % index, count, code, str(count))
 	if code == "en":
-		return _counted_template(token, duration, "turn", "turns")
-	return _counted_template(token, duration, "tour", "tours")
+		return _counted_template(token, count, "turn", "turns")
+	return _counted_template(token, count, "tour", "tours")
 
 
 ## Builds the localized format template of one effect (lowercase phrase, no period) and
@@ -321,8 +337,8 @@ static func _describe_effect_template(effect: Dictionary, code: String, status_l
 			var heal_token := _register_scaled_param(params, "heal_%d" % index, effect, code)
 			return ("restores %s HP" if english else "soigne %s PV") % heal_token
 		"status":
-			var duration := int(round(float(effect.get("duration", 1))))
-			var duration_text := _duration_template(params, index, duration, code)
+			var duration := float(effect.get("duration", 1))
+			var duration_text := _duration_template(params, index, duration, _effect_duration_unit(effect), code)
 			var label := _status_display_label(str(effect.get("status_id", "")), code, status_labels)
 			if english:
 				return "applies %s for %s" % [label, duration_text]
@@ -355,17 +371,17 @@ static func _describe_effect_template(effect: Dictionary, code: String, status_l
 			return "modifie la jauge de readiness (%s)" % joined
 		"shield":
 			var shield_power_token := _register_scaled_param(params, "shield_%d" % index, effect, code)
-			var shield_duration := int(round(float(effect.get("duration", 2))))
-			var shield_duration_text := _duration_template(params, index, shield_duration, code)
+			var shield_duration := float(effect.get("duration", 2))
+			var shield_duration_text := _duration_template(params, index, shield_duration, _effect_duration_unit(effect), code)
 			if english:
 				return "grants a %s-point shield for %s" % [shield_power_token, shield_duration_text]
 			return "accorde un bouclier de %s points pendant %s" % [shield_power_token, shield_duration_text]
 		"buff", "debuff":
 			var modifier_value := float(effect.get("modifier", 0.0))
 			var stat_id := str(effect.get("stat", "hp"))
-			var buff_duration := int(round(float(effect.get("duration", 2))))
+			var buff_duration := float(effect.get("duration", 2))
 			var is_crit_stat := stat_id == "crit_chance"
-			var duration_text := _duration_template(params, index, buff_duration, code)
+			var duration_text := _duration_template(params, index, buff_duration, _effect_duration_unit(effect), code)
 			var modifier_key := "modifier_%d" % index
 			if english:
 				if modifier_value < 0.0:

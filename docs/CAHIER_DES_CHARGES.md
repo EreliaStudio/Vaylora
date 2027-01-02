@@ -396,9 +396,11 @@ Vocabulaire cible des effets (chaque effet porte un `timing`, voir la liste ci-d
 - **Attaques** : liste ordonnée d'effets (≤ 16, ≥ 1), réordonnancement ↑/↓ et duplication
   dans le créateur ; l'ordre pilote la résolution et la description ; les effets d'attaque
   n'ont pas de cible propre (la cible vient du ciblage de l'attaque).
-- **Passifs** : liste ordonnée de couples `timing + cible + effet` (cooldown + effets) ;
-  cible = `self` (porteur, défaut), `trigger_target`, `event_source`, `all_allies`,
-  `all_enemies` ; les cibles non-`self` sont mentionnées dans la description.
+- **Passifs** : permanents (toujours actifs dans tous les combats, non dissipables, sans
+  cooldown ni durée propre) ; liste ordonnée de couples `timing + cible + effet` ; les effets
+  déclenchés gardent leur propre durée (tours ou secondes). Cible = `self` (porteur, défaut),
+  `trigger_target`, `event_source`, `all_allies`, `all_enemies` ; les cibles non-`self` sont
+  mentionnées dans la description.
 - **Descriptions automatiques** : générées en **FR et EN** depuis les effets (aucune
   description manuelle), en tenant compte des nouveaux libellés (Force, Puissance,
   Défense, Résistance, physique/magique, statuts du créateur, ratios multiples).
@@ -412,13 +414,16 @@ Vocabulaire cible des effets (chaque effet porte un `timing`, voir la liste ci-d
 Les statuts sont un **type de contenu éditable dans le créateur** (page « Statuts ») :
 
 - Champs : `id`, `names` `{fr, en}`, `descriptions` `{fr, en}`, `color`/`icon` (optionnels),
-  `default_duration` (1–20), `stacking` (`refresh` / `stack` / `independent`),
+  `duration_unit` (`turns` par défaut / `seconds`), `default_duration` (entier 1–20 tours ou
+  nombre 0,1–999 secondes), `stacking` (`refresh` / `stack` / `independent`),
   `max_stacks` (1–10), `tick_phase` (`turn_start` / `turn_end`), `cleansable` (bool).
 - **Effets déclaratifs** : liste d'effets mécaniques appliqués par le statut (mêmes types
   que § 4.6 : dégâts par tour, soin, jauge, bouclier, bonus/malus de stat, etc.) avec leur
-  moment d'application (`on_apply`, `on_turn_start`, `on_turn_end`, `on_damage_taken`,
-  `on_damage_dealt`…) et cible implicite (le porteur du statut, ou l'attaquant pour les
-  effets réactifs).
+  moment d'application (`on_apply`, `before_attack_received`, `on_attack_received`,
+  `on_turn_start`, `on_turn_end`, `on_damage_taken`, `on_damage_dealt`…) et cible implicite
+  (le porteur du statut, ou l'attaquant pour les effets réactifs). Les effets à durée
+  (`status`, `shield`, `buff`, `debuff`) portent leur propre `duration_unit`
+  (`turns`/`seconds`).
 - **Restrictions** : drapeaux déclaratifs (`prevents_move` = Enracinement,
   `prevents_action`… et `guaranteed_evasion` = « Esquive garantie (esquive toutes les
   attaques) », prioritaire sur `max_precision`).
@@ -426,14 +431,19 @@ Les statuts sont un **type de contenu éditable dans le créateur** (page « Sta
   `guaranteed_evasion`, `chilled`) sont seedés comme contenu éditable ; les effets `status`
   et les conditions `has_status`/`no_status` référencent des statuts existants (validation
   croisée).
-- Durées : comptées en **tours de la créature porteuse** ; le tick a lieu au moment
-  `tick_phase` de son tour **(proposition)**.
+- Durées : **en tours** (1–20, comptés sur les tours de la créature porteuse, tick au moment
+  `tick_phase`) **ou en secondes** (0,1–999, temps de combat) ; les deux unités sont
+  possibles pour un statut et pour chaque effet à durée. Un statut est temporaire et
+  dissipable (`cleansable`), contrairement à un passif permanent.
 - Empilement : `refresh` rafraîchit la durée, `stack` ajoute puis plafonne à `max_stacks`,
   `independent` autorise plusieurs instances distinctes **(proposition)**.
 
 ### 4.8 Passifs
 
-- Un passif = `cooldown` (0–20) + liste d'effets `timing + cible + effet` (≥ 1, ≤ 16).
+- Un passif est **permanent** : actif dans tous les combats, non dissipable (sauf cas
+  particulier), **sans cooldown ni durée propre** ; c'est une liste d'effets
+  `timing + cible + effet` (≥ 1, ≤ 16). Les conséquences déclenchées (bonus/malus, bouclier,
+  statut) gardent leur propre durée en tours ou en secondes.
 - Les timings couvrent les événements de combat (tour, AP/MP, attaque, dégâts, soin,
   statut, K.O., allié blessé, PV bas, capture prête…).
 - Les passifs sont des récompenses de nœuds de Feat Board (`rewards[]` de type `passive`).
@@ -746,8 +756,8 @@ Les statuts sont un **type de contenu éditable dans le créateur** (page « Sta
 | Page | Type / dossier | Statut cible |
 | --- | --- | --- |
 | **Attaques** | `ability` / `abilities/` | Effets avec base + ratios, `physical`/`magical`, critique, timings, réordonnancement/duplication, descriptions auto FR/EN |
-| **Passifs** | `passive` / `passives/` | `timing + cible + effet`, cibles non-`self`, cooldown, descriptions auto FR/EN |
-| **Statuts** *(nouveau)* | `status` / `statuses/` | Définition, noms/descriptions FR/EN, durée, empilement, tick, effets déclaratifs, restrictions |
+| **Passifs** | `passive` / `passives/` | Permanent sans cooldown, `timing + cible + effet`, cibles non-`self`, descriptions auto FR/EN |
+| **Statuts** *(nouveau)* | `status` / `statuses/` | Temporaire, noms/descriptions FR/EN, durée en tours ou secondes, empilement, tick, effets déclaratifs, restrictions |
 | **Espèces** | `species` / `species/` | Stats Force/Puissance/Défense/Résistance, pas d'élément, conditions de capture adaptées, Feat Board (graphe + inspecteur nœud), formes, `starter` éventuel |
 | **Créatures** | `creature` / `creatures/` | Espèce, IA, nœuds débloqués, modificateurs (nouvelles stats), rôle, échelle/teinte |
 | **IA** | `ai_profile` / `ai_profiles/` | Inchangé + libellés mis à jour |
@@ -965,8 +975,8 @@ position. **Aucun combat n'est encore jouable.**
   1 créature par tuile, pas de traversée des ennemis, traversée des alliés autorisée.
 - Jauges à 0 au début du combat ; égalités d'ordre de readiness départagées de façon fixe.
 - Tirage de rencontre à chaque entrée sur une case d'herbe ; cooldown minimal après combat.
-- Statuts : durée en tours du porteur, tick `turn_start`/`turn_end`, règles d'empilement
-  `refresh`/`stack`/`independent`, `max_stacks`, `cleansable`.
+- Statuts : durée temporaire en tours ou en secondes, tick `turn_start`/`turn_end`, règles
+  d'empilement `refresh`/`stack`/`independent`, `max_stacks`, `cleansable`.
 - Capture : acceptation/refus individuel ; compteurs d'événements des sauvages capturés à
   zéro ; les créatures retirées et non capturées ne sont pas K.O.
 - Fuite : tuiles de sortie sur la bordure ; toutes les créatures debout doivent sortir.
@@ -1048,3 +1058,5 @@ position. **Aucun combat n'est encore jouable.**
 | 59 | Fantomatique | Restriction de statut `guaranteed_evasion` : la cible esquive toutes les attaques ; statut seed `phantom` (Fantomatique) |
 | 60 | Priorité Fantomatique | L'Esquive garantie (**Fantomatique**) est prioritaire sur la Précision maximale : même une attaque « ne rate jamais » est esquivée |
 | 61 | RNG d'application | **Supprimé** : aucun `chance` sur statut/buff/debuff, aucun ciblage IA `random` ; seuls les coups critiques restent aléatoires |
+| 62 | Passifs | **Permanents** : actifs dans tous les combats, non dissipables (sauf cas particulier), sans cooldown ni durée propre ; les effets déclenchés gardent leur propre durée |
+| 63 | Durée des statuts | **Temporaire** : en **tours** (1–20) ou en **secondes** (0,1–999), les deux unités possibles pour le statut et pour chaque effet à durée ; un statut se distingue d'un passif permanent |

@@ -43,6 +43,12 @@ static func _normalize_damage_type(raw) -> String:
 	return "physical"
 
 
+static func _normalize_duration(value, unit: String, fallback: float) -> Variant:
+	if unit == "seconds":
+		return _float(value, fallback)
+	return _int(value, int(round(fallback)))
+
+
 static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_hit", include_target: bool = false) -> Dictionary:
 	var effect_type := str(effect.get("type", "damage"))
 	var timing := str(effect.get("timing", fallback_timing))
@@ -61,18 +67,24 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 			result["ratios"] = _normalize_ratios(effect.get("ratios", null), effect.get("scaling_stat", ""))
 		"status":
 			result["status_id"] = str(effect.get("status_id", ""))
-			result["duration"] = _int(effect.get("duration", 1), 1)
+			var status_unit := D.normalize_duration_unit(effect.get("duration_unit", "turns"))
+			result["duration"] = _normalize_duration(effect.get("duration", 1), status_unit, 1.0)
+			result["duration_unit"] = status_unit
 		"gauge":
 			result["seconds"] = _float(effect.get("seconds", 0.0))
 			result["percent"] = _float(effect.get("percent", 0.0))
 		"shield":
 			result["power"] = _int(effect.get("power", 1), 1)
 			result["ratios"] = _normalize_ratios(effect.get("ratios", null), effect.get("scaling_stat", ""))
-			result["duration"] = _int(effect.get("duration", 2), 2)
+			var shield_unit := D.normalize_duration_unit(effect.get("duration_unit", "turns"))
+			result["duration"] = _normalize_duration(effect.get("duration", 2), shield_unit, 2.0)
+			result["duration_unit"] = shield_unit
 		"buff", "debuff":
 			result["stat"] = str(effect.get("stat", "force"))
 			result["modifier"] = _float(effect.get("modifier", 0.0))
-			result["duration"] = _int(effect.get("duration", 2), 2)
+			var buff_unit := D.normalize_duration_unit(effect.get("duration_unit", "turns"))
+			result["duration"] = _normalize_duration(effect.get("duration", 2), buff_unit, 2.0)
+			result["duration_unit"] = buff_unit
 		"push", "pull":
 			result["distance"] = _int(effect.get("distance", 1), 1)
 		"cleanse":
@@ -160,7 +172,7 @@ static func build_passive(pack: VoxelContentPack, id: String, data: Dictionary) 
 		"descriptions": descriptions,
 		"description_formats": description_data.get("formats", {}),
 		"description_params": description_data.get("params", {}),
-		"cooldown": _int(data.get("cooldown", 0)),
+		"permanent": true,
 		"effects": normalized_effects,
 	}
 
@@ -188,13 +200,15 @@ static func build_status(id: String, data: Dictionary) -> Dictionary:
 	var restrictions: Dictionary = {}
 	for flag_id in D.choice_ids(D.STATUS_RESTRICTION_CHOICES):
 		restrictions[flag_id] = bool((data.get("restrictions", {}) as Dictionary).get(flag_id, false)) if data.get("restrictions", {}) is Dictionary else false
+	var duration_unit := D.normalize_duration_unit(data.get("duration_unit", "turns"))
 	return {
 		"id": id,
 		"names": names,
 		"descriptions": descriptions,
 		"name": names["fr"],
 		"description": descriptions["fr"],
-		"default_duration": _int(data.get("default_duration", 2), 2),
+		"default_duration": _normalize_duration(data.get("default_duration", 2), duration_unit, 2.0),
+		"duration_unit": duration_unit,
 		"stacking": str(data.get("stacking", "refresh")),
 		"max_stacks": _int(data.get("max_stacks", 1), 1),
 		"tick_phase": str(data.get("tick_phase", "turn_end")),

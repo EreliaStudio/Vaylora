@@ -152,6 +152,11 @@ const STATUS_TICK_PHASE_CHOICES := [
 	{"id": "turn_end", "label": "Fin du tour"},
 ]
 
+const STATUS_DURATION_UNIT_CHOICES := [
+	{"id": "turns", "label": "Tours"},
+	{"id": "seconds", "label": "Secondes"},
+]
+
 const STATUS_RESTRICTION_CHOICES := [
 	{"id": "prevents_move", "label": "Empêche le déplacement"},
 	{"id": "prevents_action", "label": "Empêche les actions"},
@@ -306,6 +311,7 @@ const STATUS_EFFECT_TIMING_CHOICES := [
 	{"id": "on_turn_end", "label": "À la fin du tour"},
 	{"id": "on_damage_taken", "label": "Après avoir subi des dégâts"},
 	{"id": "on_damage_dealt", "label": "Après avoir infligé des dégâts"},
+	{"id": "before_attack_received", "label": "Avant de subir une attaque"},
 	{"id": "on_attack_received", "label": "Quand la créature reçoit une attaque"},
 	{"id": "on_attack_cast", "label": "Quand la créature lance une attaque"},
 	{"id": "on_heal_done", "label": "Après avoir soigné"},
@@ -365,6 +371,10 @@ static func choice_ids(choices: Array) -> Array:
 
 static func is_choice(choices: Array, value) -> bool:
 	return choice_ids(choices).has(str(value))
+
+
+static func normalize_duration_unit(value) -> String:
+	return "seconds" if str(value) == "seconds" else "turns"
 
 
 static func choice_label(choices: Array, value: String) -> String:

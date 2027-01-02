@@ -2,6 +2,35 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.7.0] — 2027-01-02
+
+- **Passives are permanent (no cooldown)**:
+  - Removed the passive `cooldown` field from the Passifs page, seed, validators and
+    builder. Passives are always active in every combat and cannot be dispelled; a
+    `Permanent` tag now appears in the Passifs entry header. Triggered effects (buff,
+    debuff, shield, status) keep their own duration.
+  - Builders expose `permanent: true`, ignore legacy `cooldown` data and strip it from
+    built passive dictionaries; validators ignore legacy `cooldown`.
+- **Statuses last a limited time, in turns or seconds**:
+  - New `duration_unit` field on statuses (`turns` default / `seconds`) with
+    `default_duration` validated accordingly (integer 1–20 turns or number 0.1–999
+    seconds); the Statuts page updates the duration spin bounds, step and suffix when the
+    unit changes.
+  - Timed effects (`status`, `shield`, `buff`, `debuff`) now carry their own
+    `duration_unit` (`turns`/`seconds`) with a unit combo in the effects editor; builders,
+    validators and FR/EN automatic descriptions handle both units (e.g. « pendant 2,5
+    secondes », "for 2.5 seconds").
+  - New status timing `before_attack_received` (« Avant de subir une attaque ») for
+    reactive statuses such as a shield applied before being attacked; statuses remain
+    temporary and dispellable (`cleansable`), unlike permanent passives.
+  - Seeded statuses declare `duration_unit: "turns"`; seeded timed effects declare
+    `duration_unit: "turns"`.
+- **Effects editor ergonomics**: the `+ Ratio` button is now a light-blue primary button
+  placed after the ratio list (instead of a ghost button before it) on damage, heal and
+  shield effects, and the `Ajouter un effet` button is a light-blue primary button placed
+  after the effects list on the attack, passive and status pages.
+- Tests: content **158**, creator **377** → **535 assertions** green. Starter pack **1.8.0**.
+
 ## [0.6.0] — 2027-01-02
 
 - **Max-precision attacks (« Précision maximale (ne rate jamais) »)**:

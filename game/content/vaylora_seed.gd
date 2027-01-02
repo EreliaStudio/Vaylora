@@ -1,5 +1,5 @@
 extends RefCounted
-## Starter Vaylora content: 10 abilities, 2 passives, 5 statuses, 4 species with Feat Boards, 4 AI profiles,
+## Starter Vaylora content: 10 abilities, 2 permanent passives, 5 temporary statuses, 4 species with Feat Boards, 4 AI profiles,
 ## 10 unique creatures, wild/trainer/champion/league encounters with 9 teams each,
 ## one arena + town + two biomes with sub-biome wild tables, and one region.
 ## Everything is data-only and written through the regular VoxelContentPack API.
@@ -10,6 +10,8 @@ const D = preload("res://game/content/vaylora_defs.gd")
 static func _effect(effect_type: String, extra: Dictionary = {}) -> Dictionary:
 	var effect := {"timing": "on_hit", "type": effect_type}
 	effect.merge(extra, true)
+	if effect_type in ["status", "shield", "buff", "debuff"] and not effect.has("duration_unit"):
+		effect["duration_unit"] = "turns"
 	return effect
 
 
@@ -127,6 +129,9 @@ static func _seed_statuses(pack: VoxelContentPack) -> void:
 		},
 	}
 	for id in defs:
+		if not defs[id].has("duration_unit"):
+			defs[id]["duration_unit"] = "turns"
+	for id in defs:
 		pack.set_content_def(D.TYPE_STATUS, id, defs[id])
 
 
@@ -134,14 +139,12 @@ static func _seed_passives(pack: VoxelContentPack) -> void:
 	var defs := {
 		"ember_instinct": {
 			"name": "Instinct de braise",
-			"cooldown": 0,
 			"effects": [
 				_effect("buff", {"timing": "on_damage_dealt", "target": "self", "stat": "mp", "modifier": 1.0, "duration": 1}),
 			],
 		},
 		"tide_ward": {
 			"name": "Écume protectrice",
-			"cooldown": 1,
 			"effects": [
 				_effect("shield", {"timing": "on_ally_damaged", "target": "trigger_target", "power": 12, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 1}),
 			],

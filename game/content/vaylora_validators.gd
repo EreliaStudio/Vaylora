@@ -46,6 +46,19 @@ static func _int_text(value: String) -> int:
 	return clean.to_int()
 
 
+static func _validate_effect_duration(effect: Dictionary, prefix: String, label: String, fallback: float, errors: Array) -> void:
+	var unit_raw = effect.get("duration_unit", "turns")
+	if not D.is_choice(D.STATUS_DURATION_UNIT_CHOICES, unit_raw):
+		errors.append("%s : unité de durée invalide : %s." % [prefix, str(unit_raw)])
+		return
+	var unit := str(unit_raw)
+	if unit == "seconds":
+		if not _float_in(effect.get("duration", fallback), 0.1, 999.0):
+			errors.append("%s : %s doit être un nombre entre 0,1 et 999 secondes." % [prefix, label])
+	elif not _int_in(effect.get("duration", fallback), 1, 20):
+		errors.append("%s : %s doit être un entier entre 1 et 20." % [prefix, label])
+
+
 static func _check_ref(pack: VoxelContentPack, type_id: String, value: String, label: String, errors: Array) -> bool:
 	if value == "":
 		errors.append("%s obligatoire." % label)
@@ -190,8 +203,7 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 					errors.append("%s : identifiant de statut obligatoire." % prefix)
 				elif pack != null and not pack.has_content(D.TYPE_STATUS, status_id):
 					errors.append("%s : statut introuvable : %s." % [prefix, status_id])
-				if not _int_in(effect.get("duration", 1), 1, 20):
-					errors.append("%s : la durée du statut doit être un entier entre 1 et 20." % prefix)
+				_validate_effect_duration(effect, prefix, "la durée du statut", 1.0, errors)
 			"gauge":
 				if not _float_in(effect.get("seconds", 0.0), -30.0, 30.0):
 					errors.append("%s : la variation de jauge (secondes) doit être entre -30 et 30." % prefix)
@@ -203,8 +215,7 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 				if not _int_in(effect.get("power", 0), 1, 9999):
 					errors.append("%s : la puissance du bouclier doit être un entier entre 1 et 9999." % prefix)
 				_validate_ratios(effect.get("ratios", null), prefix, errors)
-				if not _int_in(effect.get("duration", 2), 1, 20):
-					errors.append("%s : la durée du bouclier doit être un entier entre 1 et 20." % prefix)
+				_validate_effect_duration(effect, prefix, "la durée du bouclier", 2.0, errors)
 			"buff", "debuff":
 				if not D.is_choice(D.STAT_CHOICES, effect.get("stat", "")):
 					errors.append("%s : statistique invalide : %s." % [prefix, str(effect.get("stat", ""))])
@@ -212,8 +223,7 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 					errors.append("%s : le modificateur doit être un nombre non nul." % prefix)
 				elif not _float_in(effect.get("modifier", 0.0), -999.0, 999.0):
 					errors.append("%s : le modificateur doit être entre -999 et 999." % prefix)
-				if not _int_in(effect.get("duration", 2), 1, 20):
-					errors.append("%s : la durée doit être un entier entre 1 et 20." % prefix)
+				_validate_effect_duration(effect, prefix, "la durée", 2.0, errors)
 			"push", "pull":
 				if not _int_in(effect.get("distance", 1), 1, 6):
 					errors.append("%s : la distance doit être un entier entre 1 et 6." % prefix)
@@ -261,8 +271,7 @@ static func validate_passive(data: Dictionary, pack: VoxelContentPack, _id: Stri
 	var errors: Array = []
 	if _text(data.get("name", "")) == "":
 		errors.append("Le nom est obligatoire.")
-	if not _int_in(data.get("cooldown", 0), 0, 20):
-		errors.append("Le cooldown doit être un entier entre 0 et 20.")
+	# Passives are permanent: legacy cooldown fields are ignored (and stripped by builders).
 	_validate_effects(data.get("effects", []), errors, true, true, D.EFFECT_TIMING_CHOICES, pack)
 	return errors
 
@@ -288,7 +297,13 @@ static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: Strin
 		for locale in ["fr", "en"]:
 			if (descriptions as Dictionary).has(locale) and not ((descriptions as Dictionary).get(locale) is String):
 				errors.append("La description %s doit être un texte." % locale.to_upper())
-	if not _int_in(data.get("default_duration", 2), 1, 20):
+	var status_duration_unit = data.get("duration_unit", "turns")
+	if not D.is_choice(D.STATUS_DURATION_UNIT_CHOICES, status_duration_unit):
+		errors.append("Unité de durée invalide : %s." % str(status_duration_unit))
+	elif str(status_duration_unit) == "seconds":
+		if not _float_in(data.get("default_duration", 2), 0.1, 999.0):
+			errors.append("La durée par défaut doit être un nombre entre 0,1 et 999 secondes.")
+	elif not _int_in(data.get("default_duration", 2), 1, 20):
 		errors.append("La durée par défaut doit être un entier entre 1 et 20.")
 	if not D.is_choice(D.STATUS_STACKING_CHOICES, data.get("stacking", "")):
 		errors.append("Mode d'empilement invalide : %s." % str(data.get("stacking", "")))

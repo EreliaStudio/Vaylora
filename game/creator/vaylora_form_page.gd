@@ -38,6 +38,7 @@ var _entry_rows: Dictionary = {}
 var _entry_header: PanelContainer = null
 var _entry_title_label: Label = null
 var _entry_meta_row: HBoxContainer = null
+var _entry_tag_label: Label = null
 var _entry_position_label: Label = null
 var _entry_toggle_button: Button = null
 var _entry_prev_button: Button = null
@@ -639,8 +640,24 @@ func set_auto_description_locale(locale: String) -> bool:
 func _refresh_props() -> void:
 	_sync_auto_description_data()
 	super._refresh_props()
+	_apply_status_duration_controls()
 	_sync_feat_inspector_mode()
 	_refresh_entry_header()
+
+
+func _apply_status_duration_controls() -> void:
+	if content_type != D.TYPE_STATUS:
+		return
+	var duration_entry: Dictionary = _field_nodes.get("default_duration", {})
+	var spin := duration_entry.get("node") as SpinBox
+	if spin == null:
+		return
+	var data := get_selected_data()
+	var unit := D.normalize_duration_unit(data.get("duration_unit", "turns"))
+	_updating = true
+	_configure_duration_spin(spin, unit)
+	spin.set_value_no_signal(float(data.get("default_duration", 2)))
+	_updating = false
 
 
 func _refresh_validation() -> void:
@@ -707,6 +724,15 @@ func _install_content_browser() -> void:
 		_validation_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		_validation_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		_validation_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if _entry_meta_row != null:
+		_entry_tag_label = Ui.label("", "MutedLabel")
+		_entry_tag_label.name = "EntryTag"
+		_entry_tag_label.add_theme_font_size_override("font_size", 12)
+		_entry_tag_label.add_theme_color_override("font_color", Color("#7DD3FC"))
+		_entry_tag_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_entry_tag_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_entry_tag_label.visible = false
+		_entry_meta_row.add_child(_entry_tag_label)
 	if _document_bar != null:
 		if _document_bar.get_parent() != null:
 			_document_bar.get_parent().remove_child(_document_bar)
@@ -995,6 +1021,10 @@ func _refresh_entry_header(ids: Array = []) -> void:
 	var data: Dictionary = defs.get(_selected_id, {}) if has_selection else {}
 	_entry_title_label.text = _display_name(_selected_id, data) if has_selection else "Aucune entrée"
 	_entry_title_label.tooltip_text = ("%s (%s)" % [_display_name(_selected_id, data), _selected_id]) if has_selection else ""
+	if _entry_tag_label != null:
+		var header_tag := str(page_config.get("header_tag", ""))
+		_entry_tag_label.text = header_tag
+		_entry_tag_label.visible = has_selection and header_tag != ""
 	if ids.is_empty() and has_selection:
 		ids = _browser_visible_ids()
 	var index := ids.find(_selected_id) if has_selection else -1
@@ -1308,6 +1338,17 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool:
 	if key == "description" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
 		return false
+	if content_type == D.TYPE_STATUS and key == "duration_unit":
+		var previous_data := get_selected_data()
+		var previous_unit := D.normalize_duration_unit(previous_data.get("duration_unit", "turns")) if not previous_data.is_empty() else "turns"
+		var stored_unit := super._store_field_value(key, value, sync_control)
+		if stored_unit:
+			var data := get_selected_data()
+			var new_unit := D.normalize_duration_unit(data.get("duration_unit", "turns"))
+			if new_unit != previous_unit:
+				set_field_value("default_duration", _normalize_duration_value(data.get("default_duration", 2), new_unit))
+			_apply_status_duration_controls()
+		return stored_unit
 	var stored := super._store_field_value(key, value, sync_control)
 	if stored and key == "effects" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
 		_sync_auto_description_data()
@@ -1423,15 +1464,15 @@ func _default_effect(effect_type: String = "damage", timing: String = "on_hit", 
 		"heal":
 			effect.merge({"power": 20, "ratios": []}, true)
 		"status":
-			effect.merge({"status_id": "burn", "duration": 1}, true)
+			effect.merge({"status_id": "burn", "duration": 1, "duration_unit": "turns"}, true)
 		"gauge":
 			effect.merge({"seconds": 1.0, "percent": 0.0}, true)
 		"shield":
-			effect.merge({"power": 20, "ratios": [], "duration": 2}, true)
+			effect.merge({"power": 20, "ratios": [], "duration": 2, "duration_unit": "turns"}, true)
 		"buff":
-			effect.merge({"stat": "force", "modifier": 1.0, "duration": 2}, true)
+			effect.merge({"stat": "force", "modifier": 1.0, "duration": 2, "duration_unit": "turns"}, true)
 		"debuff":
-			effect.merge({"stat": "defense", "modifier": -1.0, "duration": 2}, true)
+			effect.merge({"stat": "defense", "modifier": -1.0, "duration": 2, "duration_unit": "turns"}, true)
 		"push":
 			effect["distance"] = 1
 		"pull":
@@ -1552,6 +1593,67 @@ func _populate_flags_editor(entry: Dictionary, root: VBoxContainer) -> void:
 	root.add_child(row)
 
 
+func _configure_duration_spin(spin: SpinBox, unit: String, with_suffix: bool = true) -> void:
+	if unit == "seconds":
+		spin.min_value = 0.1
+		spin.max_value = 999.0
+		spin.step = 0.1
+		spin.custom_arrow_step = 0.1
+		spin.suffix = " s" if with_suffix else ""
+		spin.get_line_edit().custom_minimum_size.x = 54
+	else:
+		spin.min_value = 1.0
+		spin.max_value = 20.0
+		spin.step = 1.0
+		spin.custom_arrow_step = 1.0
+		spin.suffix = " tours" if with_suffix else ""
+		spin.get_line_edit().custom_minimum_size.x = 0
+
+
+func _normalize_duration_value(value, unit: String) -> Variant:
+	var numeric := float(value) if (value is int or value is float) else 1.0
+	if unit == "seconds":
+		return clampf(roundf(numeric * 10.0) / 10.0, 0.1, 999.0)
+	return clampi(int(round(numeric)), 1, 20)
+
+
+func _build_effect_duration_editor(card_box: VBoxContainer, effect: Dictionary, index: int, default_duration: float, entry: Dictionary) -> void:
+	var unit := D.normalize_duration_unit(effect.get("duration_unit", "turns"))
+	var duration_row := _effect_row(card_box, "Durée")
+	var duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", default_duration)), 0)
+	duration_spin.name = "EffectDuration_%d" % index
+	duration_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_updating = true
+	_configure_duration_spin(duration_spin, unit, false)
+	duration_spin.set_value_no_signal(float(effect.get("duration", default_duration)))
+	_updating = false
+	duration_row.add_child(duration_spin)
+	var unit_option := _effect_option(D.STATUS_DURATION_UNIT_CHOICES, unit, "EffectDurationUnit_%d" % index, func(value: String) -> void:
+		var new_unit := D.normalize_duration_unit(value)
+		var old_unit := D.normalize_duration_unit(effect.get("duration_unit", "turns"))
+		effect["duration_unit"] = new_unit
+		if new_unit != old_unit:
+			var normalized = _normalize_duration_value(effect.get("duration", default_duration), new_unit)
+			effect["duration"] = normalized
+			_updating = true
+			_configure_duration_spin(duration_spin, new_unit, false)
+			duration_spin.set_value_no_signal(float(normalized))
+			_updating = false
+		_commit_custom(entry)
+	)
+	unit_option.size_flags_horizontal = Control.SIZE_SHRINK_END
+	unit_option.custom_minimum_size.x = 116
+	duration_row.add_child(unit_option)
+	duration_spin.value_changed.connect(func(value: float) -> void:
+		if _updating:
+			return
+		var active_unit := D.normalize_duration_unit(effect.get("duration_unit", "turns"))
+		effect["duration_unit"] = active_unit
+		effect["duration"] = _normalize_duration_value(value, active_unit)
+		_commit_custom(entry)
+	)
+
+
 func _build_effect_ratios_editor(parent: VBoxContainer, effect: Dictionary, effect_index: int, entry: Dictionary) -> void:
 	if not (effect.get("ratios") is Array):
 		effect["ratios"] = []
@@ -1566,34 +1668,9 @@ func _build_effect_ratios_editor(parent: VBoxContainer, effect: Dictionary, effe
 		if not used_stats.has(str(stat_id_variant)):
 			available_stat = str(stat_id_variant)
 			break
-	var add_row := _effect_row(parent, "Ratios")
-	var add_ratio_button := Ui.button("+ Ratio", false, false, true)
-	add_ratio_button.name = "EffectAddRatio_%d" % effect_index
-	add_ratio_button.disabled = available_stat == ""
-	add_ratio_button.tooltip_text = "Ajouter un ratio de statistique" if available_stat != "" else "Tous les ratios disponibles sont utilisés"
-	add_row.add_child(add_ratio_button)
-	add_ratio_button.pressed.connect(func() -> void:
-		var current_effects: Array = entry["custom"]["state"]
-		if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
-			return
-		var current_effect: Dictionary = current_effects[effect_index]
-		if not (current_effect.get("ratios") is Array):
-			current_effect["ratios"] = []
-		var current_used: Array = []
-		for ratio_variant in current_effect["ratios"]:
-			if ratio_variant is Dictionary:
-				current_used.append(str((ratio_variant as Dictionary).get("stat", "")))
-		var next_stat := ""
-		for stat_id_variant in stat_choice_ids:
-			if not current_used.has(str(stat_id_variant)):
-				next_stat = str(stat_id_variant)
-				break
-		if next_stat == "":
-			return
-		(current_effect["ratios"] as Array).append({"stat": next_stat, "ratio": 50.0})
-		_commit_custom(entry)
-		_rebuild_custom(entry)
-	)
+	var ratios_label := Ui.muted("Ratios")
+	ratios_label.custom_minimum_size.x = 112
+	parent.add_child(ratios_label)
 	for ratio_index in ratios.size():
 		var ratio_variant = ratios[ratio_index]
 		if not (ratio_variant is Dictionary):
@@ -1641,6 +1718,34 @@ func _build_effect_ratios_editor(parent: VBoxContainer, effect: Dictionary, effe
 				_rebuild_custom(entry)
 		)
 		ratio_row.add_child(remove_ratio)
+	var add_row := _effect_row(parent, "")
+	var add_ratio_button := Ui.button("+ Ratio", true, false, false)
+	add_ratio_button.name = "EffectAddRatio_%d" % effect_index
+	add_ratio_button.disabled = available_stat == ""
+	add_ratio_button.tooltip_text = "Ajouter un ratio de statistique" if available_stat != "" else "Tous les ratios disponibles sont utilisés"
+	add_row.add_child(add_ratio_button)
+	add_ratio_button.pressed.connect(func() -> void:
+		var current_effects: Array = entry["custom"]["state"]
+		if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
+			return
+		var current_effect: Dictionary = current_effects[effect_index]
+		if not (current_effect.get("ratios") is Array):
+			current_effect["ratios"] = []
+		var current_used: Array = []
+		for ratio_variant in current_effect["ratios"]:
+			if ratio_variant is Dictionary:
+				current_used.append(str((ratio_variant as Dictionary).get("stat", "")))
+		var next_stat := ""
+		for stat_id_variant in stat_choice_ids:
+			if not current_used.has(str(stat_id_variant)):
+				next_stat = str(stat_id_variant)
+				break
+		if next_stat == "":
+			return
+		(current_effect["ratios"] as Array).append({"stat": next_stat, "ratio": 50.0})
+		_commit_custom(entry)
+		_rebuild_custom(entry)
+	)
 
 
 func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
@@ -1808,15 +1913,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 						_commit_custom(entry)
 				)
 				status_row.add_child(status_option)
-				var duration_row := _effect_row(card_box, "Durée (tours)")
-				var duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", 1)), 0)
-				duration_spin.name = "EffectDuration_%d" % index
-				duration_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				duration_spin.value_changed.connect(func(value: float) -> void:
-					effect["duration"] = int(round(value))
-					_commit_custom(entry)
-				)
-				duration_row.add_child(duration_spin)
+				_build_effect_duration_editor(card_box, effect, index, 1.0, entry)
 			"gauge":
 				var seconds_row := _effect_row(card_box, "Secondes (signé)")
 				var seconds_spin := Ui.spin(-30.0, 30.0, 0.1, float(effect.get("seconds", 0.0)), 2)
@@ -1849,15 +1946,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				)
 				shield_row.add_child(shield_spin)
 				_build_effect_ratios_editor(card_box, effect, effect_index, entry)
-				var shield_duration := _effect_row(card_box, "Durée (tours)")
-				var shield_duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", 2)), 0)
-				shield_duration_spin.name = "EffectDuration_%d" % index
-				shield_duration_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				shield_duration_spin.value_changed.connect(func(value: float) -> void:
-					effect["duration"] = int(round(value))
-					_commit_custom(entry)
-				)
-				shield_duration.add_child(shield_duration_spin)
+				_build_effect_duration_editor(card_box, effect, index, 2.0, entry)
 			"buff", "debuff":
 				var stat_row := _effect_row(card_box, "Statistique")
 				stat_row.add_child(_effect_option(D.STAT_CHOICES, str(effect.get("stat", "force")), "EffectStat_%d" % index, func(value: String) -> void:
@@ -1873,15 +1962,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 					_commit_custom(entry)
 				)
 				mod_row.add_child(mod_spin)
-				var buff_duration_row := _effect_row(card_box, "Durée (tours)")
-				var buff_duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", 2)), 0)
-				buff_duration_spin.name = "EffectDuration_%d" % index
-				buff_duration_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				buff_duration_spin.value_changed.connect(func(value: float) -> void:
-					effect["duration"] = int(round(value))
-					_commit_custom(entry)
-				)
-				buff_duration_row.add_child(buff_duration_spin)
+				_build_effect_duration_editor(card_box, effect, index, 2.0, entry)
 			"push", "pull":
 				var move_row := _effect_row(card_box, "Distance (tuiles)")
 				var move_spin := Ui.spin(1.0, 6.0, 1.0, float(effect.get("distance", 1)), 0)
@@ -1904,8 +1985,9 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 					_commit_custom(entry)
 				)
 				cleanse_row.add_child(cleanse_spin)
-	var add_button := Ui.button("Ajouter un effet", false, false, true)
+	var add_button := Ui.button("Ajouter un effet", true, false, false)
 	add_button.name = "EffectAdd"
+	add_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_button.pressed.connect(func() -> void:
 		var current_effects: Array = entry["custom"]["state"]
 		current_effects.append(_default_effect("damage", default_timing, with_target))

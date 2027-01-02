@@ -95,14 +95,14 @@ static func ability_page_spec() -> Dictionary:
 
 static func passive_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_PASSIVE, "Nouveau passif", "passive", "Passifs")
-	config["hint"] = "Créez un passif : une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...), chacun avec sa cible. La description est générée automatiquement à partir des effets. Les passifs sont référencés comme récompenses des nœuds de Feat Board."
+	config["hint"] = "Créez un passif permanent : toujours actif dans tous les combats et non dissipable. C'est une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...), chacun avec sa cible ; les effets déclenchés gardent leur propre durée. La description est générée automatiquement. Les passifs sont référencés comme récompenses des nœuds de Feat Board."
+	config["header_tag"] = "Permanent"
 	config["new_defaults"] = {
 		"effects": [
 			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 1.0, "duration": 2},
 		],
 	}
 	config["fields"] = [
-		{"key": "cooldown", "label": "Cooldown", "type": "int", "min": 0, "max": 20, "default": 0, "suffix": " tours", "section": "Passif"},
 		{
 			"key": "effects",
 			"label": "Couples moment d'application + effet",
@@ -123,16 +123,17 @@ static func passive_page_spec() -> Dictionary:
 			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
 		},
 	]
-	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs : couples moment d'application + cible + effet, réordonnables et duplicables", 15, config, 440, "combat", "Combat", 10)
+	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs permanents : couples moment d'application + cible + effet, réordonnables et duplicables", 15, config, 440, "combat", "Combat", 10)
 
 
 static func status_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_STATUS, "Nouveau statut", "status", "Statuts")
 	config["hide_name"] = true
-	config["hint"] = "Créez un statut : noms et descriptions FR/EN, durée par défaut, empilement, phase de tick, effets déclaratifs et restrictions."
+	config["hint"] = "Créez un statut temporaire (dissipable, limité à une durée en tours ou en secondes) : noms et descriptions FR/EN, unité et durée par défaut, empilement, phase de tick, effets déclaratifs et restrictions."
 	config["new_defaults"] = {
 		"names": {"fr": "Nouveau statut", "en": "New status"},
 		"descriptions": {"fr": "", "en": ""},
+		"duration_unit": "turns",
 		"default_duration": 2,
 		"stacking": "refresh",
 		"max_stacks": 1,
@@ -146,7 +147,8 @@ static func status_page_spec() -> Dictionary:
 	config["fields"] = [
 		{"key": "names", "label": "Noms (FR / EN)", "type": "localized", "default": {"fr": "", "en": ""}, "section": "Général"},
 		{"key": "descriptions", "label": "Descriptions (FR / EN)", "type": "localized", "multiline": true, "default": {"fr": "", "en": ""}},
-		{"key": "default_duration", "label": "Durée par défaut (tours)", "type": "int", "min": 1, "max": 20, "default": 2, "suffix": " tours", "section": "Comportement"},
+		{"key": "duration_unit", "label": "Unité de durée", "type": "option", "choices": D.STATUS_DURATION_UNIT_CHOICES, "default": "turns", "section": "Comportement"},
+		{"key": "default_duration", "label": "Durée par défaut", "type": "float", "min": 1.0, "max": 20.0, "step": 1.0, "decimals": 0, "default": 2, "suffix": " tours"},
 		{"key": "stacking", "label": "Empilement", "type": "option", "choices": D.STATUS_STACKING_CHOICES, "default": "refresh"},
 		{"key": "max_stacks", "label": "Empilements max", "type": "int", "min": 1, "max": 10, "default": 1},
 		{"key": "tick_phase", "label": "Phase de tick", "type": "option", "choices": D.STATUS_TICK_PHASE_CHOICES, "default": "turn_end"},
@@ -172,7 +174,7 @@ static func status_page_spec() -> Dictionary:
 			"section": "Restrictions",
 		},
 	]
-	return _wrap(D.PAGE_STATUS, "Statuts", "Statuts : noms/descriptions FR/EN, durée, empilement, tick, effets déclaratifs et restrictions", 18, config, 440, "combat", "Combat", 10)
+	return _wrap(D.PAGE_STATUS, "Statuts", "Statuts temporaires : noms/descriptions FR/EN, durée en tours ou secondes, empilement, tick, effets déclaratifs et restrictions", 18, config, 440, "combat", "Combat", 10)
 
 
 static func species_page_spec() -> Dictionary:

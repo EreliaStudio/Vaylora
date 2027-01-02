@@ -96,7 +96,7 @@ func _run() -> void:
 	_check(pack.get_content_def("ability", "cinder_lash").get("range_shape", "") == "cone" and pack.get_content_def("ability", "light_pulse").get("range_shape", "") == "line" and pack.get_content_def("ability", "mend_aura").get("area_shape", "") == "circle", "starter attacks expose varied range shapes and area of effect")
 	var built_passive: Dictionary = pack.build_content("passive", "ember_instinct")
 	var passive_effects: Array = built_passive.get("effects", [])
-	_check(passive_effects.size() == 1 and str(passive_effects[0].get("timing", "")) == "on_damage_dealt" and str(passive_effects[0].get("type", "")) == "buff" and str(passive_effects[0].get("stat", "")) == "mp", "passive builder normalizes timing + effect pairs")
+	_check(passive_effects.size() == 1 and str(passive_effects[0].get("timing", "")) == "on_damage_dealt" and str(passive_effects[0].get("type", "")) == "buff" and str(passive_effects[0].get("stat", "")) == "mp" and bool(built_passive.get("permanent", false)) and not built_passive.has("cooldown"), "passive builder normalizes timing + effect pairs as permanent without cooldown")
 	var built_tide_ward: Dictionary = pack.build_content("passive", "tide_ward")
 	_check(str(passive_effects[0].get("target", "")) == "self" and str(built_tide_ward.get("effects", [])[0].get("target", "")) == "trigger_target" and not (built_attack.get("effects", [])[0] as Dictionary).has("target"), "passive builder normalizes effect targets (self / trigger target) while attacks stay target-agnostic")
 	_check(str(built_tide_ward.get("description", "")).contains("(sur la cible du déclencheur)") and str(built_tide_ward.get("descriptions", {}).get("en", "")).contains("(on the trigger target)") and not str(built_passive.get("description", "")).contains("(sur le porteur)"), "passive descriptions mention non-self effect targets in FR/EN")
@@ -120,11 +120,37 @@ func _run() -> void:
 	_check(VayloraDefs.attack_hits(6, 10, 15) and not VayloraDefs.attack_hits(6, 10, 16) and VayloraDefs.attack_hits(8, 26, 30) and not VayloraDefs.attack_hits(8, 26, 34) and not VayloraDefs.attack_hits(0, 0, 0), "deterministic hit rule: creature precision + attack precision must be strictly greater than target esquive (equality is dodged)")
 	_check(VayloraDefs.attack_hits(0, 0, 999, true) and not VayloraDefs.attack_hits(0, 0, 0, false, true) and not VayloraDefs.attack_hits(6, 10, 15, true, true) and not VayloraDefs.attack_hits(999, 999, 0, true, true), "max-precision attacks ignore Esquive while guaranteed-evasion (phantom) targets dodge every attack including max precision")
 	var built_burn: Dictionary = pack.build_content("status", "burn")
-	_check(built_burn.get("names", {}).get("fr", "") == "Brûlure" and built_burn.get("names", {}).get("en", "") == "Burn" and str(built_burn.get("descriptions", {}).get("en", "")).contains("magical") and int(built_burn.get("default_duration", 0)) == 2 and str(built_burn.get("tick_phase", "")) == "turn_end" and bool(built_burn.get("cleansable", false)) and (built_burn.get("effects", []) as Array).size() == 1 and str(built_burn["effects"][0].get("damage_type", "")) == "magical" and built_burn["effects"][0].get("ratios", null) == [], "status builder normalizes names/descriptions, mechanics and declarative effects")
+	_check(built_burn.get("names", {}).get("fr", "") == "Brûlure" and built_burn.get("names", {}).get("en", "") == "Burn" and str(built_burn.get("descriptions", {}).get("en", "")).contains("magical") and int(built_burn.get("default_duration", 0)) == 2 and str(built_burn.get("duration_unit", "")) == "turns" and str(built_burn.get("tick_phase", "")) == "turn_end" and bool(built_burn.get("cleansable", false)) and (built_burn.get("effects", []) as Array).size() == 1 and str(built_burn["effects"][0].get("damage_type", "")) == "magical" and built_burn["effects"][0].get("ratios", null) == [], "status builder normalizes names/descriptions, mechanics, duration unit and declarative effects")
 	var built_rooted: Dictionary = pack.build_content("status", "rooted")
 	_check(bool(built_rooted.get("restrictions", {}).get("prevents_move", false)) and not bool(built_rooted.get("restrictions", {}).get("prevents_action", true)) and (built_rooted.get("effects", []) as Array).is_empty(), "status builder exposes restriction flags")
 	var built_phantom: Dictionary = pack.build_content("status", "phantom")
 	_check(built_phantom.get("names", {}).get("fr", "") == "Fantomatique" and built_phantom.get("names", {}).get("en", "") == "Phantom" and bool(built_phantom.get("restrictions", {}).get("guaranteed_evasion", false)) and not bool(built_phantom.get("restrictions", {}).get("prevents_move", true)) and not bool(built_phantom.get("restrictions", {}).get("prevents_action", true)) and (built_phantom.get("effects", []) as Array).is_empty(), "phantom status exposes the guaranteed_evasion restriction flag")
+	pack.set_content_def("status", "test_seconds_status", {
+		"names": {"fr": "Voile", "en": "Veil"},
+		"descriptions": {"fr": "Voile temporaire.", "en": "Temporary veil."},
+		"duration_unit": "seconds", "default_duration": 12.5, "stacking": "refresh", "max_stacks": 1,
+		"tick_phase": "turn_end", "cleansable": true, "color": [0.5, 0.7, 1.0, 1.0], "icon": "",
+		"restrictions": {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false},
+		"effects": [
+			{"timing": "before_attack_received", "type": "shield", "power": 10, "ratios": [], "duration": 2.5, "duration_unit": "seconds"},
+		],
+	})
+	var built_seconds_status: Dictionary = pack.build_content("status", "test_seconds_status")
+	_check(pack.validate_content_entry("status", "test_seconds_status").is_empty() and str(built_seconds_status.get("duration_unit", "")) == "seconds" and is_equal_approx(float(built_seconds_status.get("default_duration", 0.0)), 12.5) and str(built_seconds_status["effects"][0].get("timing", "")) == "before_attack_received" and is_equal_approx(float(built_seconds_status["effects"][0].get("duration", 0.0)), 2.5) and str(built_seconds_status["effects"][0].get("duration_unit", "")) == "seconds" and VayloraDefs.is_choice(VayloraDefs.STATUS_EFFECT_TIMING_CHOICES, "before_attack_received"), "status builder accepts seconds duration, before-attack timing and timed effect units")
+	pack.delete_content("status", "test_seconds_status")
+	pack.set_content_def("ability", "test_seconds_attack", {
+		"name": "Secondes", "target_type": "enemy", "precision": 10, "range_shape": "single",
+		"area_shape": "none", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 2,
+		"line_of_sight": false, "cooldown": 0,
+		"effects": [
+			{"timing": "on_hit", "type": "status", "status_id": "burn", "duration": 2.5, "duration_unit": "seconds"},
+			{"timing": "on_hit", "type": "shield", "power": 10, "ratios": [], "duration": 1, "duration_unit": "seconds"},
+			{"timing": "on_hit", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 3, "duration_unit": "turns"},
+		],
+	})
+	var built_seconds_attack: Dictionary = pack.build_content("ability", "test_seconds_attack")
+	_check(pack.validate_content_entry("ability", "test_seconds_attack").is_empty() and is_equal_approx(float(built_seconds_attack["effects"][0].get("duration", 0.0)), 2.5) and str(built_seconds_attack["effects"][0].get("duration_unit", "")) == "seconds" and str(built_seconds_attack["effects"][1].get("duration_unit", "")) == "seconds" and str(built_seconds_attack["effects"][2].get("duration_unit", "")) == "turns" and int(built_seconds_attack["effects"][2].get("duration", 0)) == 3 and str(built_seconds_attack.get("description", "")) == "À l'impact : applique Brûlure pendant 2,5 secondes, accorde un bouclier de 10 points pendant 1 seconde, puis accorde +2 Force pendant 3 tours." and VayloraDefs.render_description(built_seconds_attack, "en", true) == "On hit: applies Burn for 2.5 seconds, grants a 10-point shield for 1 second, then grants +2 Force for 3 turns.", "attack builder and fr/en descriptions support seconds and turns duration units on timed effects")
+	pack.delete_content("ability", "test_seconds_attack")
 	_check(str(built_passive.get("description", "")) == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and str(built_passive.get("descriptions", {}).get("en", "")) == "After dealing damage: grants +1 MP for 1 turn.", "passive builder generates natural fr/en automatic descriptions")
 	_check(str(built_passive.get("description_formats", {}).get("fr", "")) == "Après avoir infligé des dégâts : accorde {modifier_0} MP pendant {duration_0} tour." and built_passive.get("description_params", {}).has("modifier_0") and built_passive.get("description_params", {}).has("duration_0") and not built_passive.get("description_params", {}).has("chance_0") and VayloraDefs.render_description(built_passive, "fr", false, {}) == str(built_passive.get("description", "")), "passive builder exposes description templates/params and renders fixed values identically in real mode")
 	var all_effect_summary := VayloraDefs.describe_effects([
@@ -376,7 +402,7 @@ func _run() -> void:
 		],
 	})
 	errs = pack.validate_content_entry("passive", "test_bad_passive")
-	_check(errs.size() >= 10 and _has_error(errs, "nom") and _has_error(errs, "cooldown") and _has_error(errs, "timing") and _has_error(errs, "cible d'effet invalide : bogus") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "ratios doit être une liste"), "passive validator rejects invalid timing/effect pairs, targets and cooldown")
+	_check(errs.size() >= 9 and _has_error(errs, "nom") and not _has_error(errs, "cooldown") and _has_error(errs, "timing") and _has_error(errs, "cible d'effet invalide : bogus") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "ratios doit être une liste"), "passive validator rejects invalid timing/effect pairs and targets while ignoring legacy cooldown")
 	pack.set_content_def("passive", "test_bad_passive", {
 		"name": "Valide", "cooldown": 1,
 		"effects": [
@@ -385,7 +411,8 @@ func _run() -> void:
 			{"timing": "on_spend_ap", "type": "gauge", "seconds": 1.0, "percent": 0.0},
 		],
 	})
-	_check(pack.validate_content_entry("passive", "test_bad_passive").is_empty(), "passive validator accepts timing + target + effect pairs and defaults missing target to self")
+	var built_valid_passive: Dictionary = pack.build_content("passive", "test_bad_passive")
+	_check(pack.validate_content_entry("passive", "test_bad_passive").is_empty() and bool(built_valid_passive.get("permanent", false)) and not built_valid_passive.has("cooldown"), "passive validator accepts timing + target + effect pairs, ignores legacy cooldown and the builder strips it (permanent true)")
 	pack.delete_content("passive", "test_bad_passive")
 
 	# Status (new content type)
@@ -414,6 +441,18 @@ func _run() -> void:
 	})
 	_check(pack.validate_content_entry("status", "test_bad_status").is_empty(), "status validator accepts a complete valid status definition")
 	pack.delete_content("status", "test_bad_status")
+	pack.set_content_def("status", "test_bad_status_seconds", {
+		"names": {"fr": "Test", "en": "Test"}, "descriptions": {"fr": "", "en": ""},
+		"duration_unit": "seconds", "default_duration": 0.05, "stacking": "refresh", "max_stacks": 1,
+		"tick_phase": "turn_end", "cleansable": true, "restrictions": {},
+		"effects": [
+			{"timing": "before_attack_received", "type": "shield", "power": 10, "ratios": [], "duration": 0.0, "duration_unit": "seconds"},
+			{"timing": "on_turn_start", "type": "buff", "stat": "force", "modifier": 1.0, "duration": 2, "duration_unit": "minutes"},
+		],
+	})
+	errs = pack.validate_content_entry("status", "test_bad_status_seconds")
+	_check(_has_error(errs, "durée par défaut doit être un nombre entre 0,1 et 999 secondes") and _has_error(errs, "durée du bouclier doit être un nombre entre 0,1 et 999 secondes") and _has_error(errs, "unité de durée invalide : minutes"), "status validator rejects invalid seconds durations and unknown effect duration units")
+	pack.delete_content("status", "test_bad_status_seconds")
 
 	# AI profile
 	pack.set_content_def("ai_profile", "test_bad_ai", {

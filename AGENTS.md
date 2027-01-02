@@ -58,13 +58,21 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   keys are ignored by validators and stripped by builders. AI target policies expose no
   `random` choice. Critical hits keep `crit_chance` / `crit_allowed`; no other application
   RNG is allowed. `Esquive`/`Précision` stats feed the deterministic hit rule above.
-- **Statuses** (`status` / `statuses/`) are editable content: `names`/`descriptions`
-  `{fr, en}`, `default_duration` 1–20, `stacking` refresh/stack/independent, `max_stacks`
+- **Statuses vs passives**: statuses (`status` / `statuses/`) are temporary and
+  dispellable (`cleansable`); passives (`passive` / `passives/`) are **permanent** (always
+  active in every combat, cannot be removed except special cases, no cooldown/duration on
+  the passive itself; builders expose `permanent: true` and strip legacy `cooldown`; the
+  Passifs header shows a `Permanent` tag). A passive's triggered effects keep their own
+  duration when timed.
+- **Statuses** (`status` / `statuses/`) are editable temporary content: `names`/`descriptions`
+  `{fr, en}`, `duration_unit` `turns` (default) or `seconds`, `default_duration` (integer
+  1–20 turns or number 0.1–999 seconds), `stacking` refresh/stack/independent, `max_stacks`
   1–10, `tick_phase` turn_start/turn_end, `cleansable`, optional color/icon, declarative
-  `effects` (status timings `STATUS_EFFECT_TIMING_CHOICES` incl. `on_apply`) and
-  `restrictions` flags (`prevents_move`, `prevents_action`, `guaranteed_evasion`).
-  Seeded `phantom` (FR « Fantomatique », EN « Phantom ») carries
-  `guaranteed_evasion: true` and no effects; status effects and capture `has_status`
+  `effects` (status timings `STATUS_EFFECT_TIMING_CHOICES` incl. `on_apply` and
+  `before_attack_received`) and `restrictions` flags (`prevents_move`, `prevents_action`,
+  `guaranteed_evasion`). Timed effects (`status`, `shield`, `buff`, `debuff`) carry their own
+  `duration_unit` (`turns`/`seconds`). Seeded `phantom` (FR « Fantomatique », EN « Phantom »)
+  carries `guaranteed_evasion: true` and no effects; status effects and capture `has_status`
   conditions require existing status ids.
 - **Species** capture conditions are all required (AND); `damaged_by_element` is replaced by
   `damaged_by_damage_type` (`physical`/`magical`). The Feat Board lives inside the
@@ -125,8 +133,9 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - **Attacks** (`ability`) are presented as **Attaques**: targeting fields `target_type`,
   `range_shape` (single/line/diagonal/circle/cone/cross), `range_min/max`, `line_of_sight`,
   `area_shape` (none/circle/line/diagonal/cone/cross) + `area_radius`, AP/cooldown, and an
-  ordered `effects` list. There is no element field. **Passives** (`passive`) are a list of
-  `timing + effect` pairs (cooldown + effects). Every effect carries `timing` from
+  ordered `effects` list. There is no element field. **Passives** (`passive`) are permanent
+  and a list of `timing + target + effect` pairs (no cooldown; legacy `cooldown` is ignored
+  and stripped). Every effect carries `timing` from
   `EFFECT_TIMING_CHOICES` (turn start/end, spend AP/MP, attack cast/received, cast/hit,
   damage dealt/taken, heal, status, enemy KO, ally damaged, low HP, capture ready) and a type
   (`damage`, `heal`, `status`, `gauge`, `shield`, `buff`, `debuff`, `push`, `pull`, `swap`,
@@ -161,7 +170,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 155 content assertions, 366 creator assertions, starter validation, main smoke,
+  (import, 158 content assertions, 377 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

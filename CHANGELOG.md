@@ -2,6 +2,25 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.3.0] — 2027-01-02
+
+- **Parameterizable automatic descriptions (format templates + params)**:
+  - Attack/passive automatic descriptions are now generated as localized format templates
+    with `{key}` placeholders (`description_formats: {fr, en}`) plus per-value descriptors
+    (`description_params`). Scaled values (damage/heal/shield base + ratios) are `kind:
+    "scaled"` (`base`, `ratios`, `damage_type`, localized formula text); fixed numbers
+    (durations, chances, gauge seconds/percent, modifiers, distances, cleanse counts, hits)
+    are `kind: "fixed"` with `value` + localized text.
+  - `description` / `descriptions` remain the formula-rendered text (e.g. `inflige (30 +
+    100 % de la Puissance) dégâts magiques`) and the creator displays that formula only, as
+    requested. The single template can be rendered with real values in the future runtime:
+    `VayloraDefs.render_description(data, locale, use_formula = false, stats)` computes
+    `base + Σ(ratio × stat)` rounded from caster stats; `format_description` and
+    `description_data` expose the primitive helpers.
+  - Attack and passive builders, seed content and the creator's live description sync all
+    store templates + params alongside descriptions.
+- Tests: content **145**, creator **362** → **507 assertions** green. Starter pack **1.4.0**.
+
 ## [0.2.1] — 2027-01-02
 
 - **Attaques page inline layout**:

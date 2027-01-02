@@ -566,8 +566,12 @@ func _auto_description_fallback() -> String:
 	return str(field.get("default_timing", "on_turn_start" if content_type == D.TYPE_PASSIVE else "on_hit"))
 
 
+func _auto_description_data_for(data: Dictionary) -> Dictionary:
+	return D.description_data(data.get("effects", []), _auto_description_fallback(), D.localized_status_labels(pack))
+
+
 func _auto_descriptions_for(data: Dictionary) -> Dictionary:
-	return D.localized_descriptions(data.get("effects", []), _auto_description_fallback(), D.localized_status_labels(pack))
+	return _auto_description_data_for(data).get("descriptions", {})
 
 
 func _auto_description_for(data: Dictionary, locale: String = "") -> String:
@@ -584,12 +588,16 @@ func _sync_auto_description_data() -> void:
 	var data := pack.get_content_def(content_type, _selected_id)
 	if data.is_empty():
 		return
-	var descriptions := _auto_descriptions_for(data)
+	var description_data := _auto_description_data_for(data)
+	var descriptions: Dictionary = description_data.get("descriptions", {})
+	var formats: Dictionary = description_data.get("formats", {})
+	var params: Dictionary = description_data.get("params", {})
 	var changed := false
-	var existing = data.get("descriptions", null)
-	if not (existing is Dictionary) or existing != descriptions:
-		data["descriptions"] = descriptions
-		changed = true
+	for key_and_value in [["descriptions", descriptions], ["description_formats", formats], ["description_params", params]]:
+		var existing = data.get(key_and_value[0], null)
+		if not (existing is Dictionary) or existing != key_and_value[1]:
+			data[key_and_value[0]] = key_and_value[1]
+			changed = true
 	var default_text := str(descriptions.get(D.I18n.DEFAULT_LOCALE, ""))
 	if str(data.get("description", "")) != default_text:
 		data["description"] = default_text

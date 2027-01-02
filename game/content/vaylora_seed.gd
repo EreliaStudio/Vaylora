@@ -131,7 +131,11 @@ static func _seed_passives(pack: VoxelContentPack) -> void:
 	}
 	var status_labels := D.localized_status_labels(pack)
 	for id in defs:
-		defs[id]["description"] = D.describe_effects(defs[id].get("effects", []), "on_turn_start", "fr", status_labels)
+		var desc_data := D.description_data(defs[id].get("effects", []), "on_turn_start", status_labels)
+		defs[id]["descriptions"] = desc_data.get("descriptions", {})
+		defs[id]["description"] = str((desc_data.get("descriptions", {}) as Dictionary).get("fr", ""))
+		defs[id]["description_formats"] = desc_data.get("formats", {})
+		defs[id]["description_params"] = desc_data.get("params", {})
 		pack.set_content_def(D.TYPE_PASSIVE, id, defs[id])
 
 
@@ -321,7 +325,11 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 	}
 	var status_labels := D.localized_status_labels(pack)
 	for id in defs:
-		defs[id]["description"] = D.describe_effects(defs[id].get("effects", []), "on_hit", "fr", status_labels)
+		var desc_data := D.description_data(defs[id].get("effects", []), "on_hit", status_labels)
+		defs[id]["descriptions"] = desc_data.get("descriptions", {})
+		defs[id]["description"] = str((desc_data.get("descriptions", {}) as Dictionary).get("fr", ""))
+		defs[id]["description_formats"] = desc_data.get("formats", {})
+		defs[id]["description_params"] = desc_data.get("params", {})
 		pack.set_content_def(D.TYPE_ABILITY, id, defs[id])
 
 

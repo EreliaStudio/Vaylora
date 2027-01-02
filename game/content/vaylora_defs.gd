@@ -424,6 +424,24 @@ static func localized_descriptions(effects, fallback_timing: String = "on_hit", 
 	return I18n.localized_descriptions(effects, fallback_timing, status_labels)
 
 
+## Returns {"formats": {fr, en} templates with {key} placeholders, "params": descriptors,
+## "descriptions": {fr, en} formula-rendered defaults}.
+static func description_data(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}) -> Dictionary:
+	return I18n.description_data(effects, fallback_timing, status_labels)
+
+
+## Replaces {key} placeholders from a template: formula text when `use_formula` is true,
+## otherwise computed scaled values using caster `stats`.
+static func format_description(template: String, params: Dictionary, locale: String = "fr", use_formula: bool = true, stats: Dictionary = {}) -> String:
+	return I18n.format_description(template, params, locale, use_formula, stats)
+
+
+## Renders a built/content dictionary with description_formats + description_params
+## (fallback descriptions/description). Runtime passes actual caster stats with use_formula = false.
+static func render_description(data: Dictionary, locale: String = "fr", use_formula: bool = true, stats: Dictionary = {}) -> String:
+	return I18n.render_description(data, locale, use_formula, stats)
+
+
 static func locale_label(locale: String) -> String:
 	return I18n.locale_label(locale)
 

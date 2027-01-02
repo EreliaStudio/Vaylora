@@ -126,12 +126,15 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 static func build_ability(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var raw_effects = data.get("effects", null) if data.has("effects") else _legacy_ability_effects(data)
 	var normalized_effects := _normalize_effects(raw_effects)
-	var descriptions := D.localized_descriptions(normalized_effects, "on_hit", D.localized_status_labels(pack))
+	var description_data := D.description_data(normalized_effects, "on_hit", D.localized_status_labels(pack))
+	var descriptions: Dictionary = description_data.get("descriptions", {})
 	var result := {
 		"id": id,
 		"name": str(data.get("name", id)),
 		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
 		"descriptions": descriptions,
+		"description_formats": description_data.get("formats", {}),
+		"description_params": description_data.get("params", {}),
 		"target_type": str(data.get("target_type", "enemy")),
 		"range_shape": str(data.get("range_shape", data.get("pattern", "single"))),
 		"ap_cost": _int(data.get("ap_cost", 1), 1),
@@ -148,12 +151,15 @@ static func build_ability(pack: VoxelContentPack, id: String, data: Dictionary) 
 
 static func build_passive(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start", true)
-	var descriptions := D.localized_descriptions(normalized_effects, "on_turn_start", D.localized_status_labels(pack))
+	var description_data := D.description_data(normalized_effects, "on_turn_start", D.localized_status_labels(pack))
+	var descriptions: Dictionary = description_data.get("descriptions", {})
 	return {
 		"id": id,
 		"name": str(data.get("name", id)),
 		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
 		"descriptions": descriptions,
+		"description_formats": description_data.get("formats", {}),
+		"description_params": description_data.get("params", {}),
 		"cooldown": _int(data.get("cooldown", 0)),
 		"effects": normalized_effects,
 	}

@@ -3,6 +3,11 @@ extends RefCounted
 ## Localized automatic descriptions for attacks and passives. Self-contained (no VayloraDefs
 ## import) so VayloraDefs/builders/pages can all delegate here without cycles.
 ## Supported locales: fr (default) and en.
+##
+## Descriptions are generated as localized format templates with `{key}` placeholders (one
+## per value) plus parameter descriptors (`description_params`). Rendering can either insert
+## formula text (creator default, e.g. "(30 + 100 % de la Puissance)") or compute real values
+## from caster stats for the future runtime (`use_formula = false` + stats dictionary).
 
 const LOCALES := ["fr", "en"]
 const DEFAULT_LOCALE := "fr"
@@ -142,37 +147,6 @@ static func _ratio_stat_phrase(stat_id: String, locale: String) -> String:
 	return str(stat_label(stat_id, locale))
 
 
-## Appends " + 100 % de la Force" style ratio bonuses (multiple stats allowed).
-static func _ratios_suffix(effect: Dictionary, locale: String) -> String:
-	var ratios = effect.get("ratios", null)
-	if ratios is Array and not (ratios as Array).is_empty():
-		var parts: Array = []
-		for ratio_variant in ratios:
-			if not (ratio_variant is Dictionary):
-				continue
-			var ratio: Dictionary = ratio_variant
-			var stat_id := str(ratio.get("stat", ""))
-			if stat_id == "":
-				continue
-			var value := float(ratio.get("ratio", 0.0))
-			var percent_text := _format_abs(value, locale) + ("%" if locale == "en" else " %")
-			if locale == "en":
-				parts.append("%s %s" % [percent_text, stat_label(stat_id, locale)])
-			else:
-				parts.append("%s de %s" % [percent_text, _ratio_stat_phrase(stat_id, locale)])
-		if not parts.is_empty():
-			return " + " + " + ".join(parts)
-	# Legacy single scaling_stat fallback: 100% scaling on the mapped stat.
-	var scaling_id := str(effect.get("scaling_stat", "none"))
-	if scaling_id == "" or scaling_id == "none":
-		return ""
-	if scaling_id == "attack":
-		scaling_id = "force"
-	if locale == "en":
-		return " + 100%% %s" % stat_label(scaling_id, locale)
-	return " + 100 %% de %s" % _ratio_stat_phrase(scaling_id, locale)
-
-
 static func _status_display_label(status_id: String, code: String, status_labels: Dictionary) -> String:
 	if status_labels is Dictionary:
 		var locale_map = status_labels.get(code, {})
@@ -214,6 +188,10 @@ static func _counted(count: int, singular: String, plural: String) -> String:
 	return "%d %s" % [count, singular if absi(count) == 1 else plural]
 
 
+static func _counted_template(token: String, count: int, singular: String, plural: String) -> String:
+	return "%s %s" % [token, singular if absi(count) == 1 else plural]
+
+
 static func _chance_suffix(chance: int, locale: String) -> String:
 	if chance >= 100:
 		return ""
@@ -242,70 +220,142 @@ static func _target_suffix(target: String, locale: String) -> String:
 	return ""
 
 
-## Builds the natural localized description of one effect (lowercase phrase, no period).
-static func describe_effect(effect: Dictionary, locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> String:
-	var phrase := _describe_effect_body(effect, locale, status_labels)
-	var target := str(effect.get("target", "self"))
-	if effect.has("target") and target != "" and target != "self":
-		phrase += _target_suffix(target, normalize_locale(locale))
-	return phrase
+static func _normalize_damage_type_id(raw) -> String:
+	var damage_type := str(raw)
+	if damage_type == "physical" or damage_type == "magical":
+		return damage_type
+	if damage_type == "elemental" or damage_type == "true":
+		return "magical"
+	return "physical"
 
 
-static func _describe_effect_body(effect: Dictionary, locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> String:
-	var code := normalize_locale(locale)
+static func _register_fixed_param(params: Dictionary, key: String, value, locale: String, text: String) -> String:
+	var param := {"kind": "fixed", "value": value}
+	param["formula_" + locale] = text
+	params[key] = param
+	return "{%s}" % key
+
+
+static func _register_scaled_param(params: Dictionary, key: String, effect: Dictionary, locale: String) -> String:
+	var effect_type := str(effect.get("type", "damage"))
+	var base := int(round(float(effect.get("power", 1))))
+	var ratios_array: Array = []
+	var ratio_parts: Array = []
+	if effect.get("ratios") is Array:
+		for ratio_variant in effect.get("ratios", []):
+			if not (ratio_variant is Dictionary):
+				continue
+			var ratio: Dictionary = ratio_variant
+			var stat_id := str(ratio.get("stat", ""))
+			if stat_id == "attack":
+				stat_id = "force"
+			if stat_id == "":
+				continue
+			var ratio_value := float(ratio.get("ratio", 0.0))
+			ratios_array.append({"stat": stat_id, "ratio": ratio_value})
+			var percent_text := _format_abs(ratio_value, locale) + ("%" if locale == "en" else " %")
+			if locale == "en":
+				ratio_parts.append("%s %s" % [percent_text, stat_label(stat_id, locale)])
+			else:
+				ratio_parts.append("%s de %s" % [percent_text, _ratio_stat_phrase(stat_id, locale)])
+	else:
+		# Legacy single scaling_stat fallback: 100% scaling on the mapped stat.
+		var scaling_id := str(effect.get("scaling_stat", "none"))
+		if scaling_id != "" and scaling_id != "none":
+			if scaling_id == "attack":
+				scaling_id = "force"
+			ratios_array.append({"stat": scaling_id, "ratio": 100.0})
+			var percent_text := "100%" if locale == "en" else "100 %"
+			if locale == "en":
+				ratio_parts.append("%s %s" % [percent_text, stat_label(scaling_id, locale)])
+			else:
+				ratio_parts.append("%s de %s" % [percent_text, _ratio_stat_phrase(scaling_id, locale)])
+	var base_text := _format_abs(float(base), locale)
+	var formula := base_text
+	if not ratio_parts.is_empty():
+		formula = "(%s + %s)" % [base_text, " + ".join(ratio_parts)]
+	var param := {
+		"kind": "scaled",
+		"base": base,
+		"ratios": ratios_array,
+		"effect_type": effect_type,
+		"formula_" + locale: formula,
+	}
+	if effect_type == "damage":
+		param["damage_type"] = _normalize_damage_type_id(effect.get("damage_type", "physical"))
+	params[key] = param
+	return "{%s}" % key
+
+
+static func _duration_template(params: Dictionary, index: int, duration: int, code: String) -> String:
+	var token := _register_fixed_param(params, "duration_%d" % index, duration, code, str(duration))
+	if code == "en":
+		return _counted_template(token, duration, "turn", "turns")
+	return _counted_template(token, duration, "tour", "tours")
+
+
+static func _chance_suffix_template(params: Dictionary, index: int, chance: int, code: String) -> String:
+	if chance >= 100:
+		return ""
+	var token := _register_fixed_param(params, "chance_%d" % index, chance, code, str(chance))
+	if code == "en":
+		return " (%s%% chance)" % token
+	return " (%s %% de chance)" % token
+
+
+## Builds the localized format template of one effect (lowercase phrase, no period) and
+## registers each displayed value as a parameter placeholder.
+static func _describe_effect_template(effect: Dictionary, code: String, status_labels: Dictionary, index: int, params: Dictionary) -> String:
 	var english := code == "en"
 	var effect_type := str(effect.get("type", ""))
 	match effect_type:
 		"damage":
-			var damage_type_id := str(effect.get("damage_type", "physical"))
-			if damage_type_id == "elemental" or damage_type_id == "true":
-				damage_type_id = "magical"
+			var damage_type_id := _normalize_damage_type_id(effect.get("damage_type", "physical"))
 			var damage_label := str((DAMAGE_TYPE_LABELS.get(code, {}) as Dictionary).get(damage_type_id, damage_type_id))
-			var power_text := "%d" % int(round(float(effect.get("power", 1))))
-			var phrase := ("deals %s %s damage" if english else "inflige %s dégâts %s") % [power_text, damage_label]
-			phrase += _ratios_suffix(effect, code)
+			var power_token := _register_scaled_param(params, "damage_%d" % index, effect, code)
+			var phrase := ("deals %s %s damage" if english else "inflige %s dégâts %s") % [power_token, damage_label]
 			var details: Array = []
 			var hits := int(round(float(effect.get("hits", 1))))
 			if hits > 1:
-				details.append(("%d hits" if english else "en %d coups") % hits)
+				var hits_token := _register_fixed_param(params, "hits_%d" % index, hits, code, str(hits))
+				details.append(("%s hits" if english else "en %s coups") % hits_token)
 			if not bool(effect.get("crit_allowed", true)):
 				details.append("no crits" if english else "sans critique")
 			if not details.is_empty():
 				phrase += " (%s)" % ", ".join(details)
 			return phrase
 		"heal":
-			var heal_power_text := "%d" % int(round(float(effect.get("power", 1))))
-			var heal_phrase := ("restores %s HP" if english else "soigne %s PV") % heal_power_text
-			heal_phrase += _ratios_suffix(effect, code)
-			return heal_phrase
+			var heal_token := _register_scaled_param(params, "heal_%d" % index, effect, code)
+			return ("restores %s HP" if english else "soigne %s PV") % heal_token
 		"status":
 			var duration := int(round(float(effect.get("duration", 1))))
 			var chance := int(round(float(effect.get("chance", 100))))
-			var duration_text := _counted(duration, "turn", "turns") if english else _counted(duration, "tour", "tours")
+			var duration_text := _duration_template(params, index, duration, code)
 			var label := _status_display_label(str(effect.get("status_id", "")), code, status_labels)
+			var chance_suffix := _chance_suffix_template(params, index, chance, code)
 			if english:
-				return "applies %s for %s%s" % [label, duration_text, _chance_suffix(chance, code)]
-			return "applique %s pendant %s%s" % [label, duration_text, _chance_suffix(chance, code)]
+				return "applies %s for %s%s" % [label, duration_text, chance_suffix]
+			return "applique %s pendant %s%s" % [label, duration_text, chance_suffix]
 		"gauge":
 			var seconds := float(effect.get("seconds", 0.0))
 			var percent := float(effect.get("percent", 0.0))
 			var has_seconds := not is_zero_approx(seconds)
 			var has_percent := not is_zero_approx(percent)
 			if has_seconds and has_percent and seconds * percent > 0.0:
-				var seconds_text := _format_abs(seconds, code) + " s"
-				var percent_text := _format_abs(percent, code) + ("%" if english else " %")
+				var seconds_token := _register_fixed_param(params, "seconds_%d" % index, seconds, code, _format_abs(seconds, code) + " s")
+				var percent_token := _register_fixed_param(params, "percent_%d" % index, percent, code, _format_abs(percent, code) + ("%" if english else " %"))
 				if english:
 					if seconds > 0.0:
-						return "speeds up the readiness gauge by %s and %s" % [seconds_text, percent_text]
-					return "slows the readiness gauge by %s and %s" % [seconds_text, percent_text]
+						return "speeds up the readiness gauge by %s and %s" % [seconds_token, percent_token]
+					return "slows the readiness gauge by %s and %s" % [seconds_token, percent_token]
 				if seconds > 0.0:
-					return "accélère la jauge de readiness de %s et %s" % [seconds_text, percent_text]
-				return "retarde la jauge de readiness de %s et %s" % [seconds_text, percent_text]
+					return "accélère la jauge de readiness de %s et %s" % [seconds_token, percent_token]
+				return "retarde la jauge de readiness de %s et %s" % [seconds_token, percent_token]
 			var parts: Array = []
 			if has_seconds:
-				parts.append(_format_signed(seconds, code) + " s")
+				parts.append(_register_fixed_param(params, "seconds_%d" % index, seconds, code, _format_signed(seconds, code) + " s"))
 			if has_percent:
-				parts.append(_format_signed(percent, code) + ("%" if english else " %"))
+				parts.append(_register_fixed_param(params, "percent_%d" % index, percent, code, _format_signed(percent, code) + ("%" if english else " %")))
 			if parts.is_empty():
 				parts.append("0 s")
 			var joined := ", ".join(parts)
@@ -313,50 +363,60 @@ static func _describe_effect_body(effect: Dictionary, locale: String = DEFAULT_L
 				return "shifts the readiness gauge (%s)" % joined
 			return "modifie la jauge de readiness (%s)" % joined
 		"shield":
-			var shield_power := int(round(float(effect.get("power", 1))))
+			var shield_power_token := _register_scaled_param(params, "shield_%d" % index, effect, code)
 			var shield_duration := int(round(float(effect.get("duration", 2))))
-			var shield_ratios := _ratios_suffix(effect, code)
+			var shield_duration_text := _duration_template(params, index, shield_duration, code)
 			if english:
-				return "grants a %d-point shield%s for %s" % [shield_power, shield_ratios, _counted(shield_duration, "turn", "turns")]
-			return "accorde un bouclier de %d points%s pendant %s" % [shield_power, shield_ratios, _counted(shield_duration, "tour", "tours")]
+				return "grants a %s-point shield for %s" % [shield_power_token, shield_duration_text]
+			return "accorde un bouclier de %s points pendant %s" % [shield_power_token, shield_duration_text]
 		"buff", "debuff":
 			var modifier_value := float(effect.get("modifier", 0.0))
 			var stat_id := str(effect.get("stat", "hp"))
 			var buff_duration := int(round(float(effect.get("duration", 2))))
 			var buff_chance := int(round(float(effect.get("chance", 100))))
 			var is_crit_stat := stat_id == "crit_chance"
+			var duration_text := _duration_template(params, index, buff_duration, code)
+			var chance_suffix := _chance_suffix_template(params, index, buff_chance, code)
+			var modifier_key := "modifier_%d" % index
 			if english:
 				if modifier_value < 0.0:
+					var abs_token := _register_fixed_param(params, modifier_key, modifier_value, code, _format_abs(modifier_value, code))
 					if is_crit_stat:
-						return "reduces Crit Chance by %s%% for %s%s" % [_format_abs(modifier_value, code), _counted(buff_duration, "turn", "turns"), _chance_suffix(buff_chance, code)]
-					return "reduces %s by %s for %s%s" % [stat_label(stat_id, code), _format_abs(modifier_value, code), _counted(buff_duration, "turn", "turns"), _chance_suffix(buff_chance, code)]
+						return "reduces Crit Chance by %s%% for %s%s" % [abs_token, duration_text, chance_suffix]
+					return "reduces %s by %s for %s%s" % [stat_label(stat_id, code), abs_token, duration_text, chance_suffix]
+				var signed_token := _register_fixed_param(params, modifier_key, modifier_value, code, _format_signed(modifier_value, code))
 				if is_crit_stat:
-					return "grants %s%% Crit Chance for %s%s" % [_format_signed(modifier_value, code), _counted(buff_duration, "turn", "turns"), _chance_suffix(buff_chance, code)]
-				return "grants %s %s for %s%s" % [_format_signed(modifier_value, code), stat_label(stat_id, code), _counted(buff_duration, "turn", "turns"), _chance_suffix(buff_chance, code)]
+					return "grants %s%% Crit Chance for %s%s" % [signed_token, duration_text, chance_suffix]
+				return "grants %s %s for %s%s" % [signed_token, stat_label(stat_id, code), duration_text, chance_suffix]
 			if modifier_value < 0.0:
+				var fr_abs_token := _register_fixed_param(params, modifier_key, modifier_value, code, _format_abs(modifier_value, code))
 				if is_crit_stat:
-					return "réduit la Chance de critique de %s %% pendant %s%s" % [_format_abs(modifier_value, code), _counted(buff_duration, "tour", "tours"), _chance_suffix(buff_chance, code)]
-				return "réduit %s de %s pendant %s%s" % [_stat_with_article(stat_id, code), _format_abs(modifier_value, code), _counted(buff_duration, "tour", "tours"), _chance_suffix(buff_chance, code)]
+					return "réduit la Chance de critique de %s %% pendant %s%s" % [fr_abs_token, duration_text, chance_suffix]
+				return "réduit %s de %s pendant %s%s" % [_stat_with_article(stat_id, code), fr_abs_token, duration_text, chance_suffix]
+			var fr_signed_token := _register_fixed_param(params, modifier_key, modifier_value, code, _format_signed(modifier_value, code))
 			if is_crit_stat:
-				return "accorde %s %% de Chance de critique pendant %s%s" % [_format_signed(modifier_value, code), _counted(buff_duration, "tour", "tours"), _chance_suffix(buff_chance, code)]
-			return "accorde %s %s pendant %s%s" % [_format_signed(modifier_value, code), stat_label(stat_id, code), _counted(buff_duration, "tour", "tours"), _chance_suffix(buff_chance, code)]
+				return "accorde %s %% de Chance de critique pendant %s%s" % [fr_signed_token, duration_text, chance_suffix]
+			return "accorde %s %s pendant %s%s" % [fr_signed_token, stat_label(stat_id, code), duration_text, chance_suffix]
 		"push":
 			var push_distance := int(round(float(effect.get("distance", 1))))
+			var push_token := _register_fixed_param(params, "distance_%d" % index, push_distance, code, str(push_distance))
 			if english:
-				return "pushes the target %s away" % _counted(push_distance, "tile", "tiles")
-			return "repousse la cible de %s" % _counted(push_distance, "tuile", "tuiles")
+				return "pushes the target %s away" % _counted_template(push_token, push_distance, "tile", "tiles")
+			return "repousse la cible de %s" % _counted_template(push_token, push_distance, "tuile", "tuiles")
 		"pull":
 			var pull_distance := int(round(float(effect.get("distance", 1))))
+			var pull_token := _register_fixed_param(params, "distance_%d" % index, pull_distance, code, str(pull_distance))
 			if english:
-				return "pulls the target %s closer" % _counted(pull_distance, "tile", "tiles")
-			return "attire la cible de %s" % _counted(pull_distance, "tuile", "tuiles")
+				return "pulls the target %s closer" % _counted_template(pull_token, pull_distance, "tile", "tiles")
+			return "attire la cible de %s" % _counted_template(pull_token, pull_distance, "tuile", "tuiles")
 		"swap":
 			return "swaps positions with the target" if english else "échange sa position avec celle de la cible"
 		"cleanse":
 			var count := int(round(float(effect.get("count", 1))))
+			var count_token := _register_fixed_param(params, "count_%d" % index, count, code, str(count))
 			if english:
-				return "cleanses %s" % _counted(count, "status", "statuses")
-			return "dissipe %s" % _counted(count, "statut", "statuts")
+				return "cleanses %s" % _counted_template(count_token, count, "status", "statuses")
+			return "dissipe %s" % _counted_template(count_token, count, "statut", "statuts")
 	return ("applies the %s effect" if english else "applique l'effet %s") % (effect_type if effect_type != "" else ("unknown" if english else "inconnu"))
 
 
@@ -399,14 +459,25 @@ static func _join_sequence(parts: Array, locale: String) -> String:
 	return "%s%s%s" % [", ".join(leading), glue, str(parts[parts.size() - 1])]
 
 
-## Builds the natural localized description by grouping consecutive effects that share the
-## same application timing into one sentence per timing group.
-static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> String:
+## Builds the localized description template of one effect (lowercase phrase, no period).
+static func describe_effect_template(effect: Dictionary, locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> Dictionary:
 	var code := normalize_locale(locale)
+	var params: Dictionary = {}
+	var phrase := _describe_effect_template(effect, code, status_labels, 0, params)
+	var target := str(effect.get("target", "self"))
+	if effect.has("target") and target != "" and target != "self":
+		phrase += _target_suffix(target, code)
+	return {"template": phrase, "params": params}
+
+
+static func _build_locale_data(effects, fallback_timing: String, locale: String, status_labels: Dictionary) -> Dictionary:
+	var code := normalize_locale(locale)
+	var params: Dictionary = {}
 	if not (effects is Array) or (effects as Array).is_empty():
-		return "No effects." if code == "en" else "Aucun effet."
+		return {"template": "No effects." if code == "en" else "Aucun effet.", "params": params}
 	var groups: Array = []
-	for effect_variant in effects:
+	for effect_index in (effects as Array).size():
+		var effect_variant = effects[effect_index]
 		if not (effect_variant is Dictionary):
 			continue
 		var effect: Dictionary = effect_variant
@@ -415,24 +486,110 @@ static func describe_effects(effects, fallback_timing: String = "on_hit", locale
 			timing = fallback_timing
 		if groups.is_empty() or str(groups[groups.size() - 1]["timing"]) != timing:
 			groups.append({"timing": timing, "effects": []})
-		(groups[groups.size() - 1]["effects"] as Array).append(effect)
+		(groups[groups.size() - 1]["effects"] as Array).append({"effect": effect, "index": effect_index})
 	var sentences: Array = []
 	for group_variant in groups:
 		var group: Dictionary = group_variant
 		var phrases: Array = []
-		for effect_variant in group["effects"]:
-			phrases.append(_lower_first(describe_effect(effect_variant, code, status_labels)))
+		for item_variant in group["effects"]:
+			var item: Dictionary = item_variant
+			var effect: Dictionary = item["effect"]
+			var phrase := _describe_effect_template(effect, code, status_labels, int(item["index"]), params)
+			var target := str(effect.get("target", "self"))
+			if effect.has("target") and target != "" and target != "self":
+				phrase += _target_suffix(target, code)
+			phrases.append(_lower_first(phrase))
 		if phrases.is_empty():
 			continue
 		var body := _join_sequence(phrases, code)
 		sentences.append("%s: %s." % [timing_label(str(group["timing"]), code), body] if code == "en" else "%s : %s." % [timing_label(str(group["timing"]), code), body])
 	if sentences.is_empty():
-		return "No effects." if code == "en" else "Aucun effet."
-	return " ".join(sentences)
+		return {"template": "No effects." if code == "en" else "Aucun effet.", "params": params}
+	return {"template": " ".join(sentences), "params": params}
+
+
+## Generates localized description templates, parameters and formula-rendered descriptions.
+## Returns {"formats": {fr, en}, "params": {key: descriptor}, "descriptions": {fr, en}}.
+static func description_data(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}) -> Dictionary:
+	var formats: Dictionary = {}
+	var params: Dictionary = {}
+	for locale in LOCALES:
+		var locale_result := _build_locale_data(effects, fallback_timing, locale, status_labels)
+		formats[locale] = str(locale_result.get("template", ""))
+		var locale_params: Dictionary = locale_result.get("params", {})
+		for key_variant in locale_params.keys():
+			var key := str(key_variant)
+			var source: Dictionary = locale_params[key_variant]
+			if not params.has(key):
+				params[key] = source.duplicate(true)
+			else:
+				(params[key] as Dictionary)["formula_" + locale] = str(source.get("formula_" + locale, ""))
+	var descriptions: Dictionary = {}
+	for locale in LOCALES:
+		descriptions[locale] = format_description(str(formats.get(locale, "")), params, locale, true, {})
+	return {"formats": formats, "params": params, "descriptions": descriptions}
+
+
+## Replaces `{key}` placeholders in a description template. `use_formula = true` inserts the
+## creator formula text; `use_formula = false` computes scaled values from caster `stats`
+## (Force, Puissance, ...) while fixed values keep their text.
+static func format_description(template: String, params: Dictionary, locale: String = DEFAULT_LOCALE, use_formula: bool = true, stats: Dictionary = {}) -> String:
+	var code := normalize_locale(locale)
+	var result := template
+	for key_variant in params.keys():
+		var key := str(key_variant)
+		var param = params[key_variant]
+		if not (param is Dictionary):
+			continue
+		var descriptor: Dictionary = param
+		var replacement := ""
+		var kind := str(descriptor.get("kind", "fixed"))
+		if use_formula or kind != "scaled":
+			replacement = str(descriptor.get("formula_" + code, descriptor.get("formula_fr", descriptor.get("formula_en", ""))))
+		else:
+			var total := float(descriptor.get("base", 0.0))
+			var ratios = descriptor.get("ratios", [])
+			if ratios is Array:
+				for ratio_variant in ratios:
+					if not (ratio_variant is Dictionary):
+						continue
+					var stat_id := str((ratio_variant as Dictionary).get("stat", ""))
+					total += float((ratio_variant as Dictionary).get("ratio", 0.0)) / 100.0 * float(stats.get(stat_id, 0.0))
+			replacement = _format_abs(float(int(round(total))), code)
+		result = result.replace("{%s}" % key, replacement)
+	return result
+
+
+## Renders a built/content dictionary carrying `description_formats` + `description_params`
+## (falls back to `descriptions` / `description`). Use `use_formula = true` for the creator;
+## runtime passes the actual caster stats with `use_formula = false`.
+static func render_description(data: Dictionary, locale: String = DEFAULT_LOCALE, use_formula: bool = true, stats: Dictionary = {}) -> String:
+	var code := normalize_locale(locale)
+	var formats = data.get("description_formats", null)
+	if formats is Dictionary and (formats as Dictionary).has(code):
+		var params = data.get("description_params", {})
+		if params is Dictionary:
+			return format_description(str((formats as Dictionary)[code]), params, code, use_formula, stats)
+	var descriptions = data.get("descriptions", null)
+	if descriptions is Dictionary and (descriptions as Dictionary).has(code):
+		return str((descriptions as Dictionary)[code])
+	return str(data.get("description", ""))
+
+
+## Builds the formula description of one effect (lowercase phrase, no period).
+static func describe_effect(effect: Dictionary, locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> String:
+	var code := normalize_locale(locale)
+	var data := describe_effect_template(effect, code, status_labels)
+	return format_description(str(data.get("template", "")), data.get("params", {}), code, true, {})
+
+
+## Builds the natural localized formula description by grouping consecutive effects that share
+## the same application timing into one sentence per timing group.
+static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> String:
+	var data := description_data(effects, fallback_timing, status_labels)
+	var code := normalize_locale(locale)
+	return str((data.get("descriptions", {}) as Dictionary).get(code, ""))
 
 
 static func localized_descriptions(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}) -> Dictionary:
-	var result: Dictionary = {}
-	for locale in LOCALES:
-		result[locale] = describe_effects(effects, fallback_timing, locale, status_labels)
-	return result
+	return description_data(effects, fallback_timing, status_labels).get("descriptions", {})

@@ -118,7 +118,7 @@ static func _seed_passives(pack: VoxelContentPack) -> void:
 			"name": "Instinct de braise",
 			"cooldown": 0,
 			"effects": [
-				_effect("buff", {"timing": "on_damage_dealt", "target": "self", "stat": "mp", "modifier": 1.0, "duration": 1, "chance": 100}),
+				_effect("buff", {"timing": "on_damage_dealt", "target": "self", "stat": "mp", "modifier": 1.0, "duration": 1}),
 			],
 		},
 		"tide_ward": {
@@ -182,6 +182,8 @@ static func _creature(id: String, name: String, species: String, ai_profile: Str
 		"mod_puissance": 0,
 		"mod_defense": 0,
 		"mod_resistance": 0,
+		"mod_esquive": 0,
+		"mod_precision": 0,
 		"mod_ap": 0,
 		"mod_mp": 0,
 		"mod_readiness_seconds": 0.0,
@@ -279,7 +281,7 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 		]),
 		"ember_spit": _attack("ember_spit", "Crachat de braise", "enemy", 2, 2, 5, "single", true, "none", 0, [
 			_effect("damage", {"power": 30, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
-			_effect("status", {"status_id": "burn", "duration": 2, "chance": 80}),
+			_effect("status", {"status_id": "burn", "duration": 2}),
 		], {
 			"cooldown": 1,
 		}),
@@ -304,18 +306,18 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 		}),
 		"bulwark": _attack("bulwark", "Rempart", "self", 1, 0, 0, "single", false, "none", 0, [
 			_effect("shield", {"power": 24, "ratios": [], "duration": 2}),
-			_effect("status", {"status_id": "guard", "duration": 2, "chance": 100}),
+			_effect("status", {"status_id": "guard", "duration": 2}),
 		], {
 			"cooldown": 2,
 		}),
 		"cinder_lash": _attack("cinder_lash", "Fouet de cendres", "enemy", 2, 1, 2, "cone", false, "none", 0, [
 			_effect("damage", {"power": 34, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
-			_effect("status", {"status_id": "burn", "duration": 2, "chance": 75}),
+			_effect("status", {"status_id": "burn", "duration": 2}),
 		], {
 			"cooldown": 2,
 		}),
 		"root_snare": _attack("root_snare", "Ronces entravantes", "enemy", 1, 1, 3, "single", false, "none", 0, [
-			_effect("status", {"status_id": "rooted", "duration": 1, "chance": 100}),
+			_effect("status", {"status_id": "rooted", "duration": 1}),
 		], {
 			"cooldown": 1,
 		}),
@@ -350,6 +352,8 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"puissance": 24,
 			"defense": 12,
 			"resistance": 10,
+			"esquive": 14,
+			"precision": 18,
 			"crit_chance": 8.0,
 			"base_ability": "ember_spit",
 			"capture_conditions": [
@@ -393,6 +397,8 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"puissance": 32,
 			"defense": 16,
 			"resistance": 14,
+			"esquive": 16,
+			"precision": 22,
 			"crit_chance": 10.0,
 			"base_ability": "cinder_lash",
 			"capture_conditions": [
@@ -423,6 +429,8 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"puissance": 22,
 			"defense": 14,
 			"resistance": 16,
+			"esquive": 12,
+			"precision": 16,
 			"crit_chance": 4.0,
 			"base_ability": "bubble_jet",
 			"capture_conditions": [
@@ -462,6 +470,8 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"puissance": 14,
 			"defense": 24,
 			"resistance": 22,
+			"esquive": 4,
+			"precision": 10,
 			"crit_chance": 2.0,
 			"base_ability": "bulwark",
 			"capture_conditions": [

@@ -133,6 +133,8 @@ const STAT_CHOICES := [
 	{"id": "puissance", "label": "Puissance"},
 	{"id": "defense", "label": "Défense"},
 	{"id": "resistance", "label": "Résistance"},
+	{"id": "esquive", "label": "Esquive"},
+	{"id": "precision", "label": "Précision"},
 	{"id": "ap", "label": "AP"},
 	{"id": "mp", "label": "MP"},
 	{"id": "readiness_seconds", "label": "Readiness (secondes)"},
@@ -197,7 +199,6 @@ const AI_TARGET_CHOICES := [
 	{"id": "lowest_defense", "label": "Défense la plus basse"},
 	{"id": "support_first", "label": "Soutiens d'abord"},
 	{"id": "focus_marked", "label": "Cible marquée"},
-	{"id": "random", "label": "Aléatoire"},
 ]
 
 const AI_MOVEMENT_CHOICES := [

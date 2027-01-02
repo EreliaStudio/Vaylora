@@ -93,15 +93,16 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   `localized_descriptions(effects, fallback_timing, status_labels)` (delegating to
   `VayloraI18n`) — build natural localized formula descriptions by grouping consecutive
   effects with the same timing into one sentence per group (`fr` default, `en` supported).
-  Proper pluralization, localized stat/damage labels, Force/Puissance ratio formulas
-  (`(30 + 100 % de la Puissance)` / `(30 + 100% Power)`), authored FR/EN status names
+  Proper pluralization, localized stat/damage labels, Force/Puissance ratio formulas with
+  decimal multipliers (`(30 + 1 × Puissance)` / `(24 + 0,8 × Puissance + 0,3 × Force)`,
+  `(30 + 1 × Power)` in English), authored FR/EN status names
   (`VayloraDefs.localized_status_labels(pack)`) and French decimal comma are handled; `[]`
   yields `"Aucun effet."` / `"No effects."`.
 - `VayloraDefs.description_data(effects, fallback_timing, status_labels)` returns
   `{formats: {fr, en}, params: {key: descriptor}, descriptions: {fr, en}}`:
   - `formats` is the single localized description template with `{key}` placeholders
     (`"À l'impact : inflige {damage_0} dégâts magiques, puis applique Brûlure pendant
-    {duration_1} tours ({chance_1} % de chance)."`).
+    {duration_1} tours."`).
   - `params` maps each placeholder to a descriptor: `kind: "scaled"` values carry `base`,
     `ratios` (`[{stat, ratio}]`), `effect_type` (+ `damage_type` for damage) and localized
     `formula_fr`/`formula_en`; `kind: "fixed"` values carry `value` and localized formula
@@ -145,11 +146,12 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   - `status`: `names`/`descriptions` `{fr, en}` (plus derived FR `name`/`description`),
     `default_duration`, `stacking`, `max_stacks`, `tick_phase`, `cleansable`, `color`,
     `icon`, normalized `effects` and `restrictions` flags.
-  - `species`: `base_stats` with `force`, `puissance`, `defense`, `resistance` and
-    `crit_chance` (0–100, no element key), resolved `feat_index` with normalized node
-    `rewards`/`tier`, granted abilities.
-  - `creature`: `effective_stats` (species base + Force/Puissance/Défense/Résistance/crit
-    chance/HP/AP/MP/readiness modifiers + all unlocked feat stat rewards), `modifiers`,
+  - `species`: `base_stats` with `force`, `puissance`, `defense`, `resistance`, `esquive`,
+    `precision` and `crit_chance` (0–100, no element key), resolved `feat_index` with
+    normalized node `rewards`/`tier`, granted abilities.
+  - `creature`: `effective_stats` (species base + Force/Puissance/Défense/Résistance/
+    Esquive/Précision/crit chance/HP/AP/MP/readiness modifiers + all unlocked feat stat
+    rewards), `modifiers`,
     `abilities` (base + ability rewards), `passives`, `forms`, `unlocked_feats` (rewards list
     per unlocked node), resolved species/AI names.
   - `encounter`: normalized 9 `teams`, `team_sizes`, `teams_for_badges` (9 resolved tiers).
@@ -175,12 +177,12 @@ Every effect is `{timing, type, ...values}` with `timing` in `EFFECT_TIMING_CHOI
 
 | Effect `type` | Values / validation |
 | --- | --- |
-| `damage` | `power` 1–9999, `damage_type` (`physical`/`magical` only), `ratios` list `{stat, ratio}` (`stat` in `force`/`puissance`, ratio 0–999 %, max 4, no duplicate stat), `crit_allowed`, `hits` 1–10. Damage = base + Σ(ratio × stat); crit ×2 before mitigation by Défense (physical) or Résistance (magical). No hit chance: **attacks always hit**; legacy `accuracy` is ignored/stripped. |
+| `damage` | `power` 1–9999, `damage_type` (`physical`/`magical` only), `ratios` list `{stat, ratio}` (`stat` in `force`/`puissance`, ratio 0–999 %, max 4, no duplicate stat), `crit_allowed`, `hits` 1–10. Damage = base + Σ(ratio × stat); crit ×2 before mitigation by Défense (physical) or Résistance (magical). No per-effect hit chance; legacy `accuracy` is ignored/stripped (Esquive/Précision stats are authored for future hit/dodge resolution). |
 | `heal` | `power` 1–9999, `ratios` (same rules). |
-| `status` | `status_id` referencing an existing `status` definition, `duration` 1–20, `chance` 0–100. |
+| `status` | `status_id` referencing an existing `status` definition, `duration` 1–20. Always applies (no `chance`; legacy `chance` is ignored/stripped). |
 | `gauge` | `seconds` −30…30, `percent` −100…100 (not both zero). |
 | `shield` | `power` 1–9999, `ratios` (same rules), `duration` 1–20. |
-| `buff` / `debuff` | `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, ap, mp, readiness_seconds, crit_chance), `modifier` non-zero −999…999, `duration` 1–20, `chance` 0–100. |
+| `buff` / `debuff` | `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds, crit_chance), `modifier` non-zero −999…999, `duration` 1–20. Always applies (no `chance`; legacy `chance` is ignored/stripped). |
 | `push` / `pull` | `distance` 1–6. |
 | `swap` | no value. |
 | `cleanse` | `count` 1–10. |
@@ -190,8 +192,10 @@ may keep an empty list for pure marker/restriction statuses (e.g. Enracinement).
 effects editor renders icon/text buttons to move an effect up/down and duplicate it (order
 drives resolution and the generated description). Passive effects also carry `target` in
 `self|trigger_target|event_source|all_allies|all_enemies` (default `self`, validated); attack
-and status effects ignore `target`. Legacy `accuracy` fields are ignored/stripped — **attacks
-always hit**. Legacy single-kind ability fields (`kind`, `power`, `scaling_stat`,
+and status effects ignore `target`. Legacy `accuracy` fields are ignored/stripped; there is
+no per-effect hit chance and `chance` on status/buff/debuff is ignored/stripped (no
+application RNG — only critical hits remain random). Legacy single-kind ability fields
+(`kind`, `power`, `scaling_stat`,
 `damage_type: elemental/true`) migrate to the new shape in validators/builders (attack → 100% Force ratio, elemental/true → magical); legacy `scaling_stat: defense` on shields is dropped to an empty ratio list.
 
 ### Automatic descriptions (natural, localized FR/EN)
@@ -200,14 +204,16 @@ Attacks and passives have **no manual description field**. `VayloraI18n` iterate
 `effects` list, groups consecutive effects sharing the same timing and writes one natural
 sentence per group as a **format template** (`description_formats`) plus parameter
 descriptors (`description_params`), e.g. template `À l'impact : inflige {damage_0} dégâts
-magiques, puis applique Brûlure pendant {duration_1} tours ({chance_1} % de chance).`
-Formulas render as `À l'impact : inflige (30 + 100 % de la Puissance) dégâts magiques, puis
-applique Brûlure pendant 2 tours (80 % de chance).` (English: `On hit: deals (30 + 100%
-Power) magical damage, then applies Burn for 2 turns (80% chance).`); in the future runtime
-the same template renders real values from caster stats, e.g. `inflige 54 dégâts magiques`
-with 24 Puissance. It handles singular/plural wording, stat/damage labels per language,
-multi-stat ratios, authored FR/EN status names from the Statuts definitions, French decimal
-comma, positive/negative gauge phrasing, buffs vs reductions, and concise timing labels.
+magiques, puis applique Brûlure pendant {duration_1} tours.`
+Formulas render as `À l'impact : inflige (30 + 1 × Puissance) dégâts magiques, puis applique
+Brûlure pendant 2 tours.` (English: `On hit: deals (30 + 1 × Power) magical damage, then
+applies Burn for 2 turns.`); multi-stat ratios use decimal multipliers like
+`(24 + 0,8 × Puissance + 0,3 × Force)` (locale decimal comma in FR, dot in EN). In the
+future runtime the same template renders real values from caster stats, e.g. `inflige 54
+dégâts magiques` with 24 Puissance. It handles singular/plural wording, stat/damage labels
+per language, multi-stat ratios, authored FR/EN status names from the Statuts definitions,
+French decimal comma, positive/negative gauge phrasing, buffs vs reductions, no application
+chance, and concise timing labels.
 Passive effects with a non-self `target` add a localized suffix such as
 `(sur la cible du déclencheur)` / `(on the trigger target)`; `self` stays implicit. The page
 shows a read-only `auto_description` card with a `Langue` selector (Français / English) that
@@ -254,8 +260,9 @@ Fields: `name`, `description` (automatic from effects, read-only in UI), `target
 `range_shape` (single/line/diagonal/circle/cone/cross), `range_min`/`range_max`
 (0–12, min <= max), `line_of_sight` (LoS), `area_shape` (none/circle/line/diagonal/cone/cross),
 `area_radius` (0–6; must be >= 1 when `area_shape != none`), `ap_cost` (0–10), `cooldown`
-(0–20) and `effects` (>= 1, ordered list; reorder with ↑/↓, duplicate). **Attacks always hit**
-(no accuracy/hit chance; legacy accuracy fields are ignored/stripped). There is no element
+(0–20) and `effects` (>= 1, ordered list; reorder with ↑/↓, duplicate). There is no
+per-effect accuracy field (legacy accuracy fields are ignored/stripped) and no application
+chance on status/buff/debuff (legacy chance ignored/stripped). There is no element
 field. Damage/heal/shield effects use base `power` + `ratios` (Force/Puissance), damage uses
 `physical`/`magical` and status effects pick an existing status definition from a dropdown.
 Legacy single-kind ability fields migrate to the effects list by validators/builders. Range
@@ -269,7 +276,8 @@ share one **Portée : [min] - [max]** row, and **Zone d'effet** shares its row w
 Fields: `name`, `description`, `base_form`, `role`, `rarity` (1–5),
 `visual_entity` (visual entity ref, optional), `model` (optional legacy ref), `tint`,
 `hp` (1–9999), `ap` (1–10), `mp` (0–20), `readiness_seconds` (0.5–999), `force`,
-`puissance`, `defense`, `resistance` (0–999), `crit_chance` (0–100 %), `base_ability`
+`puissance`, `defense`, `resistance`, `esquive`, `precision` (0–999), `crit_chance`
+(0–100 %), `base_ability`
 (required, existing attack), `capture_conditions`, `feat_nodes` (Feat Board graph stored
 directly in the species). There is no element field.
 
@@ -293,8 +301,9 @@ directly in the species). There is no element field.
     `passive|ability|stat|form`:
     - `passive`: `passive` = existing passive id (unique per node);
     - `ability`: `ability` = existing attack id (unique per node);
-    - `stat`: `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, ap, mp,
-      readiness_seconds, crit_chance) + `modifier` non-zero −999…999 (one reward per stat);
+    - `stat`: `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, esquive,
+      precision, ap, mp, readiness_seconds, crit_chance) + `modifier` non-zero −999…999
+      (one reward per stat);
     - `form`: `species` = existing species different from the current one (unique per node).
     Legacy `ability/stat/modifier/evolution_species` node fields are migrated to rewards for
     validation/building.
@@ -319,8 +328,8 @@ directly in the species). There is no element field.
 Fields: `name`, `description`, `species`, `ai_profile`, `role`
 (`wild|trainer|champion|league|ace`), `feat_nodes` (string list of Feat Board node ids of
 the species; duplicates/empty/unknown rejected; two form nodes of the same tier rejected),
-`mod_hp`, `mod_force`, `mod_puissance`, `mod_defense`, `mod_resistance` (−999…999),
-`mod_crit_chance` (−100…100), `mod_ap` (−5…5), `mod_mp` (−10…10),
+`mod_hp`, `mod_force`, `mod_puissance`, `mod_defense`, `mod_resistance`, `mod_esquive`,
+`mod_precision` (−999…999), `mod_crit_chance` (−100…100), `mod_ap` (−5…5), `mod_mp` (−10…10),
 `mod_readiness_seconds` (−10…10), `scale` (0.25–4.0), `tint`. The root circle 0 feat is
 always active; every reward of an unlocked node is applied by the builder (stat bonuses,
 attacks, passives, forms).
@@ -416,14 +425,16 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
 - **Attaques (10)**: strike, ember_spit, bubble_jet, mend_aura, time_snare, haste_call,
   bulwark, cinder_lash (cone), root_snare, light_pulse (line) — timed effect lists
   (damage/status/push/heal/gauge/shield/etc.), physical/magical damage, single and multiple
-  stat ratios (bubble_jet scales on Puissance + Force), varied range/area shapes and automatic
-  FR/EN descriptions; no hit chance and no element.
+  stat ratios (bubble_jet scales on Puissance + Force), varied range/area shapes and
+  automatic FR/EN decimal-multiplier formula descriptions; no application chance and no
+  element.
 - **Passifs (2)**: ember_instinct (on_damage_dealt, target self → MP +1 buff), tide_ward
   (on_ally_damaged, target trigger_target → Force-ratio shield) with automatic FR/EN descriptions.
 - **Species (4)**: flameling (root reward + 3 nodes incl. one form → solarion), solarion
   (magical damage capture condition), tidepup (3 feats incl. passive), mosspod (2 feats) with
-  Force/Puissance/Défense/Résistance stats and percent crit chance.
-- **AI profiles (4)**: wild_instinct, aggressive_melee, defensive_support, controller.
+  Force/Puissance/Défense/Résistance/Esquive/Précision stats and percent crit chance.
+- **AI profiles (4)**: wild_instinct, aggressive_melee, defensive_support, controller
+  (deterministic target policies; no `random` choice).
 - **Unique creatures (10)**: wild, trainer, champion and ace instances with feat nodes and
   Force/crit modifiers.
 - **Encounters (7)**: 3 wild, trainer_lyra, champion_ignis (9 teams, arena_ember_hall),
@@ -452,12 +463,14 @@ importer only fills missing files so user-edited prefabs are preserved).
 
 ## Tests and tools
 
-- `tests/content_test.gd` — **145** assertions: registration/metadata, seed counts/validation
+- `tests/content_test.gd` — **149** assertions: registration/metadata, seed counts/validation
   (incl. 4 statuses), builders/helpers (attack effects/timing normalization with
   physical/magical types and multiple ratios, passive pairs with effect targets, status
-  builder, natural FR/EN automatic effect descriptions for every effect type incl. ratios and
-  custom status labels, description format templates/params and real rendering from caster
-  stats for damage/heal/shield, legacy accuracy/scaling/kind migration and visual WIP keys
+  builder, natural FR/EN automatic effect descriptions with decimal-multiplier formulas for
+  every effect type incl. ratios and custom status labels, description format templates/params
+  and real rendering from caster stats for damage/heal/shield, legacy chance/accuracy fields
+  ignored/stripped, no random AI target policy, Esquive/Précision stats and buff labels,
+  legacy accuracy/scaling/kind migration and visual WIP keys
   ignored/stripped, Feat Board rewards/tier locks/cycles/positions, biome strata/Perlin/
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
@@ -476,10 +489,12 @@ importer only fills missing files so user-edited prefabs are preserved).
   timing/value edits with physical/magical type selector, multi-stat ratio add/edit/remove
   and status dropdown, no accuracy/element/visual slot, effect reorder (↑/↓) and duplicate
   with description order refresh, natural FR/EN automatic description live regeneration +
-  stored format templates/params + formula-only display + language selector + manual-write
-  refusal, passive timing + target + effect editing and
+  stored format templates/params (decimal multipliers, no chance) + formula-only display +
+  language selector + manual-write refusal, no chance control on status/buff effects,
+  passive timing + target + effect editing and
   description suffix, Statuts page (FR/EN localized names/descriptions, mechanics, status
-  effect timings, restriction flags, CRUD), Feat Board graph editor + node-mode inspector
+  effect timings, restriction flags, CRUD), species/creature Esquive/Précision stats and
+  modifiers, Feat Board graph editor + node-mode inspector
   (name, 4-type combo, tier, conditions, rewards add/type change/remove, form tier locks,
   links/cycle refusal, positions/auto-layout), new species/creature stat fields and capture
   conditions, 9-team encounter composer and CRUD rules, creature feat references, AI rules

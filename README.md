@@ -1,6 +1,6 @@
 # Vaylora
 
-**v0.3.0 — content creator foundation.** Vaylora is a single-player creature-collection tactical
+**v0.4.0 — content creator foundation.** Vaylora is a single-player creature-collection tactical
 RPG built on [Godot Voxel Framework](https://github.com/EreliaStudio/GodotVoxelFramework)
 (addon v0.51.0). The repository contains the Godot 4.8 project, the generic framework addon
 under `addons/voxel_framework/`, and the Vaylora game/content-creator layer under `game/`.
@@ -23,7 +23,7 @@ the gameplay runtime (region generation, tile exploration, combat loop, saves) c
 # Run the content creator (Godot 4.8; opens the Voxel Studio directly, F7 toggles it)
 /home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 --path .
 
-# Full headless validation (import, 507 assertions, starter pack validation, main smoke)
+# Full headless validation (import, 511 assertions, starter pack validation, main smoke)
 GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh
 ```
 
@@ -60,11 +60,11 @@ mode.
 
 | Page (Studio tab) | Content type / folder | What it defines |
 | --- | --- | --- |
-| **Attaques** | `ability` / `abilities/` | Attack design: target type, **range shape** (single/line/diagonal/circle/cone/cross) with the **LoS required** checkbox at the end of the same row, **range min/max on one `Portée : [min] - [max]` row**, **area shape** (none/circle/line/diagonal/cone/cross) with a conditional **Taille** spin box on the same row (hidden when Aucune), AP cost, cooldown and an ordered **effects list** (each effect has a **timing** + type + values). Effect types: damage (base power, `physical`/`magical` damage type, multiple `ratios` `{stat, ratio %}` on Force/Puissance, crit allowed, hits), heal (base power + ratios), status (existing status from the Statuts page, duration, chance), gauge readiness (seconds/percent), shield (base power + ratios + duration), buff/debuff (stat among HP/Force/Puissance/Défense/Résistance/AP/MP/readiness/crit chance, modifier, duration, chance), push/pull, swap, cleanse. No elements. Effects can be reordered (↑/↓) or duplicated; order drives resolution and description. **Attacks always hit** (no accuracy or hit-chance percentage; legacy accuracy fields are ignored and stripped). The description is generated automatically by iterating the effects list into natural French and English sentences grouped by timing, stored as parameterizable format templates + value parameters; the creator shows the formula rendering with a FR/EN language selector on the read-only auto description card (runtime can render real values from caster stats). Everything is edited in one full-width form (spinboxes, combo boxes, lists), with no preview or side inspector. |
+| **Attaques** | `ability` / `abilities/` | Attack design: target type, **range shape** (single/line/diagonal/circle/cone/cross) with the **LoS required** checkbox at the end of the same row, **range min/max on one `Portée : [min] - [max]` row**, **area shape** (none/circle/line/diagonal/cone/cross) with a conditional **Taille** spin box on the same row (hidden when Aucune), AP cost, cooldown and an ordered **effects list** (each effect has a **timing** + type + values). Effect types: damage (base power, `physical`/`magical` damage type, multiple `ratios` `{stat, ratio %}` on Force/Puissance, crit allowed, hits), heal (base power + ratios), status (existing status from the Statuts page, duration — no application chance), gauge readiness (seconds/percent), shield (base power + ratios + duration), buff/debuff (stat among HP/Force/Puissance/Défense/Résistance/Esquive/Précision/AP/MP/readiness/crit chance, modifier, duration — no application chance), push/pull, swap, cleanse. No elements. Effects can be reordered (↑/↓) or duplicated; order drives resolution and description. There is no per-effect accuracy field (legacy `accuracy` and `chance` keys are ignored/stripped); statuses/buffs always apply and the `random` AI target policy is removed — only critical hits remain random, while `Esquive`/`Précision` stats are authored for future hit/dodge resolution. The description is generated automatically by iterating the effects list into natural French and English sentences grouped by timing, stored as parameterizable format templates + value parameters; the creator shows the formula rendering with decimal multipliers (e.g. `(30 + 1 × Puissance)`) and a FR/EN language selector on the read-only auto description card (runtime can render real values from caster stats). Everything is edited in one full-width form (spinboxes, combo boxes, lists), with no preview or side inspector. |
 | **Passifs** | `passive` / `passives/` | Passive = a list of **application moment (timing) + target + effect** pairs: cooldown and effects list. Each effect chooses its target (`self` porteur by default, `trigger_target`, `event_source`, `all_allies`, `all_enemies`), can be reordered (↑/↓) or duplicated. Timings include turn start/end, AP/MP spend, attack cast/received, cast/hit, damage dealt/taken, heal, status, enemy KO, ally damaged, low HP and capture ready. The description is generated automatically by iterating the pairs into natural French and English sentences (non-self targets are mentioned). Edited in the same single full-width form, with no preview or side inspector. Reusable as Feat Board passive rewards. |
 | **Statuts** | `status` / `statuses/` | Editable status definitions: FR/EN `names` and `descriptions`, default duration (1–20), stacking (`refresh`/`stack`/`independent`), max stacks (1–10), tick phase (`turn_start`/`turn_end`), `cleansable`, optional color/icon, declarative **effects** (base + ratios damage, heal, shield, gauge, buff/debuff…) with status timings (`on_apply`, `on_turn_start`, `on_turn_end`, `on_damage_taken`, `on_damage_dealt`…), and restriction flags (`prevents_move`, `prevents_action`). Attack/passive status effects and capture conditions reference existing statuses; generated descriptions use their FR/EN names. |
-| **Espèces** | `species` / `species/` | Species identity, base stats (HP/AP/MP/readiness seconds/**Force**/**Puissance**/**Défense**/**Résistance**/crit chance 0–100 %), visual entity + tint, base attack, **capture conditions** (all listed conditions must hold; `damaged_by_damage_type` replaces the removed element condition), and the full **Feat Board embedded directly in the species** (acyclic Path-of-Exile-style graph with clickable/draggable nodes, prerequisite links, cycle checks, radial auto-layout/manual positions). Selecting a node switches the right inspector to **node mode**: name text input, **4-type combo** (Passif / Capacité / Statistique / Nouvelle forme, cosmetic graph display type), form **tier** (unlocking a form tier locks all form nodes with tier ≤), prerequisite rows, **unlock conditions** and a **rewards list** (multiple rewards per node: passive ref, attack, stat + modifier one per stat, or new form species). |
-| **Créatures** | `creature` / `creatures/` | One **unique creature individual**: species, AI profile, unlocked Feat Board node ids, stat modifiers (HP/Force/Puissance/Défense/Résistance/crit chance/AP/MP/readiness), visual scale and tint, combat role (wild/trainer/champion/league/ace). Encounter teams reference these unique creatures. |
+| **Espèces** | `species` / `species/` | Species identity, base stats (HP/AP/MP/readiness seconds/**Force**/**Puissance**/**Défense**/**Résistance**/**Esquive**/**Précision**/crit chance 0–100 %), visual entity + tint, base attack, **capture conditions** (all listed conditions must hold; `damaged_by_damage_type` replaces the removed element condition), and the full **Feat Board embedded directly in the species** (acyclic Path-of-Exile-style graph with clickable/draggable nodes, prerequisite links, cycle checks, radial auto-layout/manual positions). Selecting a node switches the right inspector to **node mode**: name text input, **4-type combo** (Passif / Capacité / Statistique / Nouvelle forme, cosmetic graph display type), form **tier** (unlocking a form tier locks all form nodes with tier ≤), prerequisite rows, **unlock conditions** and a **rewards list** (multiple rewards per node: passive ref, attack, stat + modifier one per stat, or new form species). |
+| **Créatures** | `creature` / `creatures/` | One **unique creature individual**: species, AI profile, unlocked Feat Board node ids, stat modifiers (HP/Force/Puissance/Défense/Résistance/Esquive/Précision/crit chance/AP/MP/readiness), visual scale and tint, combat role (wild/trainer/champion/league/ace). Encounter teams reference these unique creatures. |
 | **IA** | `ai_profile` / `ai_profiles/` | Reusable tactical AI profile: archetype (aggressive/defensive/support/controller/opportunist/scripted), target policy, movement policy, preferred range, AP/MP reserves, aggression/caution, focus fire, terrain use, end-turn adjacency, readiness behavior, capture behavior, flee HP %, fallback action, and prioritized ability rules (ability, priority, condition, threshold). |
 | **Combats** | `encounter` / `encounters/` | Wild battle, trainer, arena champion, League elite or League champion. Works for every kind with the same **9-team composer** (up to 6 unique creatures per team, statuses shown per team). Optional trainer name/title, arena/town references, badge id, intro text, flee flag. |
 | **Arènes** | `arena` / `arenas/` | Arena badge id/name, town, biome, champion encounter, theme color, music, order, **required interior prefab** (the arena building interior is a Studio prefab; picker + `+` button to create a new prefab document + refresh) + entry marker, optional exterior prefab. |
@@ -130,7 +130,7 @@ stairs/slopes, weighted road blocks, wild tables and wild-bush prefab lists), 1 
   `description_formats` `{fr, en}` templates and `description_params` descriptors from the
   effects using authored status labels; status builder normalizes localized names/descriptions, mechanics,
   effects and restrictions; species builder exposes `base_stats` with Force/Puissance/
-  Défense/Résistance and percent crit chance; creature builder merges species stats +
+  Défense/Résistance/Esquive/Précision and percent crit chance; creature builder merges species stats +
   modifiers + unlocked feat rewards (multiple stat/ability/passive/form rewards) and exposes
   passives/forms; encounter builder exposes per-badge resolved teams;
   arena builder embeds prefab summary/bounds/markers; biome builder aggregates sub-biome wild
@@ -154,11 +154,12 @@ stairs/slopes, weighted road blocks, wild tables and wild-bush prefab lists), 1 
   passive builders always regenerate `description` (default French) and `descriptions`
   (`{fr, en}`) plus `description_formats` templates with `{key}` placeholders and
   `description_params` descriptors; stored manual descriptions are ignored. The
-  auto-description card shows the formula text with a `Langue` selector (Français /
-  English). `VayloraDefs.description_data(effects, fallback_timing, status_labels)` returns
+  auto-description card shows the formula text (decimal multipliers like `(30 + 1 ×
+  Puissance)`, no application chance) with a `Langue` selector (Français / English).
+  `VayloraDefs.description_data(effects, fallback_timing, status_labels)` returns
   formats/params/descriptions; `VayloraDefs.format_description(template, params, locale,
   use_formula, stats)` and `VayloraDefs.render_description(data, locale, use_formula = false,
-  stats)` compute real scaled values (`base + Σ(ratio × stat)`) for the future runtime.
+  stats)` compute real scaled values (`base + Σ(ratio % × stat)`) for the future runtime.
 - `VayloraDefs.prefab_dir` (default `user://prefabs`) is the prefab directory used by
   validation and prefab pickers; override it in tests/tools.
 
@@ -185,7 +186,7 @@ game/
     vaylora_creator.gd       installs the home hub + all pages + visual entity page, open_home()
   seed_prefabs/              bundled arena/town prefab JSON copied to user://prefabs
 starter_pack/                framework sample assets + Vaylora starter pack manifest
-tests/                       content_test.gd (145), creator_test.gd (362)
+tests/                       content_test.gd (149), creator_test.gd (362)
 tools/                       validate.gd, capture.gd
 scripts/test.sh              full headless validation
 docs/                        screenshots + CONTENT_CREATOR.md field reference
@@ -235,7 +236,7 @@ Fresh captures are stored in `docs/screenshots/vaylora_creator_v12/` (never over
 
 ## Validation
 
-- `scripts/test.sh` — addon generic check, import, `tests/content_test.gd` (**145** assertions),
+- `scripts/test.sh` — addon generic check, import, `tests/content_test.gd` (**149** assertions),
   `tests/creator_test.gd` (**362** assertions), starter pack validation JSON, main scene smoke.
 - `tools/capture.gd` — reproducible windowed/Xvfb capture helper used for the screenshots:
   `godot --path . -s tools/capture.gd -- --page encounters --item champion_ignis --out <png>`.
@@ -247,7 +248,7 @@ Fresh captures are stored in `docs/screenshots/vaylora_creator_v12/` (never over
 The creator shell has its ergonomic navigation (hub, grouped pages, visible content list
 with search and entry header) and the first content-model refonte from
 [docs/CAHIER_DES_CHARGES.md](docs/CAHIER_DES_CHARGES.md): elements removed, Force/Puissance/
-Défense/Résistance stats, percent crit chance, `physical`/`magical` damage with multiple stat
+Défense/Résistance plus Esquive/Précision stats, percent crit chance, `physical`/`magical` damage with multiple stat
 ratios, editable **Statuts** content type/page, and `damaged_by_damage_type` capture
 conditions. Remaining creator chantiers, reviewed page by page: form ergonomics (searchable
 pickers, guided capture conditions, collapsible list cards), FR/EN localization of all

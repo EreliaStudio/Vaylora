@@ -208,6 +208,8 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 		["Puissance", int(data.get("puissance", 0))],
 		["Défense", int(data.get("defense", 0))],
 		["Résistance", int(data.get("resistance", 0))],
+		["Esquive", int(data.get("esquive", 0))],
+		["Précision", int(data.get("precision", 0))],
 		["Critique", "%.0f %%" % float(data.get("crit_chance", 0.0))],
 	]))
 	card_box.add_child(Ui.divider())

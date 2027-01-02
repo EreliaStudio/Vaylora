@@ -96,7 +96,7 @@ static func passive_page_spec() -> Dictionary:
 	config["hint"] = "Créez un passif : une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...), chacun avec sa cible. La description est générée automatiquement à partir des effets. Les passifs sont référencés comme récompenses des nœuds de Feat Board."
 	config["new_defaults"] = {
 		"effects": [
-			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 1.0, "duration": 2, "chance": 100},
+			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 1.0, "duration": 2},
 		],
 	}
 	config["fields"] = [
@@ -207,6 +207,8 @@ static func species_page_spec() -> Dictionary:
 		{"key": "puissance", "label": "Puissance", "type": "int", "min": 0, "max": 999, "default": 20},
 		{"key": "defense", "label": "Défense", "type": "int", "min": 0, "max": 999, "default": 14},
 		{"key": "resistance", "label": "Résistance", "type": "int", "min": 0, "max": 999, "default": 14},
+		{"key": "esquive", "label": "Esquive", "type": "int", "min": 0, "max": 999, "default": 10},
+		{"key": "precision", "label": "Précision", "type": "int", "min": 0, "max": 999, "default": 10},
 		{"key": "crit_chance", "label": "Chance de critique (%)", "type": "float", "min": 0.0, "max": 100.0, "step": 0.5, "default": 5.0, "suffix": " %"},
 		{"key": "base_ability", "label": "Attaque de base", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "section": "Combat et capture"},
 		{
@@ -302,6 +304,8 @@ static func creature_page_spec() -> Dictionary:
 		{"key": "mod_puissance", "label": "Modificateur Puissance", "type": "int", "min": -999, "max": 999, "default": 0},
 		{"key": "mod_defense", "label": "Modificateur Défense", "type": "int", "min": -999, "max": 999, "default": 0},
 		{"key": "mod_resistance", "label": "Modificateur Résistance", "type": "int", "min": -999, "max": 999, "default": 0},
+		{"key": "mod_esquive", "label": "Modificateur Esquive", "type": "int", "min": -999, "max": 999, "default": 0},
+		{"key": "mod_precision", "label": "Modificateur Précision", "type": "int", "min": -999, "max": 999, "default": 0},
 		{"key": "mod_crit_chance", "label": "Modificateur Chance de critique", "type": "float", "min": -100.0, "max": 100.0, "step": 0.5, "default": 0.0, "suffix": " %"},
 		{"key": "mod_ap", "label": "Modificateur AP", "type": "int", "min": -5, "max": 5, "default": 0},
 		{"key": "mod_mp", "label": "Modificateur MP", "type": "int", "min": -10, "max": 10, "default": 0},

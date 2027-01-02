@@ -90,7 +90,7 @@ func _run() -> void:
 	var built_bubble: Dictionary = pack.build_content("ability", "bubble_jet")
 	var bubble_ratios: Array = built_bubble.get("effects", [])[0].get("ratios", [])
 	_check(str(built_bubble.get("effects", [])[0].get("damage_type", "")) == "magical" and bubble_ratios.size() == 2 and str(bubble_ratios[0].get("stat", "")) == "puissance" and str(bubble_ratios[1].get("stat", "")) == "force", "attack builder keeps multiple stat ratios on a damage effect")
-	_check(str(attack_effects[1].get("type", "")) == "status" and str(attack_effects[1].get("status_id", "")) == "burn" and int(attack_effects[1].get("duration", 0)) == 2 and int(attack_effects[1].get("chance", 0)) == 80, "attack status effect keeps status, duration and chance")
+	_check(str(attack_effects[1].get("type", "")) == "status" and str(attack_effects[1].get("status_id", "")) == "burn" and int(attack_effects[1].get("duration", 0)) == 2 and not attack_effects[1].has("chance"), "attack status effect keeps status and duration with no application chance")
 	_check(pack.get_content_def("ability", "cinder_lash").get("range_shape", "") == "cone" and pack.get_content_def("ability", "light_pulse").get("range_shape", "") == "line" and pack.get_content_def("ability", "mend_aura").get("area_shape", "") == "circle", "starter attacks expose varied range shapes and area of effect")
 	var built_passive: Dictionary = pack.build_content("passive", "ember_instinct")
 	var passive_effects: Array = built_passive.get("effects", [])
@@ -98,15 +98,17 @@ func _run() -> void:
 	var built_tide_ward: Dictionary = pack.build_content("passive", "tide_ward")
 	_check(str(passive_effects[0].get("target", "")) == "self" and str(built_tide_ward.get("effects", [])[0].get("target", "")) == "trigger_target" and not (built_attack.get("effects", [])[0] as Dictionary).has("target"), "passive builder normalizes effect targets (self / trigger target) while attacks stay target-agnostic")
 	_check(str(built_tide_ward.get("description", "")).contains("(sur la cible du déclencheur)") and str(built_tide_ward.get("descriptions", {}).get("en", "")).contains("(on the trigger target)") and not str(built_passive.get("description", "")).contains("(sur le porteur)"), "passive descriptions mention non-self effect targets in FR/EN")
-	_check(str(built_attack.get("description", "")) == "À l'impact : inflige (30 + 100 % de la Puissance) dégâts magiques, puis applique Brûlure pendant 2 tours (80 % de chance)." and str(built_attack.get("descriptions", {}).get("fr", "")) == str(built_attack.get("description", "")) and str(built_attack.get("descriptions", {}).get("en", "")) == "On hit: deals (30 + 100% Power) magical damage, then applies Burn for 2 turns (80% chance)." and not str(built_attack.get("description", "")).contains("précision") and not str(built_attack.get("descriptions", {}).get("en", "")).contains("accuracy"), "attack builder generates natural fr/en formula descriptions grouped by timing with status labels and no hit chance")
+	_check(str(built_attack.get("description", "")) == "À l'impact : inflige (30 + 1 × Puissance) dégâts magiques, puis applique Brûlure pendant 2 tours." and str(built_attack.get("descriptions", {}).get("fr", "")) == str(built_attack.get("description", "")) and str(built_attack.get("descriptions", {}).get("en", "")) == "On hit: deals (30 + 1 × Power) magical damage, then applies Burn for 2 turns." and not str(built_attack.get("description", "")).contains("précision") and not str(built_attack.get("descriptions", {}).get("en", "")).contains("accuracy") and not str(built_attack.get("description", "")).contains("chance"), "attack builder generates natural fr/en formula descriptions grouped by timing with status labels and no RNG chance")
 	var attack_formats: Dictionary = built_attack.get("description_formats", {})
 	var attack_params: Dictionary = built_attack.get("description_params", {})
-	_check(str(attack_formats.get("fr", "")) == "À l'impact : inflige {damage_0} dégâts magiques, puis applique Brûlure pendant {duration_1} tours ({chance_1} % de chance)." and str(attack_formats.get("en", "")) == "On hit: deals {damage_0} magical damage, then applies Burn for {duration_1} turns ({chance_1}% chance)." and attack_params.has("damage_0") and attack_params.has("duration_1") and attack_params.has("chance_1"), "attack builder exposes localized description format templates and parameter descriptors")
+	_check(str(attack_formats.get("fr", "")) == "À l'impact : inflige {damage_0} dégâts magiques, puis applique Brûlure pendant {duration_1} tours." and str(attack_formats.get("en", "")) == "On hit: deals {damage_0} magical damage, then applies Burn for {duration_1} turns." and attack_params.has("damage_0") and attack_params.has("duration_1") and not attack_params.has("chance_1"), "attack builder exposes localized description format templates and parameter descriptors without chance")
 	var damage_param: Dictionary = attack_params.get("damage_0", {})
-	_check(str(damage_param.get("kind", "")) == "scaled" and int(damage_param.get("base", 0)) == 30 and (damage_param.get("ratios", []) as Array).size() == 1 and str(damage_param["ratios"][0].get("stat", "")) == "puissance" and str(damage_param.get("formula_fr", "")) == "(30 + 100 % de la Puissance)" and str(damage_param.get("formula_en", "")) == "(30 + 100% Power)" and str(damage_param.get("damage_type", "")) == "magical", "scaled description params keep base, ratios and localized formulas")
+	_check(str(damage_param.get("kind", "")) == "scaled" and int(damage_param.get("base", 0)) == 30 and (damage_param.get("ratios", []) as Array).size() == 1 and str(damage_param["ratios"][0].get("stat", "")) == "puissance" and str(damage_param.get("formula_fr", "")) == "(30 + 1 × Puissance)" and str(damage_param.get("formula_en", "")) == "(30 + 1 × Power)" and str(damage_param.get("damage_type", "")) == "magical", "scaled description params keep base, ratios and decimal multiplier formulas")
+	var bubble_formula_param: Dictionary = built_bubble.get("description_params", {}).get("damage_0", {})
+	_check(str(bubble_formula_param.get("formula_fr", "")) == "(24 + 0,8 × Puissance + 0,3 × Force)" and str(bubble_formula_param.get("formula_en", "")) == "(24 + 0.8 × Power + 0.3 × Force)", "formula coefficients use decimal multipliers with locale separators")
 	var real_value_fr := VayloraDefs.render_description(built_attack, "fr", false, {"puissance": 24, "force": 18})
 	var real_value_en := VayloraDefs.render_description(built_attack, "en", false, {"puissance": 24, "force": 18})
-	_check(VayloraDefs.render_description(built_attack, "fr", true) == str(built_attack.get("description", "")) and real_value_fr == "À l'impact : inflige 54 dégâts magiques, puis applique Brûlure pendant 2 tours (80 % de chance)." and real_value_en == "On hit: deals 54 magical damage, then applies Burn for 2 turns (80% chance)." and str(attack_params.get("duration_1", {}).get("kind", "")) == "fixed" and int(attack_params.get("duration_1", {}).get("value", 0)) == 2, "render_description computes real damage values from caster stats while formula mode reproduces the creator text")
+	_check(VayloraDefs.render_description(built_attack, "fr", true) == str(built_attack.get("description", "")) and real_value_fr == "À l'impact : inflige 54 dégâts magiques, puis applique Brûlure pendant 2 tours." and real_value_en == "On hit: deals 54 magical damage, then applies Burn for 2 turns." and str(attack_params.get("duration_1", {}).get("kind", "")) == "fixed" and int(attack_params.get("duration_1", {}).get("value", 0)) == 2, "render_description computes real damage values from caster stats while formula mode reproduces the creator text")
 	var real_bubble := VayloraDefs.render_description(built_bubble, "fr", false, {"puissance": 24, "force": 22})
 	_check(real_bubble.begins_with("À l'impact : inflige 50 dégâts magiques"), "render_description sums multiple stat ratios with rounding (24 + 80% of 24 + 30% of 22 = 50)")
 	var built_mend: Dictionary = pack.build_content("ability", "mend_aura")
@@ -118,32 +120,33 @@ func _run() -> void:
 	var built_rooted: Dictionary = pack.build_content("status", "rooted")
 	_check(bool(built_rooted.get("restrictions", {}).get("prevents_move", false)) and not bool(built_rooted.get("restrictions", {}).get("prevents_action", true)) and (built_rooted.get("effects", []) as Array).is_empty(), "status builder exposes restriction flags")
 	_check(str(built_passive.get("description", "")) == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and str(built_passive.get("descriptions", {}).get("en", "")) == "After dealing damage: grants +1 MP for 1 turn.", "passive builder generates natural fr/en automatic descriptions")
-	_check(str(built_passive.get("description_formats", {}).get("fr", "")) == "Après avoir infligé des dégâts : accorde {modifier_0} MP pendant {duration_0} tour." and built_passive.get("description_params", {}).has("modifier_0") and built_passive.get("description_params", {}).has("duration_0") and VayloraDefs.render_description(built_passive, "fr", false, {}) == str(built_passive.get("description", "")), "passive builder exposes description templates/params and renders fixed values identically in real mode")
+	_check(str(built_passive.get("description_formats", {}).get("fr", "")) == "Après avoir infligé des dégâts : accorde {modifier_0} MP pendant {duration_0} tour." and built_passive.get("description_params", {}).has("modifier_0") and built_passive.get("description_params", {}).has("duration_0") and not built_passive.get("description_params", {}).has("chance_0") and VayloraDefs.render_description(built_passive, "fr", false, {}) == str(built_passive.get("description", "")), "passive builder exposes description templates/params and renders fixed values identically in real mode")
 	var all_effect_summary := VayloraDefs.describe_effects([
 		{"timing": "on_hit", "type": "heal", "power": 28, "ratios": [{"stat": "puissance", "ratio": 50.0}]},
 		{"timing": "on_hit", "type": "gauge", "seconds": 1.5, "percent": 25.0},
 		{"timing": "on_hit", "type": "shield", "power": 24, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 2},
-		{"timing": "on_hit", "type": "debuff", "stat": "defense", "modifier": -2.0, "duration": 2, "chance": 75},
+		{"timing": "on_hit", "type": "debuff", "stat": "defense", "modifier": -2.0, "duration": 2},
 		{"timing": "on_hit", "type": "push", "distance": 2},
 		{"timing": "on_hit", "type": "pull", "distance": 1},
 		{"timing": "on_hit", "type": "swap"},
 		{"timing": "on_hit", "type": "cleanse", "count": 2},
 	], "on_hit")
-	_check(all_effect_summary == "À l'impact : soigne (28 + 50 % de la Puissance) PV, accélère la jauge de readiness de 1,5 s et 25 %, accorde un bouclier de (24 + 50 % de la Force) points pendant 2 tours, réduit la Défense de 2 pendant 2 tours (75 % de chance), repousse la cible de 2 tuiles, attire la cible de 1 tuile, échange sa position avec celle de la cible, puis dissipe 2 statuts.", "natural French effect description covers every effect type and ordered grouping")
+	_check(all_effect_summary == "À l'impact : soigne (28 + 0,5 × Puissance) PV, accélère la jauge de readiness de 1,5 s et 25 %, accorde un bouclier de (24 + 0,5 × Force) points pendant 2 tours, réduit la Défense de 2 pendant 2 tours, repousse la cible de 2 tuiles, attire la cible de 1 tuile, échange sa position avec celle de la cible, puis dissipe 2 statuts.", "natural French effect description covers every effect type and ordered grouping")
 	var all_effect_summary_en := VayloraDefs.describe_effects([
 		{"timing": "on_hit", "type": "heal", "power": 28, "ratios": [{"stat": "puissance", "ratio": 50.0}]},
 		{"timing": "on_hit", "type": "gauge", "seconds": 1.5, "percent": 25.0},
 		{"timing": "on_hit", "type": "shield", "power": 24, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 2},
-		{"timing": "on_hit", "type": "debuff", "stat": "defense", "modifier": -2.0, "duration": 2, "chance": 75},
+		{"timing": "on_hit", "type": "debuff", "stat": "defense", "modifier": -2.0, "duration": 2},
 		{"timing": "on_hit", "type": "push", "distance": 2},
 		{"timing": "on_hit", "type": "pull", "distance": 1},
 		{"timing": "on_hit", "type": "swap"},
 		{"timing": "on_hit", "type": "cleanse", "count": 2},
 	], "on_hit", "en")
-	_check(all_effect_summary_en == "On hit: restores (28 + 50% Power) HP, speeds up the readiness gauge by 1.5 s and 25%, grants a (24 + 50% Force)-point shield for 2 turns, reduces Defense by 2 for 2 turns (75% chance), pushes the target 2 tiles away, pulls the target 1 tile closer, swaps positions with the target, then cleanses 2 statuses.", "natural English effect description covers every effect type")
-	_check(VayloraDefs.describe_effect({"type": "buff", "stat": "crit_chance", "modifier": 5.0, "duration": 2, "chance": 100}, "fr") == "accorde +5 % de Chance de critique pendant 2 tours" and VayloraDefs.describe_effect({"type": "debuff", "stat": "crit_chance", "modifier": -3.0, "duration": 1, "chance": 100}, "en") == "reduces Crit Chance by 3% for 1 turn", "crit chance stat buffs/debuffs use percent wording in fr/en")
-	_check(VayloraDefs.describe_effects([{"timing": "on_hit", "type": "damage", "power": 12, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 50.0}], "crit_allowed": true, "hits": 2}, {"timing": "on_hit", "type": "damage", "power": 5, "damage_type": "magical", "ratios": [], "crit_allowed": false, "hits": 1}], "on_hit", "fr") == "À l'impact : inflige (12 + 50 % de la Force) dégâts physiques (en 2 coups), puis inflige 5 dégâts magiques (sans critique).", "damage descriptions combine ratios, hits and crit flags in order")
-	_check(VayloraDefs.describe_effects([]) == "Aucun effet." and VayloraDefs.describe_effects([], "on_hit", "en") == "No effects." and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "gauge", "seconds": -1.5, "percent": -20.0}], "on_hit", "fr") == "À l'impact : retarde la jauge de readiness de 1,5 s et 20 %." and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "gauge", "seconds": 1.0, "percent": -10.0}], "on_hit", "fr") == "À l'impact : modifie la jauge de readiness (+1 s, -10 %)." and VayloraDefs.locale_label("en") == "English" and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "status", "status_id": "custom", "duration": 2, "chance": 100}], "on_hit", "en", {"en": {"custom": "Custom Label"}}) == "On hit: applies Custom Label for 2 turns.", "effect descriptions handle empty lists, mixed gauge signs, custom status labels and localized labels")
+	_check(all_effect_summary_en == "On hit: restores (28 + 0.5 × Power) HP, speeds up the readiness gauge by 1.5 s and 25%, grants a (24 + 0.5 × Force)-point shield for 2 turns, reduces Defense by 2 for 2 turns, pushes the target 2 tiles away, pulls the target 1 tile closer, swaps positions with the target, then cleanses 2 statuses.", "natural English effect description covers every effect type")
+	_check(VayloraDefs.describe_effect({"type": "buff", "stat": "crit_chance", "modifier": 5.0, "duration": 2}, "fr") == "accorde +5 % de Chance de critique pendant 2 tours" and VayloraDefs.describe_effect({"type": "debuff", "stat": "crit_chance", "modifier": -3.0, "duration": 1}, "en") == "reduces Crit Chance by 3% for 1 turn", "crit chance stat buffs/debuffs use percent wording in fr/en")
+	_check(VayloraDefs.describe_effect({"type": "buff", "stat": "precision", "modifier": 5.0, "duration": 2}, "fr") == "accorde +5 Précision pendant 2 tours" and VayloraDefs.describe_effect({"type": "debuff", "stat": "esquive", "modifier": -3.0, "duration": 1}, "en") == "reduces Evasion by 3 for 1 turn", "evasion/precision stat buffs/debuffs are localized in fr/en")
+	_check(VayloraDefs.describe_effects([{"timing": "on_hit", "type": "damage", "power": 12, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 50.0}], "crit_allowed": true, "hits": 2}, {"timing": "on_hit", "type": "damage", "power": 5, "damage_type": "magical", "ratios": [], "crit_allowed": false, "hits": 1}], "on_hit", "fr") == "À l'impact : inflige (12 + 0,5 × Force) dégâts physiques (en 2 coups), puis inflige 5 dégâts magiques (sans critique).", "damage descriptions combine ratios, hits and crit flags in order")
+	_check(VayloraDefs.describe_effects([]) == "Aucun effet." and VayloraDefs.describe_effects([], "on_hit", "en") == "No effects." and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "gauge", "seconds": -1.5, "percent": -20.0}], "on_hit", "fr") == "À l'impact : retarde la jauge de readiness de 1,5 s et 20 %." and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "gauge", "seconds": 1.0, "percent": -10.0}], "on_hit", "fr") == "À l'impact : modifie la jauge de readiness (+1 s, -10 %)." and VayloraDefs.locale_label("en") == "English" and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "status", "status_id": "custom", "duration": 2}], "on_hit", "en", {"en": {"custom": "Custom Label"}}) == "On hit: applies Custom Label for 2 turns.", "effect descriptions handle empty lists, mixed gauge signs, custom status labels and localized labels")
 	var manual_attack_def: Dictionary = pack.get_content_def("ability", "ember_spit").duplicate(true)
 	manual_attack_def["description"] = "Ancienne description manuelle."
 	pack.set_content_def("ability", "desc_test", manual_attack_def)
@@ -162,8 +165,8 @@ func _run() -> void:
 	_check(root_rewards.size() == 1 and str(root_rewards[0].get("type", "")) == "ability" and str(root_rewards[0].get("ability", "")) == "ember_spit", "root feat rewards include the species base attack")
 	var flameling_ace: Dictionary = pack.build_content("creature", "flameling_ace")
 	var built_flameling: Dictionary = pack.build_content("species", "flameling")
-	_check(built_flameling.get("base_stats", {}).get("force", 0) == 22 and built_flameling.get("base_stats", {}).get("puissance", 0) == 24 and built_flameling.get("base_stats", {}).get("resistance", 0) == 10 and built_flameling.get("base_stats", {}).get("crit_chance", 0.0) == 8.0 and not built_flameling.has("element"), "species builder exposes Force/Puissance/Défense/Résistance and crit chance in percent without element")
-	_check(flameling_ace.get("effective_stats", {}).get("hp", 0) == 90 and flameling_ace.get("effective_stats", {}).get("force", 0) == 27 and flameling_ace.get("effective_stats", {}).get("defense", 0) == 13 and flameling_ace.get("effective_stats", {}).get("puissance", 0) == 24 and flameling_ace.get("effective_stats", {}).get("resistance", 0) == 10 and flameling_ace.get("effective_stats", {}).get("crit_chance", 0.0) == 8.0, "creature builder merges species stats + modifiers + multiple feat stat rewards")
+	_check(built_flameling.get("base_stats", {}).get("force", 0) == 22 and built_flameling.get("base_stats", {}).get("puissance", 0) == 24 and built_flameling.get("base_stats", {}).get("resistance", 0) == 10 and built_flameling.get("base_stats", {}).get("esquive", 0) == 14 and built_flameling.get("base_stats", {}).get("precision", 0) == 18 and built_flameling.get("base_stats", {}).get("crit_chance", 0.0) == 8.0 and not built_flameling.has("element"), "species builder exposes Force/Puissance/Défense/Résistance/Esquive/Précision and crit chance in percent without element")
+	_check(flameling_ace.get("effective_stats", {}).get("hp", 0) == 90 and flameling_ace.get("effective_stats", {}).get("force", 0) == 27 and flameling_ace.get("effective_stats", {}).get("defense", 0) == 13 and flameling_ace.get("effective_stats", {}).get("puissance", 0) == 24 and flameling_ace.get("effective_stats", {}).get("resistance", 0) == 10 and flameling_ace.get("effective_stats", {}).get("esquive", 0) == 14 and flameling_ace.get("effective_stats", {}).get("precision", 0) == 18 and flameling_ace.get("effective_stats", {}).get("crit_chance", 0.0) == 8.0, "creature builder merges species stats + modifiers + multiple feat stat rewards")
 	_check(flameling_ace.get("effective_stats", {}).get("ap", 0) == 4 and flameling_ace.get("abilities", []).has("ember_spit") and flameling_ace.get("passives", []).has("ember_instinct"), "creature builder resolves AP modifier, granted attacks and passives")
 	_check((pack.build_content("creature", "flameling_wild").get("forms", []) as Array).is_empty(), "creature builder exposes form rewards list")
 	var tidepup_healer: Dictionary = pack.build_content("creature", "tidepup_healer")
@@ -270,6 +273,22 @@ func _run() -> void:
 	# ------------------------------------------------------------------
 	VayloraDefs.prefab_dir = prefab_dir
 
+	# RNG policy: only critical hits remain random; status/buff application chance is ignored and stripped.
+	pack.set_content_def("ability", "test_legacy_chance", {
+		"name": "Sans hasard", "target_type": "enemy", "range_shape": "single",
+		"area_shape": "none", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 2,
+		"line_of_sight": false, "cooldown": 0,
+		"effects": [
+			{"timing": "on_hit", "type": "status", "status_id": "burn", "duration": 2, "chance": 25},
+			{"timing": "on_hit", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 2, "chance": 25},
+		],
+	})
+	var legacy_chance_built: Dictionary = pack.build_content("ability", "test_legacy_chance")
+	var legacy_chance_effects: Array = legacy_chance_built.get("effects", [])
+	_check(pack.validate_content_entry("ability", "test_legacy_chance").is_empty() and not legacy_chance_effects[0].has("chance") and not legacy_chance_effects[1].has("chance") and not str(legacy_chance_built.get("description", "")).contains("chance") and str(legacy_chance_built.get("description", "")) == "À l'impact : applique Brûlure pendant 2 tours, puis accorde +2 Force pendant 2 tours.", "legacy application chance fields on status/buff are ignored and stripped; effects always apply")
+	pack.delete_content("ability", "test_legacy_chance")
+	_check(not VayloraDefs.is_choice(VayloraDefs.AI_TARGET_CHOICES, "random"), "AI target policies expose no random choice (no RNG outside critical hits)")
+
 	# Ability / attacks
 	pack.set_content_def("ability", "test_bad_ability", {
 		"name": "", "target_type": "world", "range_shape": "spiral",
@@ -279,11 +298,11 @@ func _run() -> void:
 			{"timing": "never", "type": "nuke"},
 			{"timing": "on_hit", "type": "damage", "power": 0, "ratios": "bad", "damage_type": "sound", "accuracy": 150, "crit_allowed": "yes", "hits": 0},
 			{"timing": "on_hit", "type": "heal", "power": 0, "ratios": [{"stat": "luck", "ratio": -1.0}]},
-			{"timing": "on_hit", "type": "status", "status_id": "", "duration": 0, "chance": 200},
-			{"timing": "on_hit", "type": "status", "status_id": "ghost_status", "duration": 1, "chance": 100},
+			{"timing": "on_hit", "type": "status", "status_id": "", "duration": 0},
+			{"timing": "on_hit", "type": "status", "status_id": "ghost_status", "duration": 1},
 			{"timing": "on_hit", "type": "gauge", "seconds": 0.0, "percent": 0.0},
 			{"timing": "on_hit", "type": "shield", "power": 0, "ratios": [{"stat": "force", "ratio": 1200.0}, {"stat": "force", "ratio": 50.0}, {"stat": "force", "ratio": 50.0}], "duration": 0},
-			{"timing": "on_hit", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 30, "chance": -1},
+			{"timing": "on_hit", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 30},
 			{"timing": "on_hit", "type": "push", "distance": 0},
 			{"timing": "on_hit", "type": "cleanse", "count": 0},
 		],
@@ -298,7 +317,7 @@ func _run() -> void:
 		"effects": [
 			{"timing": "on_hit", "type": "damage", "power": 10, "ratios": [{"stat": "force", "ratio": 100.0}], "damage_type": "physical", "accuracy": 85, "crit_allowed": false, "hits": 2},
 			{"timing": "on_hit", "type": "heal", "power": 12, "ratios": [{"stat": "puissance", "ratio": 50.0}, {"stat": "force", "ratio": 25.0}]},
-			{"timing": "on_hit", "type": "status", "status_id": "burn", "duration": 2, "chance": 50},
+			{"timing": "on_hit", "type": "status", "status_id": "burn", "duration": 2},
 			{"timing": "on_cast", "type": "push", "distance": 2},
 		],
 	})
@@ -345,7 +364,7 @@ func _run() -> void:
 	pack.set_content_def("passive", "test_bad_passive", {
 		"name": "", "cooldown": 25,
 		"effects": [
-			{"timing": "sometime", "target": "bogus", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 0, "chance": 200},
+			{"timing": "sometime", "target": "bogus", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 0},
 			{"timing": "on_turn_start", "type": "shield", "power": 0, "ratios": "bad", "duration": 0},
 		],
 	})
@@ -354,7 +373,7 @@ func _run() -> void:
 	pack.set_content_def("passive", "test_bad_passive", {
 		"name": "Valide", "cooldown": 1,
 		"effects": [
-			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 1, "chance": 100},
+			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 1},
 			{"timing": "on_attack_received", "target": "event_source", "type": "shield", "power": 10, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 1},
 			{"timing": "on_spend_ap", "type": "gauge", "seconds": 1.0, "percent": 0.0},
 		],
@@ -382,7 +401,7 @@ func _run() -> void:
 		"cleansable": true, "color": [0.2, 0.3, 0.4, 1.0], "icon": "burn",
 		"restrictions": {"prevents_move": false, "prevents_action": true},
 		"effects": [
-			{"timing": "on_apply", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 1, "chance": 100},
+			{"timing": "on_apply", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 1},
 			{"timing": "on_turn_end", "type": "damage", "power": 5, "ratios": [], "damage_type": "physical", "crit_allowed": false, "hits": 1},
 		],
 	})
@@ -415,14 +434,14 @@ func _run() -> void:
 	pack.set_content_def("species", "test_bad_species", {
 		"name": "", "base_form": "", "role": "wizard", "rarity": 9,
 		"visual_entity": "missing_visual", "model": "missing_model", "tint": "red",
-		"hp": 0, "ap": 0, "mp": -1, "readiness_seconds": 0.1, "force": -2, "puissance": -2, "defense": -3, "resistance": -4, "crit_chance": 200.0,
+		"hp": 0, "ap": 0, "mp": -1, "readiness_seconds": 0.1, "force": -2, "puissance": -2, "defense": -3, "resistance": -4, "esquive": -5, "precision": -6, "crit_chance": 200.0,
 		"base_ability": "missing_ability", "capture_conditions": [],
 		"feat_nodes": [
 			{"id": "Bad ID", "name": "", "circle": 9, "kind": "bogus"},
 		],
 	})
 	errs = pack.validate_content_entry("species", "test_bad_species")
-	_check(errs.size() >= 18 and _has_error(errs, "forme de base") and _has_error(errs, "Force de base") and _has_error(errs, "Puissance de base") and _has_error(errs, "Résistance de base") and _has_error(errs, "chance de critique") and _has_error(errs, "Entité visuelle introuvable") and _has_error(errs, "Attaque de base introuvable") and _has_error(errs, "condition de capture") and _has_error(errs, "cercle 0"), "species validator rejects invalid identity, Force/Puissance/Défense/Résistance stats, capture and Feat Board")
+	_check(errs.size() >= 20 and _has_error(errs, "forme de base") and _has_error(errs, "Force de base") and _has_error(errs, "Puissance de base") and _has_error(errs, "Résistance de base") and _has_error(errs, "Esquive de base") and _has_error(errs, "Précision de base") and _has_error(errs, "chance de critique") and _has_error(errs, "Entité visuelle introuvable") and _has_error(errs, "Attaque de base introuvable") and _has_error(errs, "condition de capture") and _has_error(errs, "cercle 0"), "species validator rejects invalid identity, Force/Puissance/Défense/Résistance/Esquive/Précision stats, capture and Feat Board")
 	pack.set_content_def("species", "test_bad_species", {
 		"name": "Test", "base_form": "Test", "role": "striker", "rarity": 1,
 		"visual_entity": "", "model": "", "tint": [1, 1, 1, 1],
@@ -477,11 +496,11 @@ func _run() -> void:
 	# Creature
 	pack.set_content_def("creature", "test_bad_creature", {
 		"name": "", "species": "missing_species", "ai_profile": "missing_ai", "role": "boss",
-		"feat_nodes": ["ghost", "ghost", ""], "mod_hp": 2000, "mod_force": -2000, "mod_puissance": -2000, "mod_defense": 0, "mod_resistance": -2000, "mod_crit_chance": 500.0,
+		"feat_nodes": ["ghost", "ghost", ""], "mod_hp": 2000, "mod_force": -2000, "mod_puissance": -2000, "mod_defense": 0, "mod_resistance": -2000, "mod_esquive": -2000, "mod_precision": -2000, "mod_crit_chance": 500.0,
 		"mod_ap": 9, "mod_mp": -20, "mod_readiness_seconds": 50.0, "scale": 0.1, "tint": "blue",
 	})
 	errs = pack.validate_content_entry("creature", "test_bad_creature")
-	_check(errs.size() >= 14 and _has_error(errs, "Espèce introuvable") and _has_error(errs, "Profil d'IA introuvable") and _has_error(errs, "Rôle de créature invalide") and _has_error(errs, "Nœud de feat en double") and _has_error(errs, "mod_force") and _has_error(errs, "mod_puissance") and _has_error(errs, "mod_resistance") and _has_error(errs, "mod_crit_chance") and _has_error(errs, "mod_ap") and _has_error(errs, "échelle"), "creature validator rejects invalid references, feats and new stat modifiers")
+	_check(errs.size() >= 16 and _has_error(errs, "Espèce introuvable") and _has_error(errs, "Profil d'IA introuvable") and _has_error(errs, "Rôle de créature invalide") and _has_error(errs, "Nœud de feat en double") and _has_error(errs, "mod_force") and _has_error(errs, "mod_puissance") and _has_error(errs, "mod_resistance") and _has_error(errs, "mod_esquive") and _has_error(errs, "mod_precision") and _has_error(errs, "mod_crit_chance") and _has_error(errs, "mod_ap") and _has_error(errs, "échelle"), "creature validator rejects invalid references, feats and stat modifiers incl. evasion/precision")
 	pack.set_content_def("creature", "test_bad_creature", {
 		"name": "Test", "species": "flameling", "ai_profile": "wild_instinct", "role": "wild",
 		"feat_nodes": ["ghost"], "mod_hp": 0, "mod_force": 0, "mod_defense": 0, "mod_crit_chance": 0.0,

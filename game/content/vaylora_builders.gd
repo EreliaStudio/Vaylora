@@ -62,7 +62,6 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 		"status":
 			result["status_id"] = str(effect.get("status_id", ""))
 			result["duration"] = _int(effect.get("duration", 1), 1)
-			result["chance"] = _int(effect.get("chance", 100), 100)
 		"gauge":
 			result["seconds"] = _float(effect.get("seconds", 0.0))
 			result["percent"] = _float(effect.get("percent", 0.0))
@@ -74,7 +73,6 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 			result["stat"] = str(effect.get("stat", "force"))
 			result["modifier"] = _float(effect.get("modifier", 0.0))
 			result["duration"] = _int(effect.get("duration", 2), 2)
-			result["chance"] = _int(effect.get("chance", 100), 100)
 		"push", "pull":
 			result["distance"] = _int(effect.get("distance", 1), 1)
 		"cleanse":
@@ -103,7 +101,7 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 		"heal":
 			legacy.append({"type": "heal", "power": data.get("power", 1), "ratios": _normalize_ratios(null, data.get("scaling_stat", "none"))})
 		"status":
-			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1), "chance": data.get("status_chance", 100)})
+			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1)})
 		"gauge":
 			legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
 		"shield":
@@ -115,7 +113,7 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 		"swap":
 			legacy.append({"type": "swap"})
 	if kind != "status" and str(data.get("status_id", "")) != "":
-		legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1), "chance": data.get("status_chance", 100)})
+		legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1)})
 	if kind != "gauge" and (not is_zero_approx(_float(data.get("gauge_seconds", 0.0))) or not is_zero_approx(_float(data.get("gauge_percent", 0.0)))):
 		legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
 	if kind != "push" and _int(data.get("push_distance", 0)) > 0:
@@ -357,6 +355,8 @@ static func build_species(id: String, data: Dictionary) -> Dictionary:
 		"puissance": _int(data.get("puissance", 20), 20),
 		"defense": _int(data.get("defense", 14), 14),
 		"resistance": _int(data.get("resistance", 14), 14),
+		"esquive": _int(data.get("esquive", 10), 10),
+		"precision": _int(data.get("precision", 10), 10),
 		"crit_chance": _float(data.get("crit_chance", 5.0), 5.0),
 	}
 	return result
@@ -386,6 +386,8 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 		"puissance": _int(data.get("mod_puissance", 0)),
 		"defense": _int(data.get("mod_defense", 0)),
 		"resistance": _int(data.get("mod_resistance", 0)),
+		"esquive": _int(data.get("mod_esquive", 0)),
+		"precision": _int(data.get("mod_precision", 0)),
 		"ap": _int(data.get("mod_ap", 0)),
 		"mp": _int(data.get("mod_mp", 0)),
 		"readiness_seconds": _float(data.get("mod_readiness_seconds", 0.0)),
@@ -405,7 +407,7 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 		if base_ability != "":
 			abilities.append(base_ability)
 		var unlocked: Array = []
-		var feat_deltas := {"hp": 0.0, "ap": 0.0, "mp": 0.0, "force": 0.0, "puissance": 0.0, "defense": 0.0, "resistance": 0.0, "readiness_seconds": 0.0, "crit_chance": 0.0}
+		var feat_deltas := {"hp": 0.0, "ap": 0.0, "mp": 0.0, "force": 0.0, "puissance": 0.0, "defense": 0.0, "resistance": 0.0, "esquive": 0.0, "precision": 0.0, "readiness_seconds": 0.0, "crit_chance": 0.0}
 		var species_nodes = species.get("feat_nodes", [])
 		if species_nodes is Array:
 			for raw_node in species_nodes:
@@ -454,6 +456,8 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 			"puissance": maxi(0, _int(species.get("puissance", 0)) + modifiers["puissance"] + int(round(feat_deltas["puissance"]))),
 			"defense": maxi(0, _int(species.get("defense", 0)) + modifiers["defense"] + int(round(feat_deltas["defense"]))),
 			"resistance": maxi(0, _int(species.get("resistance", 0)) + modifiers["resistance"] + int(round(feat_deltas["resistance"]))),
+			"esquive": maxi(0, _int(species.get("esquive", 0)) + modifiers["esquive"] + int(round(feat_deltas["esquive"]))),
+			"precision": maxi(0, _int(species.get("precision", 0)) + modifiers["precision"] + int(round(feat_deltas["precision"]))),
 			"crit_chance": clampf(_float(species.get("crit_chance", 0.0)) + modifiers["crit_chance"] + feat_deltas["crit_chance"], 0.0, 100.0),
 		}
 		result["effective_stats"] = stats

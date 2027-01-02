@@ -38,10 +38,17 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   wild encounters.
 - **Stats and elements**: no elemental types exist. Creature/species stats are `hp`, `ap`,
   `mp`, `readiness_seconds`, `force` (physical offense), `puissance` (magical offense),
-  `defense` (reduces physical damage), `resistance` (reduces magical damage) and
-  `crit_chance` stored as a 0–100 percentage. Species/creature fields carry these stats and
-  modifiers (`mod_force`, `mod_puissance`, `mod_defense`, `mod_resistance`,
-  `mod_crit_chance`, `mod_hp`, `mod_ap`, `mod_mp`, `mod_readiness_seconds`).
+  `defense` (reduces physical damage), `resistance` (reduces magical damage), `esquive`
+  (dodge), `precision` (accuracy/counter to dodge) and `crit_chance` stored as a 0–100
+  percentage. Species/creature fields carry these stats and modifiers (`mod_force`,
+  `mod_puissance`, `mod_defense`, `mod_resistance`, `mod_esquive`, `mod_precision`,
+  `mod_crit_chance`, `mod_hp`, `mod_ap`, `mod_mp`, `mod_readiness_seconds`). Hit/dodge
+  resolution using `precision`/`esquive` is not implemented yet (rule to decide).
+- **No application RNG**: `status`, `buff` and `debuff` effects have no `chance` field
+  (removed from data/editor/validators/descriptions); they always apply and legacy `chance`
+  keys are ignored by validators and stripped by builders. AI target policies expose no
+  `random` choice. Critical hits keep `crit_chance` / `crit_allowed`; no other application
+  RNG is allowed. `Esquive`/`Précision` stats are authored for dodge/accuracy later.
 - **Statuses** (`status` / `statuses/`) are editable content: `names`/`descriptions`
   `{fr, en}`, `default_duration` 1–20, `stacking` refresh/stack/independent, `max_stacks`
   1–10, `tick_phase` turn_start/turn_end, `cleansable`, optional color/icon, declarative
@@ -82,9 +89,11 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   locale, use_formula = false, stats)` computes real values (`base + Σ(ratio × stat)`) from
   caster stats for the future runtime; `format_description` is the primitive. Stored manual
   descriptions are ignored. The auto-description card has a `Langue` selector (Français /
-  English) and refreshes live from the effects. **Attacks always hit**: damage effects have
-  no accuracy/to-hit percentage; legacy `accuracy` fields are ignored by validators and
-  stripped by builders/descriptions.
+  English) and refreshes live from the effects. Scaled formulas display decimal multipliers
+  (`(30 + 1 × Puissance)`, `(24 + 0,8 × Puissance + 0,3 × Force)`; locale decimal comma/dot)
+  instead of percentages. There is no per-effect accuracy field; legacy `accuracy` fields
+  are ignored by validators and stripped by builders/descriptions. Attack hit/dodge will use
+  the `precision`/`esquive` stats at runtime.
 - **Creator navigation & ergonomics**: the Studio opens on the **Accueil** hub
   (`VayloraHubPage`: compact category cards Combat/Créatures/Monde/Visuels with entry counts,
   validation warnings, Ouvrir and `+` new buttons; validation errors above the grid when
@@ -114,7 +123,8 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   `ratios` (`[{stat: force|puissance, ratio: 0..999 %}]`); damage has `damage_type`
   `physical|magical`, `crit_allowed` and `hits` 1–10. Status effects reference existing
   `status` ids. Buff/debuff `stat` and Feat stat rewards use `STAT_CHOICES` (hp, force,
-  puissance, defense, resistance, ap, mp, readiness_seconds, crit_chance). Passive effects
+  puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds,
+  crit_chance). Passive effects
   also carry `target` (`self` default, `trigger_target`, `event_source`, `all_allies`,
   `all_enemies`), validated and normalized by builders, and descriptions mention non-self
   targets. Effects editor supports ↑/↓ reorder and duplicate (order is significant). Feat
@@ -140,7 +150,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 145 content assertions, 362 creator assertions, starter validation, main smoke,
+  (import, 149 content assertions, 362 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

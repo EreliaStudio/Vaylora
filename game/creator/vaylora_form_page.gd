@@ -1423,15 +1423,15 @@ func _default_effect(effect_type: String = "damage", timing: String = "on_hit", 
 		"heal":
 			effect.merge({"power": 20, "ratios": []}, true)
 		"status":
-			effect.merge({"status_id": "burn", "duration": 1, "chance": 100}, true)
+			effect.merge({"status_id": "burn", "duration": 1}, true)
 		"gauge":
 			effect.merge({"seconds": 1.0, "percent": 0.0}, true)
 		"shield":
 			effect.merge({"power": 20, "ratios": [], "duration": 2}, true)
 		"buff":
-			effect.merge({"stat": "force", "modifier": 1.0, "duration": 2, "chance": 100}, true)
+			effect.merge({"stat": "force", "modifier": 1.0, "duration": 2}, true)
 		"debuff":
-			effect.merge({"stat": "defense", "modifier": -1.0, "duration": 2, "chance": 100}, true)
+			effect.merge({"stat": "defense", "modifier": -1.0, "duration": 2}, true)
 		"push":
 			effect["distance"] = 1
 		"pull":
@@ -1817,15 +1817,6 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 					_commit_custom(entry)
 				)
 				duration_row.add_child(duration_spin)
-				var chance_row := _effect_row(card_box, "Chance (%)")
-				var chance_spin := Ui.spin(0.0, 100.0, 1.0, float(effect.get("chance", 100)), 0)
-				chance_spin.name = "EffectChance_%d" % index
-				chance_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				chance_spin.value_changed.connect(func(value: float) -> void:
-					effect["chance"] = int(round(value))
-					_commit_custom(entry)
-				)
-				chance_row.add_child(chance_spin)
 			"gauge":
 				var seconds_row := _effect_row(card_box, "Secondes (signé)")
 				var seconds_spin := Ui.spin(-30.0, 30.0, 0.1, float(effect.get("seconds", 0.0)), 2)
@@ -1891,15 +1882,6 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 					_commit_custom(entry)
 				)
 				buff_duration_row.add_child(buff_duration_spin)
-				var buff_chance_row := _effect_row(card_box, "Chance (%)")
-				var buff_chance_spin := Ui.spin(0.0, 100.0, 1.0, float(effect.get("chance", 100)), 0)
-				buff_chance_spin.name = "EffectChance_%d" % index
-				buff_chance_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				buff_chance_spin.value_changed.connect(func(value: float) -> void:
-					effect["chance"] = int(round(value))
-					_commit_custom(entry)
-				)
-				buff_chance_row.add_child(buff_chance_spin)
 			"push", "pull":
 				var move_row := _effect_row(card_box, "Distance (tuiles)")
 				var move_spin := Ui.spin(1.0, 6.0, 1.0, float(effect.get("distance", 1)), 0)

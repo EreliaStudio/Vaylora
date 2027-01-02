@@ -2,6 +2,23 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.4.0] — 2027-01-02
+
+- **Formula display uses decimal multipliers**: scaled formulas now render like
+  `(30 + 1 × Puissance)` / `(24 + 0,8 × Puissance + 0,3 × Force)` (FR decimal comma,
+  `0.8` in English) instead of percentages. `description_params` keep ratio percentages
+  for real-value computation (`base + Σ(ratio % × stat)`), and real rendering is unchanged.
+- **No application RNG**: application `chance` removed from `status`, `buff` and `debuff`
+  effects (data, validators, builders, editor fields, templates/params, descriptions, seed
+  and docs). Effects always apply; legacy `chance` keys are ignored and stripped. The
+  `random` AI target policy is removed too. Critical hits keep `crit_chance` / `crit_allowed`.
+- **New stats `esquive` (Esquive / Evasion) and `precision` (Précision / Precision)**:
+  species base stats (0–999, creator fields), creature modifiers (`mod_esquive`,
+  `mod_precision`), Feat Board stat rewards, buff/debuff stats, builder base/effective
+  stats, species preview tiles, localized descriptions, validators and seed values. They
+  are available for future hit/dodge resolution (combat formula still to be decided).
+- Tests: content **149**, creator **362** → **511 assertions** green. Starter pack **1.5.0**.
+
 ## [0.3.0] — 2027-01-02
 
 - **Parameterizable automatic descriptions (format templates + params)**:

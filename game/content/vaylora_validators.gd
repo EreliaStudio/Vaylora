@@ -91,13 +91,13 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 		"heal":
 			legacy.append({"type": "heal", "power": data.get("power", 0), "ratios": _legacy_ratios(data.get("scaling_stat", "none"))})
 		"status":
-			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1), "chance": data.get("status_chance", 100)})
+			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1)})
 		"gauge":
 			legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
 		"shield":
 			legacy.append({"type": "shield", "power": data.get("power", 0), "ratios": _legacy_ratios(data.get("scaling_stat", "none")), "duration": maxi(1, _int_text(str(data.get("status_duration", 2))))})
 		"buff", "debuff":
-			legacy.append({"type": kind, "stat": data.get("stat", "hp"), "modifier": data.get("modifier", 0.0), "duration": maxi(1, _int_text(str(data.get("status_duration", 1)))), "chance": 100})
+			legacy.append({"type": kind, "stat": data.get("stat", "hp"), "modifier": data.get("modifier", 0.0), "duration": maxi(1, _int_text(str(data.get("status_duration", 1))))})
 		"push":
 			legacy.append({"type": "push", "distance": data.get("push_distance", 1)})
 		"pull":
@@ -105,7 +105,7 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 		"swap":
 			legacy.append({"type": "swap"})
 	if kind != "status" and _text(data.get("status_id", "")) != "":
-		legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1), "chance": data.get("status_chance", 100)})
+		legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1)})
 	if kind != "gauge" and (not is_zero_approx(float(data.get("gauge_seconds", 0.0))) or not is_zero_approx(float(data.get("gauge_percent", 0.0)))):
 		legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
 	if kind != "push" and int(data.get("push_distance", 0)) > 0:
@@ -192,8 +192,6 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 					errors.append("%s : statut introuvable : %s." % [prefix, status_id])
 				if not _int_in(effect.get("duration", 1), 1, 20):
 					errors.append("%s : la durée du statut doit être un entier entre 1 et 20." % prefix)
-				if not _int_in(effect.get("chance", 100), 0, 100):
-					errors.append("%s : la chance d'application doit être un entier entre 0 et 100." % prefix)
 			"gauge":
 				if not _float_in(effect.get("seconds", 0.0), -30.0, 30.0):
 					errors.append("%s : la variation de jauge (secondes) doit être entre -30 et 30." % prefix)
@@ -216,8 +214,6 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 					errors.append("%s : le modificateur doit être entre -999 et 999." % prefix)
 				if not _int_in(effect.get("duration", 2), 1, 20):
 					errors.append("%s : la durée doit être un entier entre 1 et 20." % prefix)
-				if not _int_in(effect.get("chance", 100), 0, 100):
-					errors.append("%s : la chance d'application doit être un entier entre 0 et 100." % prefix)
 			"push", "pull":
 				if not _int_in(effect.get("distance", 1), 1, 6):
 					errors.append("%s : la distance doit être un entier entre 1 et 6." % prefix)
@@ -676,6 +672,10 @@ static func validate_species(data: Dictionary, pack: VoxelContentPack, id: Strin
 		errors.append("La Défense de base doit être un entier entre 0 et 999.")
 	if not _int_in(data.get("resistance", 0), 0, 999):
 		errors.append("La Résistance de base doit être un entier entre 0 et 999.")
+	if not _int_in(data.get("esquive", 0), 0, 999):
+		errors.append("L'Esquive de base doit être un entier entre 0 et 999.")
+	if not _int_in(data.get("precision", 0), 0, 999):
+		errors.append("La Précision de base doit être un entier entre 0 et 999.")
 	if not _float_in(data.get("crit_chance", 0.0), 0.0, 100.0):
 		errors.append("La chance de critique doit être entre 0 et 100 %.")
 	var base_ability := _text(data.get("base_ability", ""))
@@ -737,7 +737,7 @@ static func validate_creature(data: Dictionary, pack: VoxelContentPack, _id: Str
 					else:
 						selected_form_tiers[tier] = node_id
 			seen[node_id] = true
-	for field in ["mod_hp", "mod_force", "mod_puissance", "mod_defense", "mod_resistance"]:
+	for field in ["mod_hp", "mod_force", "mod_puissance", "mod_defense", "mod_resistance", "mod_esquive", "mod_precision"]:
 		if not _int_in(data.get(field, 0), -999, 999):
 			errors.append("%s doit être un entier entre -999 et 999." % field)
 	if not _float_in(data.get("mod_crit_chance", 0.0), -100.0, 100.0):

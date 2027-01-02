@@ -60,6 +60,8 @@ const STAT_LABELS := {
 		"puissance": "Puissance",
 		"defense": "Défense",
 		"resistance": "Résistance",
+		"esquive": "Esquive",
+		"precision": "Précision",
 		"ap": "AP",
 		"mp": "MP",
 		"readiness_seconds": "Readiness",
@@ -71,6 +73,8 @@ const STAT_LABELS := {
 		"puissance": "Power",
 		"defense": "Defense",
 		"resistance": "Resistance",
+		"esquive": "Evasion",
+		"precision": "Precision",
 		"ap": "AP",
 		"mp": "MP",
 		"readiness_seconds": "Readiness",
@@ -184,20 +188,26 @@ static func _format_abs(value: float, locale: String) -> String:
 	return text
 
 
+## Formats a percentage ratio as a decimal multiplier for formula display:
+## 100 -> 1, 50 -> 0.5 (0,5 in French), 33.33 -> 0.3333, trailing zeros removed.
+static func _format_coefficient(ratio_percent: float, locale: String) -> String:
+	var coefficient := ratio_percent / 100.0
+	var text := ""
+	if is_equal_approx(coefficient, round(coefficient)):
+		text = "%d" % int(round(coefficient))
+	else:
+		text = ("%.4f" % coefficient).rstrip("0").rstrip(".")
+	if locale == "fr":
+		text = text.replace(".", ",")
+	return text
+
+
 static func _counted(count: int, singular: String, plural: String) -> String:
 	return "%d %s" % [count, singular if absi(count) == 1 else plural]
 
 
 static func _counted_template(token: String, count: int, singular: String, plural: String) -> String:
 	return "%s %s" % [token, singular if absi(count) == 1 else plural]
-
-
-static func _chance_suffix(chance: int, locale: String) -> String:
-	if chance >= 100:
-		return ""
-	if locale == "en":
-		return " (%d%% chance)" % chance
-	return " (%d %% de chance)" % chance
 
 
 static func _lower_first(text: String) -> String:
@@ -253,11 +263,7 @@ static func _register_scaled_param(params: Dictionary, key: String, effect: Dict
 				continue
 			var ratio_value := float(ratio.get("ratio", 0.0))
 			ratios_array.append({"stat": stat_id, "ratio": ratio_value})
-			var percent_text := _format_abs(ratio_value, locale) + ("%" if locale == "en" else " %")
-			if locale == "en":
-				ratio_parts.append("%s %s" % [percent_text, stat_label(stat_id, locale)])
-			else:
-				ratio_parts.append("%s de %s" % [percent_text, _ratio_stat_phrase(stat_id, locale)])
+			ratio_parts.append("%s × %s" % [_format_coefficient(ratio_value, locale), stat_label(stat_id, locale)])
 	else:
 		# Legacy single scaling_stat fallback: 100% scaling on the mapped stat.
 		var scaling_id := str(effect.get("scaling_stat", "none"))
@@ -265,11 +271,7 @@ static func _register_scaled_param(params: Dictionary, key: String, effect: Dict
 			if scaling_id == "attack":
 				scaling_id = "force"
 			ratios_array.append({"stat": scaling_id, "ratio": 100.0})
-			var percent_text := "100%" if locale == "en" else "100 %"
-			if locale == "en":
-				ratio_parts.append("%s %s" % [percent_text, stat_label(scaling_id, locale)])
-			else:
-				ratio_parts.append("%s de %s" % [percent_text, _ratio_stat_phrase(scaling_id, locale)])
+			ratio_parts.append("1 × %s" % stat_label(scaling_id, locale))
 	var base_text := _format_abs(float(base), locale)
 	var formula := base_text
 	if not ratio_parts.is_empty():
@@ -292,15 +294,6 @@ static func _duration_template(params: Dictionary, index: int, duration: int, co
 	if code == "en":
 		return _counted_template(token, duration, "turn", "turns")
 	return _counted_template(token, duration, "tour", "tours")
-
-
-static func _chance_suffix_template(params: Dictionary, index: int, chance: int, code: String) -> String:
-	if chance >= 100:
-		return ""
-	var token := _register_fixed_param(params, "chance_%d" % index, chance, code, str(chance))
-	if code == "en":
-		return " (%s%% chance)" % token
-	return " (%s %% de chance)" % token
 
 
 ## Builds the localized format template of one effect (lowercase phrase, no period) and
@@ -329,13 +322,11 @@ static func _describe_effect_template(effect: Dictionary, code: String, status_l
 			return ("restores %s HP" if english else "soigne %s PV") % heal_token
 		"status":
 			var duration := int(round(float(effect.get("duration", 1))))
-			var chance := int(round(float(effect.get("chance", 100))))
 			var duration_text := _duration_template(params, index, duration, code)
 			var label := _status_display_label(str(effect.get("status_id", "")), code, status_labels)
-			var chance_suffix := _chance_suffix_template(params, index, chance, code)
 			if english:
-				return "applies %s for %s%s" % [label, duration_text, chance_suffix]
-			return "applique %s pendant %s%s" % [label, duration_text, chance_suffix]
+				return "applies %s for %s" % [label, duration_text]
+			return "applique %s pendant %s" % [label, duration_text]
 		"gauge":
 			var seconds := float(effect.get("seconds", 0.0))
 			var percent := float(effect.get("percent", 0.0))
@@ -373,30 +364,28 @@ static func _describe_effect_template(effect: Dictionary, code: String, status_l
 			var modifier_value := float(effect.get("modifier", 0.0))
 			var stat_id := str(effect.get("stat", "hp"))
 			var buff_duration := int(round(float(effect.get("duration", 2))))
-			var buff_chance := int(round(float(effect.get("chance", 100))))
 			var is_crit_stat := stat_id == "crit_chance"
 			var duration_text := _duration_template(params, index, buff_duration, code)
-			var chance_suffix := _chance_suffix_template(params, index, buff_chance, code)
 			var modifier_key := "modifier_%d" % index
 			if english:
 				if modifier_value < 0.0:
 					var abs_token := _register_fixed_param(params, modifier_key, modifier_value, code, _format_abs(modifier_value, code))
 					if is_crit_stat:
-						return "reduces Crit Chance by %s%% for %s%s" % [abs_token, duration_text, chance_suffix]
-					return "reduces %s by %s for %s%s" % [stat_label(stat_id, code), abs_token, duration_text, chance_suffix]
+						return "reduces Crit Chance by %s%% for %s" % [abs_token, duration_text]
+					return "reduces %s by %s for %s" % [stat_label(stat_id, code), abs_token, duration_text]
 				var signed_token := _register_fixed_param(params, modifier_key, modifier_value, code, _format_signed(modifier_value, code))
 				if is_crit_stat:
-					return "grants %s%% Crit Chance for %s%s" % [signed_token, duration_text, chance_suffix]
-				return "grants %s %s for %s%s" % [signed_token, stat_label(stat_id, code), duration_text, chance_suffix]
+					return "grants %s%% Crit Chance for %s" % [signed_token, duration_text]
+				return "grants %s %s for %s" % [signed_token, stat_label(stat_id, code), duration_text]
 			if modifier_value < 0.0:
 				var fr_abs_token := _register_fixed_param(params, modifier_key, modifier_value, code, _format_abs(modifier_value, code))
 				if is_crit_stat:
-					return "réduit la Chance de critique de %s %% pendant %s%s" % [fr_abs_token, duration_text, chance_suffix]
-				return "réduit %s de %s pendant %s%s" % [_stat_with_article(stat_id, code), fr_abs_token, duration_text, chance_suffix]
+					return "réduit la Chance de critique de %s %% pendant %s" % [fr_abs_token, duration_text]
+				return "réduit %s de %s pendant %s" % [_stat_with_article(stat_id, code), fr_abs_token, duration_text]
 			var fr_signed_token := _register_fixed_param(params, modifier_key, modifier_value, code, _format_signed(modifier_value, code))
 			if is_crit_stat:
-				return "accorde %s %% de Chance de critique pendant %s%s" % [fr_signed_token, duration_text, chance_suffix]
-			return "accorde %s %s pendant %s%s" % [fr_signed_token, stat_label(stat_id, code), duration_text, chance_suffix]
+				return "accorde %s %% de Chance de critique pendant %s" % [fr_signed_token, duration_text]
+			return "accorde %s %s pendant %s" % [fr_signed_token, stat_label(stat_id, code), duration_text]
 		"push":
 			var push_distance := int(round(float(effect.get("distance", 1))))
 			var push_token := _register_fixed_param(params, "distance_%d" % index, push_distance, code, str(push_distance))
@@ -434,6 +423,10 @@ static func _stat_with_article(stat_id: String, locale: String) -> String:
 			return "la Défense"
 		"resistance":
 			return "la Résistance"
+		"esquive":
+			return "l'Esquive"
+		"precision":
+			return "la Précision"
 		"ap":
 			return "les AP"
 		"mp":

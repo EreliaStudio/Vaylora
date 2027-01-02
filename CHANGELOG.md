@@ -16,7 +16,7 @@ All notable changes to Vaylora are recorded here.
 - Tests: content **160**, creator **391** → **551 assertions** green. Captures:
   `docs/screenshots/vaylora_creator_v37/02_modele_sphere_selectionnee.png`,
   `02b_modele_attacher_liste_suppression.png`, `02c_modele_gizmo_ancre_deplacer.png`,
-  `02d_modele_rotation_slot.png`, `02e_modele_gizmo_reste_sur_ancre.png`.
+  `02d_modele_rotation_slot.png`, `02e_modele_gizmo_reste_sur_ancre.png`, `02f_modele_echelle_slot.png`.
 
 ## [0.11.4] — 2027-01-02
 

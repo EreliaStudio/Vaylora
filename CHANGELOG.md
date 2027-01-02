@@ -2,6 +2,20 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.4] — 2027-01-02
+
+- **Modèle**: yellow clickable slot spheres on the 3D preview; clicking a slot opens the
+  **Attacher** menu and adds the chosen part anchored on that slot; clicking a part hides
+  the spheres and shows a translate/rotate/scale gizmo with **Déplacer / Pivoter / Échelle**
+  mode buttons (click-drag axes, rings or handles). Removed the model counter line,
+  hierarchy placeholder messages and bottom descriptive paragraph. Synced from GVF
+  **v0.52.5** (commit `c0f5d26`).
+- Tests: content **160**, creator **391** → **551 assertions** green. Captures:
+  `docs/screenshots/vaylora_creator_v35/` (`02_modele_slots.png`,
+  `02b_modele_attacher.png`, `02c_modele_partie_attachee.png`,
+  `02d_modele_deplacer.png`, `02e_modele_pivoter.png`, `02f_modele_echelle.png`,
+  `02g_modele_deplace.png`).
+
 ## [0.11.3] — 2027-01-02
 
 - **Voxel slots**: removed the **Animation flipbook** checkbox; **Frames** (default 1),

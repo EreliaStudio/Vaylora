@@ -5,6 +5,10 @@ extends Control
 const Ui = preload("res://addons/voxel_framework/runtime/creator/ui_helpers.gd")
 const Icons = preload("res://addons/voxel_framework/runtime/creator/icons.gd")
 
+const GIZMO_AXIS_COLORS := [Color("#F87171"), Color("#34D399"), Color("#38BDF8")]
+const GIZMO_AXIS_LENGTH := 0.92
+const GIZMO_RING_RADIUS := 0.86
+
 var pack: VoxelContentPack
 var creator = null
 
@@ -17,7 +21,6 @@ var _duplicate_button: Button
 var _preview: VoxelPreviewStage
 var _instance: VoxelModelInstance
 var _name_edit: LineEdit
-var _info_label: Label
 var _validation_label: Label
 var _message_label: Label
 var _delete_button: Button
@@ -34,6 +37,22 @@ var _anim_select: OptionButton
 var _play_button: Button
 var _stop_button: Button
 var _anim_label: Label
+var _attach_menu: PopupMenu
+var _attach_parent_index := -1
+var _attach_slot_name := ""
+var _slot_markers: Array = []
+var _gizmo_mode_bar: HBoxContainer
+var _gizmo_mode_buttons: Dictionary = {}
+var _gizmo_root: Node3D
+var _gizmo_groups: Dictionary = {}
+var _gizmo_materials: Dictionary = {}
+var _gizmo_mode := "translate"
+var _gizmo_hover_axis := -1
+var _gizmo_active_axis := -1
+var _gizmo_pivot_world := Vector3.ZERO
+var _gizmo_basis_world := Basis.IDENTITY
+var _gizmo_scale := 1.0
+var _gizmo_drag: Dictionary = {"active": false}
 
 var _selected_id := ""
 var _selected_node := -1
@@ -65,6 +84,13 @@ func on_shown() -> void:
 	_mesh_cache.clear()
 	_refresh_list()
 	_refresh_all()
+
+
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	if _selected_node >= 0 and _instance != null and _playing_preview and _preview_anim_id != "":
+		_refresh_gizmo()
 
 
 func _sorted_ids() -> Array:
@@ -100,6 +126,10 @@ func _build() -> void:
 	_preview = VoxelPreviewStage.new()
 	_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	preview_wrap.add_child(_preview)
+	_preview.clicked.connect(_on_preview_clicked)
+	_preview.pointer_moved.connect(_on_preview_pointer_moved)
+	_preview.pointer_released.connect(_on_preview_pointer_released)
+	_preview.camera_changed.connect(_refresh_gizmo)
 	var hint_top := Ui.label("APERÇU DU MODÈLE", "SectionLabel")
 	hint_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_top.position = Vector2(14, 10)
@@ -108,6 +138,27 @@ func _build() -> void:
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.position = Vector2(14, 34)
 	preview_wrap.add_child(hint)
+	_gizmo_mode_bar = Ui.hbox(4)
+	_gizmo_mode_bar.name = "GizmoModeBar"
+	_gizmo_mode_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gizmo_mode_bar.alignment = BoxContainer.ALIGNMENT_END
+	preview_wrap.add_child(_gizmo_mode_bar)
+	_gizmo_mode_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_gizmo_mode_bar.offset_left = 12.0
+	_gizmo_mode_bar.offset_right = -12.0
+	_gizmo_mode_bar.offset_top = 8.0
+	_gizmo_mode_bar.offset_bottom = 38.0
+	for mode_def in [["translate", "Déplacer"], ["rotate", "Pivoter"], ["scale", "Échelle"]]:
+		var mode_id := str(mode_def[0])
+		var mode_button := Ui.button(str(mode_def[1]), false, false, false)
+		mode_button.name = "GizmoMode_" + mode_id
+		mode_button.custom_minimum_size = Vector2(76, 26)
+		mode_button.add_theme_font_size_override("font_size", 12)
+		mode_button.tooltip_text = "Gizmo : %s" % str(mode_def[1]).to_lower()
+		mode_button.pressed.connect(_set_gizmo_mode.bind(mode_id))
+		_gizmo_mode_bar.add_child(mode_button)
+		_gizmo_mode_buttons[mode_id] = mode_button
+	_gizmo_mode_bar.visible = false
 	var anim_bar := Ui.panel("PageBar")
 	anim_bar.custom_minimum_size.y = 46
 	center_box.add_child(anim_bar)
@@ -145,9 +196,6 @@ func _build() -> void:
 		_refresh_list()
 	)
 	props.add_child(_name_edit)
-	_info_label = Ui.muted("")
-	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	props.add_child(_info_label)
 	_validation_label = Ui.label("", "CalloutLabel")
 	_validation_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	props.add_child(_validation_label)
@@ -156,7 +204,7 @@ func _build() -> void:
 	props.add_child(Ui.section("HIÉRARCHIE DES NŒUDS"))
 	_nodes_list = Ui.vbox(3)
 	props.add_child(_nodes_list)
-	_node_summary = Ui.muted("Sélectionnez un nœud pour le modifier.")
+	_node_summary = Ui.muted("")
 	props.add_child(_node_summary)
 	_node_props = Ui.vbox(6)
 	props.add_child(_node_props)
@@ -180,10 +228,11 @@ func _build() -> void:
 	_message_label = Ui.muted("")
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	props.add_child(_message_label)
-	props.add_child(Ui.divider())
-	var tip := Ui.muted("Chaque nœud référence une partie. Un nœud enfant est attaché à un slot de son parent ; c'est ce joint qui tourne pendant les animations.")
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	props.add_child(tip)
+	_attach_menu = PopupMenu.new()
+	_attach_menu.name = "AttachMenu"
+	add_child(_attach_menu)
+	_attach_menu.about_to_popup.connect(func() -> void: _populate_attach_menu(_attach_menu))
+	_attach_menu.index_pressed.connect(_on_attach_menu_index_pressed)
 
 
 func _build_document_bar(parent: Control) -> void:
@@ -354,6 +403,11 @@ func _select(id: String, reset_camera: bool) -> void:
 		_playing_preview = false
 	_selected_id = id
 	_selected_node = -1
+	_gizmo_drag = {"active": false}
+	_gizmo_active_axis = -1
+	_gizmo_hover_axis = -1
+	if _attach_menu != null:
+		_attach_menu.hide()
 	_message_label.text = ""
 	_preview_initialized = false if reset_camera else _preview_initialized
 	_refresh_list()
@@ -403,10 +457,7 @@ func _rebuild_nodes_list() -> void:
 		var slot_part := "" if parent < 0 else "  ←  slot " + str(node.get("slot", ""))
 		var text := "%s%s  [%s]%s" % [prefix, str(node.get("name", "node")), str(node.get("part_id", "")), slot_part]
 		var btn := Ui.list_button(text, i == _selected_node, func():
-			_selected_node = i
-			_rebuild_nodes_list()
-			_rebuild_node_props()
-			_refresh_add_controls_selection()
+			_select_node(i)
 		)
 		_nodes_list.add_child(btn)
 
@@ -416,7 +467,7 @@ func _rebuild_node_props() -> void:
 	var nodes := _nodes()
 	_delete_node_button.disabled = _selected_node < 0 or _selected_node >= nodes.size()
 	if _selected_node < 0 or _selected_node >= nodes.size():
-		_node_summary.text = "Aucun nœud sélectionné." if nodes.is_empty() else "Sélectionnez un nœud dans la hiérarchie."
+		_node_summary.text = ""
 		return
 	var node: Dictionary = nodes[_selected_node]
 	var parent := int(node.get("parent", -1))
@@ -754,9 +805,12 @@ func _refresh_preview() -> void:
 		return
 	_preview.clear_content()
 	_instance = null
+	_slot_markers.clear()
 	if _selected_id == "" or not pack.model_defs.has(_selected_id):
+		_refresh_gizmo()
 		return
 	if pack.model_defs[_selected_id].get("nodes", []).is_empty():
+		_refresh_gizmo()
 		return
 	var snapshot: Dictionary = pack.build_snapshot(true)
 	var model: VoxelModel = pack.build_model(_selected_id)
@@ -764,17 +818,662 @@ func _refresh_preview() -> void:
 	_instance.name = "ModelPreview"
 	_instance.setup(model, snapshot["parts"], snapshot["animations"], _mesh_cache)
 	_preview.get_content_root().add_child(_instance)
+	_rebuild_slot_markers()
 	if _playing_preview and _preview_anim_id != "":
 		_instance.play(_preview_anim_id)
+	_refresh_gizmo()
+
+
+func _rebuild_slot_markers() -> void:
+	_slot_markers.clear()
+	if _instance == null or _selected_id == "":
+		return
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.12
+	sphere.height = 0.24
+	sphere.radial_segments = 14
+	sphere.rings = 7
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color("#FBBF24")
+	gold.emission_enabled = true
+	gold.emission = Color("#FBBF24")
+	gold.emission_energy_multiplier = 0.6
+	gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold.no_depth_test = true
+	gold.render_priority = 3
+	var nodes := _nodes()
+	for i in nodes.size():
+		var node: Dictionary = nodes[i]
+		var part_id := str(node.get("part_id", ""))
+		if not pack.part_defs.has(part_id):
+			continue
+		var element: Node3D = _instance.get_element_node(str(node.get("name", "node")))
+		if element == null:
+			continue
+		var slots = pack.part_defs[part_id].get("slots", [])
+		if not (slots is Array):
+			continue
+		for slot_variant in slots:
+			if not (slot_variant is Dictionary):
+				continue
+			var slot: Dictionary = slot_variant
+			var slot_name := str(slot.get("name", "slot"))
+			var slot_marker := Node3D.new()
+			slot_marker.name = "SlotMarker_%d_%s" % [i, slot_name]
+			slot_marker.position = VoxelContentPack.v3(slot.get("position", [0.0, 0.0, 0.0]))
+			slot_marker.set_meta("node_index", i)
+			slot_marker.set_meta("slot_name", slot_name)
+			var marker_mesh := MeshInstance3D.new()
+			marker_mesh.name = "MarkerSphere"
+			marker_mesh.mesh = sphere
+			marker_mesh.material_override = gold
+			marker_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			slot_marker.add_child(marker_mesh)
+			var label := Label3D.new()
+			label.text = slot_name
+			label.position = Vector3(0.0, 0.26, 0.0)
+			label.pixel_size = 0.004
+			label.font_size = 28
+			label.modulate = Color("#FDE68A")
+			label.outline_size = 6
+			label.outline_modulate = Color("#061120")
+			label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			label.no_depth_test = true
+			slot_marker.add_child(label)
+			slot_marker.visible = _selected_node < 0
+			element.add_child(slot_marker)
+			_slot_markers.append(slot_marker)
+
+
+func _set_slot_markers_visible(visible_now: bool) -> void:
+	for marker_variant in _slot_markers:
+		if marker_variant is Node3D and is_instance_valid(marker_variant):
+			(marker_variant as Node3D).visible = visible_now
+
+
+func _select_node(index: int) -> void:
+	var nodes := _nodes()
+	_selected_node = index if index >= 0 and index < nodes.size() else -1
+	_gizmo_drag = {"active": false}
+	_gizmo_active_axis = -1
+	_gizmo_hover_axis = -1
+	_set_slot_markers_visible(_selected_node < 0)
+	_rebuild_nodes_list()
+	_rebuild_node_props()
+	_refresh_add_controls_selection()
+	_refresh_gizmo()
+
+
+func _open_attach_menu(parent_index: int, slot_name: String, screen_position: Vector2) -> void:
+	if _selected_id == "" or not pack.model_defs.has(_selected_id):
+		return
+	_attach_parent_index = parent_index
+	_attach_slot_name = slot_name
+	_populate_attach_menu(_attach_menu)
+	if _attach_menu.item_count == 0 or _preview == null:
+		return
+	_attach_menu.position = Vector2i(_preview.get_screen_position() + screen_position)
+	_attach_menu.reset_size()
+	_attach_menu.popup()
+
+
+func _populate_attach_menu(popup: PopupMenu) -> void:
+	popup.clear()
+	var nodes := _nodes()
+	if _attach_parent_index < 0 or _attach_parent_index >= nodes.size() or _attach_slot_name == "":
+		popup.add_item("Aucun slot sélectionné", 0)
+		popup.set_item_disabled(0, true)
+		return
+	var parent_node: Dictionary = nodes[_attach_parent_index]
+	var title_index := popup.item_count
+	popup.add_item("Attacher à %s · %s" % [str(parent_node.get("name", "node")), _attach_slot_name], title_index)
+	popup.set_item_disabled(title_index, true)
+	popup.add_separator()
+	var part_ids: Array = pack.part_defs.keys()
+	part_ids.sort_custom(func(a, b) -> bool:
+		var name_a := pack.content_display_name(pack.part_defs[a], str(a)).to_lower()
+		var name_b := pack.content_display_name(pack.part_defs[b], str(b)).to_lower()
+		if name_a != name_b:
+			return name_a < name_b
+		return str(a) < str(b)
+	)
+	for part_id_variant in part_ids:
+		var part_id := str(part_id_variant)
+		var item_index := popup.item_count
+		popup.add_item(pack.content_display_name(pack.part_defs[part_id], part_id), item_index)
+		popup.set_item_metadata(item_index, part_id)
+
+
+func _on_attach_menu_index_pressed(index: int) -> void:
+	if _attach_menu == null or _attach_menu.is_item_disabled(index):
+		return
+	var part_id := str(_attach_menu.get_item_metadata(index))
+	_attach_menu.hide()
+	if part_id != "":
+		_attach_part_to_slot(_attach_parent_index, _attach_slot_name, part_id)
+
+
+func _attach_part_to_slot(parent_index: int, slot_name: String, part_id: String) -> int:
+	if _selected_id == "" or not pack.model_defs.has(_selected_id) or not pack.part_defs.has(part_id):
+		return -1
+	var nodes := _nodes()
+	if parent_index < 0 or parent_index >= nodes.size():
+		return -1
+	var parent_part_id := str(nodes[parent_index].get("part_id", ""))
+	if not _part_slots(parent_part_id).has(slot_name):
+		return -1
+	var parent_name := str(nodes[parent_index].get("name", "node"))
+	var new_node := {
+		"name": _node_name_unique(part_id),
+		"part_id": part_id,
+		"parent": parent_index,
+		"slot": slot_name,
+		"position": [0.0, 0.0, 0.0],
+		"rotation": [0.0, 0.0, 0.0],
+		"scale": [1.0, 1.0, 1.0],
+	}
+	nodes.append(new_node)
+	_selected_node = -1
+	_gizmo_drag = {"active": false}
+	pack.invalidate()
+	_refresh_all()
+	_message_label.text = "Partie « %s » attachée à %s · %s." % [pack.content_display_name(pack.part_defs[part_id], part_id), parent_name, slot_name]
+	_message_label.add_theme_color_override("font_color", Color("#34D399"))
+	return nodes.size() - 1
+
+
+func _find_part_mesh(node_name: String) -> MeshInstance3D:
+	if _instance == null:
+		return null
+	var element: Node3D = _instance.get_element_node(node_name)
+	if element == null:
+		return null
+	for child in element.get_children():
+		if child is MeshInstance3D and str(child.name).begins_with("Mesh_"):
+			return child as MeshInstance3D
+	return null
+
+
+func _pick_part(screen_position: Vector2) -> int:
+	if _instance == null or _preview == null or _preview.camera == null:
+		return -1
+	var camera := _preview.camera
+	var ray_origin := camera.project_ray_origin(screen_position)
+	var ray_dir := camera.project_ray_normal(screen_position)
+	var best_index := -1
+	var best_distance := INF
+	var nodes := _nodes()
+	for i in nodes.size():
+		var node_name := str(nodes[i].get("name", "node"))
+		var mesh_instance := _find_part_mesh(node_name)
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var inverse_xform := mesh_instance.global_transform.affine_inverse()
+		var local_origin := inverse_xform * ray_origin
+		var local_dir := (inverse_xform.basis * ray_dir).normalized()
+		var hit_local = mesh_instance.mesh.get_aabb().intersects_ray(local_origin, local_dir)
+		if hit_local == null:
+			continue
+		var hit_world: Vector3 = mesh_instance.global_transform * (hit_local as Vector3)
+		var distance := ray_origin.distance_to(hit_world)
+		if distance < best_distance:
+			best_distance = distance
+			best_index = i
+	return best_index
+
+
+func _pick_slot_marker(screen_position: Vector2) -> Dictionary:
+	if _preview == null or _preview.camera == null:
+		return {}
+	var best: Dictionary = {}
+	var best_distance := 16.0
+	for marker_variant in _slot_markers:
+		if not (marker_variant is Node3D) or not is_instance_valid(marker_variant):
+			continue
+		var slot_marker := marker_variant as Node3D
+		if not slot_marker.is_visible_in_tree() or _preview.camera.is_position_behind(slot_marker.global_position):
+			continue
+		var projected := _preview.camera.unproject_position(slot_marker.global_position)
+		var distance := screen_position.distance_to(projected)
+		if distance < best_distance:
+			best_distance = distance
+			best = {
+				"node": int(slot_marker.get_meta("node_index", -1)),
+				"slot": str(slot_marker.get_meta("slot_name", "")),
+				"screen": projected,
+			}
+	return best
+
+
+# ---------------------------------------------------------------------------
+# Viewport transform gizmo (selected part node)
+# ---------------------------------------------------------------------------
+
+func _gizmo_mode_key() -> String:
+	match _gizmo_mode:
+		"rotate":
+			return "rotation"
+		"scale":
+			return "scale"
+		_:
+			return "position"
+
+
+func _gizmo_context() -> Dictionary:
+	if _instance == null or _selected_id == "" or not pack.model_defs.has(_selected_id):
+		return {}
+	var nodes := _nodes()
+	if _selected_node < 0 or _selected_node >= nodes.size():
+		return {}
+	var node: Dictionary = nodes[_selected_node]
+	var element: Node3D = _instance.get_element_node(str(node.get("name", "node")))
+	if element == null:
+		return {}
+	var parent_node := element.get_parent() as Node3D
+	var basis := Basis.IDENTITY
+	if parent_node != null:
+		basis = parent_node.global_transform.basis.orthonormalized()
+	return {"node": node, "element": element, "pivot": element.global_position, "basis": basis}
+
+
+func _set_gizmo_mode(mode: String) -> void:
+	if not ["translate", "rotate", "scale"].has(mode):
+		return
+	if bool(_gizmo_drag.get("active", false)):
+		return
+	_gizmo_mode = mode
+	_refresh_gizmo()
+
+
+func _update_gizmo_mode_buttons() -> void:
+	for mode_variant in _gizmo_mode_buttons:
+		var mode := str(mode_variant)
+		var button: Button = _gizmo_mode_buttons[mode]
+		if button != null:
+			button.theme_type_variation = "PrimaryButton" if mode == _gizmo_mode else "Button"
+
+
+func _ensure_gizmo() -> void:
+	if _gizmo_root != null and is_instance_valid(_gizmo_root):
+		return
+	if _preview == null or _preview.viewport == null:
+		return
+	_gizmo_root = Node3D.new()
+	_gizmo_root.name = "ModelGizmo"
+	_preview.viewport.add_child(_gizmo_root)
+	_gizmo_root.visible = false
+	for mode in ["translate", "scale", "rotate"]:
+		var group := Node3D.new()
+		group.name = "Gizmo_" + mode
+		_gizmo_root.add_child(group)
+		_gizmo_groups[mode] = group
+		var mats: Array = []
+		for axis in 3:
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color = GIZMO_AXIS_COLORS[axis]
+			mat.emission_enabled = true
+			mat.emission = GIZMO_AXIS_COLORS[axis]
+			mat.emission_energy_multiplier = 0.8
+			mat.no_depth_test = true
+			mat.render_priority = 2
+			mats.append(mat)
+			if mode == "rotate":
+				var torus := TorusMesh.new()
+				torus.inner_radius = GIZMO_RING_RADIUS - 0.045
+				torus.outer_radius = GIZMO_RING_RADIUS + 0.045
+				torus.rings = 48
+				torus.ring_segments = 8
+				var ring_instance := MeshInstance3D.new()
+				ring_instance.mesh = torus
+				ring_instance.material_override = mat
+				if axis == 0:
+					ring_instance.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+				elif axis == 2:
+					ring_instance.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				group.add_child(ring_instance)
+				continue
+			var holder := Node3D.new()
+			if axis == 0:
+				holder.rotation_degrees = Vector3(0.0, 0.0, -90.0)
+			elif axis == 2:
+				holder.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			group.add_child(holder)
+			var shaft := CylinderMesh.new()
+			shaft.top_radius = 0.026
+			shaft.bottom_radius = 0.026
+			shaft.height = 0.64 if mode == "translate" else 0.72
+			shaft.radial_segments = 8
+			shaft.rings = 1
+			var shaft_instance := MeshInstance3D.new()
+			shaft_instance.mesh = shaft
+			shaft_instance.material_override = mat
+			shaft_instance.position = Vector3(0.0, shaft.height * 0.5, 0.0)
+			holder.add_child(shaft_instance)
+			if mode == "translate":
+				var head := CylinderMesh.new()
+				head.top_radius = 0.0
+				head.bottom_radius = 0.085
+				head.height = 0.24
+				head.radial_segments = 12
+				var head_instance := MeshInstance3D.new()
+				head_instance.mesh = head
+				head_instance.material_override = mat
+				head_instance.position = Vector3(0.0, shaft.height + head.height * 0.5, 0.0)
+				holder.add_child(head_instance)
+			else:
+				var cube := BoxMesh.new()
+				cube.size = Vector3(0.15, 0.15, 0.15)
+				var cube_instance := MeshInstance3D.new()
+				cube_instance.mesh = cube
+				cube_instance.material_override = mat
+				cube_instance.position = Vector3(0.0, shaft.height + 0.06, 0.0)
+				holder.add_child(cube_instance)
+		_gizmo_materials[mode] = mats
+	var center_mat := StandardMaterial3D.new()
+	center_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	center_mat.albedo_color = Color("#F8FAFC")
+	center_mat.no_depth_test = true
+	center_mat.render_priority = 2
+	var center_sphere := SphereMesh.new()
+	center_sphere.radius = 0.04
+	center_sphere.height = 0.08
+	center_sphere.radial_segments = 12
+	center_sphere.rings = 6
+	var center := MeshInstance3D.new()
+	center.mesh = center_sphere
+	center.material_override = center_mat
+	_gizmo_root.add_child(center)
+
+
+func _refresh_gizmo() -> void:
+	_ensure_gizmo()
+	if _gizmo_root == null:
+		return
+	var ctx := _gizmo_context()
+	var has_ctx := not ctx.is_empty()
+	if _gizmo_mode_bar != null:
+		_gizmo_mode_bar.visible = has_ctx
+	_update_gizmo_mode_buttons()
+	if not has_ctx:
+		_gizmo_root.visible = false
+		return
+	if not _gizmo_groups.has(_gizmo_mode):
+		_gizmo_mode = "translate"
+	var pivot: Vector3 = ctx["pivot"]
+	var basis: Basis = ctx["basis"]
+	_gizmo_pivot_world = pivot
+	_gizmo_basis_world = basis
+	var dist := 9.6
+	if _preview != null and _preview.camera != null:
+		dist = _preview.camera.global_position.distance_to(pivot)
+	_gizmo_scale = clampf(dist * 0.115, 0.25, 3.0)
+	_gizmo_root.visible = true
+	for group_mode in _gizmo_groups:
+		(_gizmo_groups[group_mode] as Node3D).visible = group_mode == _gizmo_mode
+	_gizmo_root.global_transform = Transform3D(Basis(basis.x * _gizmo_scale, basis.y * _gizmo_scale, basis.z * _gizmo_scale), pivot)
+	_apply_gizmo_highlight()
+
+
+func _apply_gizmo_highlight() -> void:
+	for mode in _gizmo_materials:
+		var mats: Array = _gizmo_materials[mode]
+		for axis in 3:
+			var mat: StandardMaterial3D = mats[axis]
+			var base: Color = GIZMO_AXIS_COLORS[axis]
+			var color := base
+			if mode == _gizmo_mode and axis == _gizmo_active_axis:
+				color = Color("#FDE68A")
+			elif mode == _gizmo_mode and axis == _gizmo_hover_axis:
+				color = base.lightened(0.45)
+			mat.albedo_color = color
+			mat.emission = color
+
+
+func _segment_distance(point: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var len2 := ab.length_squared()
+	if len2 < 0.0001:
+		return point.distance_to(a)
+	var t := clampf((point - a).dot(ab) / len2, 0.0, 1.0)
+	return point.distance_to(a + ab * t)
+
+
+func _gizmo_pick(mouse_pos: Vector2) -> int:
+	if _gizmo_root == null or not _gizmo_root.visible or _preview == null or _preview.camera == null:
+		return -1
+	var camera := _preview.camera
+	var basis := _gizmo_basis_world
+	var axes: Array = [basis.x, basis.y, basis.z]
+	var origin := _gizmo_pivot_world
+	var best_axis := -1
+	var best_dist := 11.0
+	if _gizmo_mode == "rotate":
+		for axis in 3:
+			var a1: Vector3 = axes[(axis + 1) % 3]
+			var a2: Vector3 = axes[(axis + 2) % 3]
+			var radius := GIZMO_RING_RADIUS * _gizmo_scale
+			var prev := Vector2.ZERO
+			for step in 49:
+				var angle := TAU * float(step) / 48.0
+				var world := origin + (a1 * cos(angle) + a2 * sin(angle)) * radius
+				var sp := camera.unproject_position(world)
+				if step > 0:
+					var d := _segment_distance(mouse_pos, prev, sp)
+					if d < best_dist:
+						best_dist = d
+						best_axis = axis
+				prev = sp
+	else:
+		var world_len := GIZMO_AXIS_LENGTH * _gizmo_scale
+		for axis in 3:
+			var a: Vector3 = axes[axis]
+			var p0 := camera.unproject_position(origin)
+			var p1 := camera.unproject_position(origin + a * world_len)
+			var d := _segment_distance(mouse_pos, p0.lerp(p1, 0.18), p1)
+			if d < best_dist:
+				best_dist = d
+				best_axis = axis
+	return best_axis
+
+
+func _ray_plane_point(camera: Camera3D, screen_pos: Vector2, plane: Plane) -> Dictionary:
+	if camera == null:
+		return {"hit": false}
+	var origin := camera.project_ray_origin(screen_pos)
+	var direction := camera.project_ray_normal(screen_pos)
+	var hit = plane.intersects_ray(origin, direction)
+	if hit == null:
+		return {"hit": false}
+	return {"hit": true, "point": hit}
+
+
+func _on_preview_clicked(screen_position: Vector2) -> void:
+	if bool(_gizmo_drag.get("active", false)):
+		return
+	if not _gizmo_context().is_empty():
+		var axis := _gizmo_pick(screen_position)
+		if axis >= 0:
+			_begin_gizmo_drag(axis, screen_position)
+			return
+	if _selected_node < 0:
+		var slot_hit := _pick_slot_marker(screen_position)
+		if not slot_hit.is_empty():
+			_open_attach_menu(int(slot_hit["node"]), str(slot_hit["slot"]), screen_position)
+			return
+	var part_hit := _pick_part(screen_position)
+	if part_hit >= 0:
+		_select_node(part_hit)
+	elif _selected_node >= 0:
+		_select_node(-1)
+
+
+func _on_preview_pointer_moved(screen_position: Vector2) -> void:
+	if bool(_gizmo_drag.get("active", false)):
+		_update_gizmo_drag(screen_position)
+		return
+	var hover := _gizmo_pick(screen_position)
+	if hover != _gizmo_hover_axis:
+		_gizmo_hover_axis = hover
+		_apply_gizmo_highlight()
+
+
+func _on_preview_pointer_released(_screen_position: Vector2) -> void:
+	if not bool(_gizmo_drag.get("active", false)):
+		return
+	_gizmo_drag = {"active": false}
+	_gizmo_active_axis = -1
+	_rebuild_nodes_list()
+	_rebuild_node_props()
+	_update_validation()
+	_refresh_gizmo()
+	_apply_gizmo_highlight()
+
+
+func _begin_gizmo_drag(axis: int, mouse_pos: Vector2) -> void:
+	var ctx := _gizmo_context()
+	if ctx.is_empty():
+		return
+	var node: Dictionary = ctx["node"]
+	var mode := _gizmo_mode
+	var key := _gizmo_mode_key()
+	var default_value := Vector3.ONE if key == "scale" else Vector3.ZERO
+	var value := VoxelContentPack.v3(node.get(key, default_value))
+	var basis: Basis = ctx["basis"]
+	var pivot: Vector3 = ctx["pivot"]
+	var axes: Array = [basis.x, basis.y, basis.z]
+	var camera := _preview.camera
+	var drag := {
+		"active": true,
+		"axis": axis,
+		"mode": mode,
+		"key": key,
+		"node": node,
+		"start_value": value,
+		"start_mouse": mouse_pos,
+		"basis": basis,
+		"pivot": pivot,
+		"gizmo_scale": _gizmo_scale,
+		"start_angle": 0.0,
+		"ref1": Vector3.ZERO,
+		"ref2": Vector3.ZERO,
+		"screen_origin": Vector2.ZERO,
+		"screen_axis": Vector2.ZERO,
+		"screen_rotate": false,
+	}
+	if mode == "rotate":
+		var axis_vec: Vector3 = axes[axis]
+		var ref1: Vector3 = axes[(axis + 1) % 3]
+		var ref2: Vector3 = axes[(axis + 2) % 3]
+		drag["ref1"] = ref1
+		drag["ref2"] = ref2
+		var plane := Plane(axis_vec, axis_vec.dot(pivot))
+		var hit := _ray_plane_point(camera, mouse_pos, plane)
+		if bool(hit.get("hit", false)):
+			var rel: Vector3 = (hit["point"] as Vector3) - pivot
+			drag["start_angle"] = atan2(rel.dot(ref2), rel.dot(ref1))
+		else:
+			drag["screen_rotate"] = true
+			if camera != null:
+				var center := camera.unproject_position(pivot)
+				drag["start_angle"] = (mouse_pos - center).angle()
+	else:
+		if camera != null:
+			var p0 := camera.unproject_position(pivot)
+			var p1 := camera.unproject_position(pivot + (axes[axis] as Vector3) * (GIZMO_AXIS_LENGTH * _gizmo_scale))
+			drag["screen_origin"] = p0
+			drag["screen_axis"] = p1 - p0
+		if (drag["screen_axis"] as Vector2).length() < 1.0:
+			var axis_dir: Vector3 = axes[axis]
+			var fallback := Vector2(1.0, 0.0)
+			if camera != null:
+				var cam_basis := camera.global_transform.basis
+				fallback = Vector2(axis_dir.dot(cam_basis.x), -axis_dir.dot(cam_basis.y))
+			if fallback.length() < 0.05:
+				fallback = Vector2(1.0, 0.0)
+			drag["screen_axis"] = fallback.normalized() * 60.0
+	_gizmo_drag = drag
+	_gizmo_active_axis = axis
+	_gizmo_hover_axis = axis
+	_apply_gizmo_highlight()
+
+
+func _update_gizmo_drag(mouse_pos: Vector2) -> void:
+	if not bool(_gizmo_drag.get("active", false)):
+		return
+	var ctx := _gizmo_context()
+	if ctx.is_empty():
+		_gizmo_drag = {"active": false}
+		_gizmo_active_axis = -1
+		_apply_gizmo_highlight()
+		return
+	var node: Dictionary = ctx["node"]
+	var axis := int(_gizmo_drag["axis"])
+	var mode := str(_gizmo_drag["mode"])
+	var key := str(_gizmo_drag["key"])
+	var start_value: Vector3 = _gizmo_drag["start_value"]
+	var value := start_value
+	var basis: Basis = _gizmo_drag["basis"]
+	var axes: Array = [basis.x, basis.y, basis.z]
+	var pivot: Vector3 = _gizmo_drag["pivot"]
+	if mode == "rotate":
+		var delta_deg := 0.0
+		if bool(_gizmo_drag.get("screen_rotate", false)):
+			var camera := _preview.camera
+			if camera != null:
+				var center := camera.unproject_position(pivot)
+				var angle := (mouse_pos - center).angle()
+				delta_deg = rad_to_deg(wrapf(angle - float(_gizmo_drag["start_angle"]), -PI, PI))
+		else:
+			var axis_vec: Vector3 = axes[axis]
+			var plane := Plane(axis_vec, axis_vec.dot(pivot))
+			var hit := _ray_plane_point(_preview.camera, mouse_pos, plane)
+			if bool(hit.get("hit", false)):
+				var rel: Vector3 = (hit["point"] as Vector3) - pivot
+				var ref1: Vector3 = _gizmo_drag["ref1"]
+				var ref2: Vector3 = _gizmo_drag["ref2"]
+				var angle := atan2(rel.dot(ref2), rel.dot(ref1))
+				delta_deg = rad_to_deg(wrapf(angle - float(_gizmo_drag["start_angle"]), -PI, PI))
+		value[axis] = clampf(start_value[axis] + delta_deg, -360.0, 360.0)
+	else:
+		var screen_axis: Vector2 = _gizmo_drag["screen_axis"]
+		var len_px := screen_axis.length()
+		if len_px < 1.0:
+			return
+		var along := (mouse_pos - (_gizmo_drag["start_mouse"] as Vector2)).dot(screen_axis / len_px)
+		var world_len := GIZMO_AXIS_LENGTH * float(_gizmo_drag["gizmo_scale"])
+		var delta_world := along / len_px * world_len
+		if mode == "translate":
+			value[axis] = clampf(start_value[axis] + delta_world, -8.0, 8.0)
+		else:
+			value[axis] = clampf(start_value[axis] + delta_world / maxf(0.0001, world_len), 0.05, 6.0)
+	_apply_gizmo_value(node, key, value)
+
+
+func _apply_gizmo_value(node: Dictionary, key: String, value: Vector3) -> void:
+	node[key] = VoxelContentPack.a3(value)
+	if _instance != null:
+		var element: Node3D = _instance.get_element_node(str(node.get("name", "node")))
+		if element != null:
+			match key:
+				"position":
+					element.position = value
+				"rotation":
+					element.rotation_degrees = value
+				"scale":
+					element.scale = Vector3(maxf(0.05, value.x), maxf(0.05, value.y), maxf(0.05, value.z))
+	pack.invalidate()
+	if creator != null:
+		creator.notify_changed("")
+	_update_validation()
+	_refresh_gizmo()
 
 
 func _update_validation() -> void:
 	if _selected_id == "" or not pack.model_defs.has(_selected_id):
-		_info_label.text = "Aucun modèle."
 		_validation_label.text = ""
 		return
 	var nodes := _nodes()
-	_info_label.text = "%d nœud(s) · %d partie(s) disponible(s) · %d animation(s) liée(s)" % [nodes.size(), pack.part_defs.size(), _count_model_animations()]
 	var model := pack.build_model(_selected_id)
 	var errors: Array = model.validate()
 	for node in nodes:
@@ -793,14 +1492,6 @@ func _update_validation() -> void:
 	else:
 		_validation_label.text = "%d erreur(s) : %s" % [errors.size(), " · ".join(errors.slice(0, 2))]
 		_validation_label.add_theme_color_override("font_color", Color("#F87171"))
-
-
-func _count_model_animations() -> int:
-	var count := 0
-	for id in pack.anim_defs:
-		if str(pack.anim_defs[id].get("model", "")) == _selected_id:
-			count += 1
-	return count
 
 
 # ---------------------------------------------------------------------------

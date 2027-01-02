@@ -79,6 +79,16 @@ func _parse_capture_value(text: String) -> Variant:
 	return text
 
 
+func _find_scroll_container(node: Node) -> ScrollContainer:
+	if node is ScrollContainer and (node as ScrollContainer).is_visible_in_tree():
+		return node as ScrollContainer
+	for child in node.get_children():
+		var found := _find_scroll_container(child)
+		if found != null:
+			return found
+	return null
+
+
 func _remove_tree(path: String) -> void:
 	var dir := DirAccess.open(path)
 	if dir == null:
@@ -154,9 +164,12 @@ func _run() -> void:
 					page_scroll = right_panel.get_child(0)
 				elif page_scroll != null and not (page_scroll is ScrollContainer):
 					page_scroll = null
-			if page != null and page_scroll != null and _scroll_inspector >= 0:
-				(page_scroll as ScrollContainer).scroll_vertical = _scroll_inspector
-				await process_frame
+			if page != null and _scroll_inspector >= 0:
+				if page_scroll == null:
+					page_scroll = _find_scroll_container(page)
+				if page_scroll != null:
+					(page_scroll as ScrollContainer).scroll_vertical = _scroll_inspector
+					await process_frame
 			if page != null and page_scroll != null and _scroll_field != "" and page.has_method("_find_field"):
 				var field = page._find_field(_scroll_field)
 				var entry: Dictionary = page._field_nodes.get(_scroll_field, {})

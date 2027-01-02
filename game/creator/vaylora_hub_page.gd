@@ -1,26 +1,40 @@
 class_name VayloraHubPage
 extends VoxelCreatorPage
-## Vaylora creator home: category cards (Combat, Créatures, Monde, Visuels) linking to every
+## Vaylora creator home: category cards (Visuels, Créatures, Combat, Monde) linking to every
 ## content page, entry counts, quick "new entry" buttons and the pack validation errors list.
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
 const CATEGORIES := [
 	{
-		"id": "combat",
-		"title": "Combat",
+		"id": "assets",
+		"title": "Visuels",
 		"pages": [
-			{"id": "abilities", "type": "ability", "title": "Attaques"},
-			{"id": "statuses", "type": "status", "title": "Passifs & Statuts"},
+			{"id": "voxel", "type": "voxel", "title": "Voxel"},
+			{"id": "model", "type": "model", "title": "Modèle"},
+			{"id": "entities", "type": "entity", "title": "Entités"},
+			{"id": "material", "type": "material", "title": "Matériaux"},
+			{"id": "shape", "type": "shape", "title": "Forme"},
+			{"id": "collision_shape", "type": "collision_shape", "title": "Collision"},
+			{"id": "part", "type": "part", "title": "Partie"},
+			{"id": "animation", "type": "animation", "title": "Animation"},
 		],
 	},
 	{
 		"id": "creatures",
 		"title": "Créatures",
 		"pages": [
-			{"id": "species", "type": "species", "title": "Espèces"},
-			{"id": "creatures", "type": "creature", "title": "Créatures"},
+			{"id": "species", "type": "species", "title": "Espèce"},
+			{"id": "creatures", "type": "creature", "title": "Créature"},
 			{"id": "ai_profiles", "type": "ai_profile", "title": "IA"},
+		],
+	},
+	{
+		"id": "combat",
+		"title": "Combat",
+		"pages": [
+			{"id": "abilities", "type": "ability", "title": "Attaques"},
+			{"id": "statuses", "type": "status", "title": "Passifs & Statuts"},
 		],
 	},
 	{
@@ -33,14 +47,6 @@ const CATEGORIES := [
 			{"id": "biomes", "type": "biome", "title": "Biomes"},
 			{"id": "regions", "type": "region", "title": "Régions"},
 		],
-	},
-	{
-		"id": "assets",
-		"title": "Visuels",
-		"pages": [
-			{"id": "entities", "type": "entity", "title": "Entités"},
-		],
-		"builtin_pages": ["material", "shape", "collision_shape", "voxel", "part", "model", "animation"],
 	},
 ]
 
@@ -101,14 +107,20 @@ func _build_error_card(errors: Array) -> Control:
 
 
 func _build_category_grid() -> Control:
-	var grid := GridContainer.new()
+	var grid := Ui.hbox(12)
 	grid.name = "HubCategories"
-	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	for category_variant in CATEGORIES:
-		grid.add_child(_build_category_card(category_variant as Dictionary))
+	grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var columns: Array = []
+	for _column in 2:
+		var column_box := Ui.vbox(12)
+		column_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		grid.add_child(column_box)
+		columns.append(column_box)
+	for index in CATEGORIES.size():
+		var column_box: VBoxContainer = columns[index % 2]
+		column_box.add_child(_build_category_card(CATEGORIES[index] as Dictionary))
 	return grid
 
 
@@ -116,21 +128,12 @@ func _build_category_card(category: Dictionary) -> Control:
 	var panel := Ui.panel()
 	panel.name = "HubCategory_%s" % str(category.get("id", ""))
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var box := Ui.vbox(8)
 	panel.add_child(box)
 	var titles := _page_titles()
 	var pages: Array = category.get("pages", [])
-	var total := 0
-	for page_variant in pages:
-		total += pack.get_content_defs(str((page_variant as Dictionary).get("type", ""))).size()
-	var head := Ui.hbox(8)
-	var heading := Ui.section(str(category.get("title", "")).to_upper())
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(heading)
-	if total > 0:
-		head.add_child(Ui.badge("%d" % total, Color("#38BDF8")))
-	box.add_child(head)
+	box.add_child(Ui.section(str(category.get("title", "")).to_upper()))
 	box.add_child(Ui.divider())
 	var first := true
 	for page_variant in pages:
@@ -138,23 +141,6 @@ func _build_category_card(category: Dictionary) -> Control:
 			box.add_child(Ui.divider())
 		first = false
 		box.add_child(_build_page_row(page_variant as Dictionary, titles))
-	var builtin_pages: Array = category.get("builtin_pages", [])
-	if not builtin_pages.is_empty():
-		box.add_child(Ui.divider())
-		var flow := HFlowContainer.new()
-		flow.name = "HubBuiltinPages"
-		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		flow.add_theme_constant_override("h_separation", 6)
-		flow.add_theme_constant_override("v_separation", 6)
-		for builtin_id_variant in builtin_pages:
-			var builtin_id := str(builtin_id_variant)
-			var title := str(titles.get(builtin_id, builtin_id.capitalize()))
-			var button := Ui.button(title, false, false, true)
-			button.name = "HubOpen_%s" % builtin_id
-			button.tooltip_text = "Ouvrir %s" % title
-			button.pressed.connect(_open_page.bind(builtin_id))
-			flow.add_child(button)
-		box.add_child(flow)
 	return panel
 
 

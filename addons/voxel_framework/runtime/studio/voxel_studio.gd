@@ -33,6 +33,11 @@ const WORLD_OFFSET := Vector3(0.0, 4000.0, 0.0)
 var prefab_dir := PrefabStore.DEFAULT_DIR
 var pack: VoxelContentPack
 var snapshot: Dictionary = {}
+## Configurable studio header text (games can override these before/after setup).
+@export var studio_title := "Voxel Studio"
+@export var studio_subtitle := "Éditeur intégré · fichiers ouverts"
+var _studio_title_label: Label
+var _studio_subtitle_label: Label
 
 var _open := false
 var _world_root: Node3D
@@ -126,10 +131,12 @@ func _build_ui_shell() -> void:
 	var row := Ui.hbox(8)
 	margin.add_child(row)
 	var title_box := Ui.vbox(0)
-	title_box.add_child(Ui.title("Voxel Studio"))
-	var subtitle := Ui.muted("Éditeur intégré · fichiers ouverts")
-	subtitle.add_theme_font_size_override("font_size", 10)
-	title_box.add_child(subtitle)
+	_studio_title_label = Ui.title(studio_title)
+	title_box.add_child(_studio_title_label)
+	_studio_subtitle_label = Ui.muted(studio_subtitle)
+	_studio_subtitle_label.add_theme_font_size_override("font_size", 10)
+	title_box.add_child(_studio_subtitle_label)
+	title_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	row.add_child(title_box)
 	var sep := VSeparator.new()
 	sep.modulate = Color("#2A3E5C")
@@ -146,7 +153,7 @@ func _build_ui_shell() -> void:
 	_tabs_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tabs_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tabs_scroll.add_child(_tabs_box)
-	var new_prefab_btn := Ui.button("+ Prefab")
+	var new_prefab_btn := Ui.button("Nouveau prefab")
 	new_prefab_btn.tooltip_text = "Nouveau prefab vide dans un nouvel onglet"
 	new_prefab_btn.pressed.connect(_on_new_prefab_tab_pressed)
 	row.add_child(new_prefab_btn)
@@ -169,6 +176,21 @@ func _build_ui_shell() -> void:
 	_root.add_child(_toast_label)
 
 	_build_confirm_modal()
+
+
+## Updates the configurable studio header title/subtitle (kept generic for host games).
+func set_studio_header(title: String, subtitle: String = "") -> void:
+	studio_title = title
+	if subtitle != "":
+		studio_subtitle = subtitle
+	_apply_studio_header()
+
+
+func _apply_studio_header() -> void:
+	if _studio_title_label != null:
+		_studio_title_label.text = studio_title
+	if _studio_subtitle_label != null:
+		_studio_subtitle_label.text = studio_subtitle
 
 
 func _build_confirm_modal() -> void:

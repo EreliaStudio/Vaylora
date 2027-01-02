@@ -25,9 +25,9 @@ const ALL_TYPES := [
 const TYPE_SPECS := {
 	TYPE_ABILITY: {"folder": "abilities", "label": "Attaque", "plural": "Attaques"},
 	TYPE_STATUS: {"folder": "statuses", "label": "Passif / Statut", "plural": "Passifs & Statuts"},
-	TYPE_SPECIES: {"folder": "species", "label": "Espèce", "plural": "Espèces"},
-	TYPE_AI: {"folder": "ai_profiles", "label": "IA de créature", "plural": "IA de créatures"},
-	TYPE_CREATURE: {"folder": "creatures", "label": "Créature unique", "plural": "Créatures uniques"},
+	TYPE_SPECIES: {"folder": "species", "label": "Espèce", "plural": "Espèce"},
+	TYPE_AI: {"folder": "ai_profiles", "label": "IA", "plural": "IA"},
+	TYPE_CREATURE: {"folder": "creatures", "label": "Créature", "plural": "Créature"},
 	TYPE_ENCOUNTER: {"folder": "encounters", "label": "Combat", "plural": "Combats"},
 	TYPE_ARENA: {"folder": "arenas", "label": "Arène", "plural": "Arènes"},
 	TYPE_TOWN: {"folder": "towns", "label": "Ville", "plural": "Villes"},

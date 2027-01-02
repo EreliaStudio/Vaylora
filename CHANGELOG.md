@@ -2,6 +2,28 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.0] — 2027-01-02
+
+- **Accueil hub review fixes**:
+  - **Configurable studio title/subtitle** (`VoxelStudio.studio_title`/`studio_subtitle`,
+    `set_studio_header`, Vaylora project settings `vaylora/studio_title` and
+    `vaylora/studio_subtitle` with defaults « Vaylora — Studio » / « Pack de contenu ·
+    fichiers ouverts »); the « + Prefab » button is now « Nouveau prefab ».
+  - Removed the duplicate « Accueil » title in the right header (active page title hidden
+    when it duplicates the active group title); navigation group order is now Accueil /
+    Visuels / Créatures / Combat / Monde.
+  - Removed category total badges; hub category cards use natural heights in two columns.
+  - All built-in 3D resource pages (Voxel, Modèle, Matériaux, Forme, Collision, Partie,
+    Animation) and Entités are now standard hub rows with count, Ouvrir and Nouveau
+    buttons (no more plain links).
+  - Vocabulary: species page/row is **Espèce**, unique creature page/row is **Créature**
+    (with unlocked Feat Board nodes + AI), IA page/row is **IA**; launcher labels align.
+  - Hub category order: Visuels, Créatures, Combat, Monde (row order starts with Voxel then
+    Modèle; no Effet visuel page — visual effects remain WIP/removed).
+  - Framework sync: GVF **v0.52.2** (commit `fcc64fe`).
+- Tests: content **160**, creator **394** → **554 assertions** green. Capture:
+  `docs/screenshots/vaylora_creator_v26/00_accueil.png`.
+
 ## [0.10.1] — 2027-01-02
 
 - **Espèces**: removed the meaningless species **Rôle** and **Rareté** fields from the

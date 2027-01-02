@@ -42,6 +42,7 @@ var _next_page_serial := 0
 var _page_host: Control
 var _nav_row: HBoxContainer
 var _page_label: Label
+var _page_label_sep: Control
 var _group_buttons: Dictionary = {}
 var _active_group_style: StyleBoxFlat = null
 var _status_label: Label
@@ -435,6 +436,7 @@ func _on_group_menu_pressed(index: int, popup: PopupMenu) -> void:
 
 func _sync_nav_state() -> void:
 	var active_group := ""
+	var active_group_title := ""
 	var active_title := ""
 	for group_variant in _collect_page_groups():
 		var group: Dictionary = group_variant
@@ -442,6 +444,7 @@ func _sync_nav_state() -> void:
 			var page: Dictionary = page_variant
 			if str(page["id"]) == current_page_id:
 				active_group = str(group["id"])
+				active_group_title = str(group.get("title", ""))
 				active_title = str(page["title"])
 				break
 		if active_group != "":
@@ -465,8 +468,12 @@ func _sync_nav_state() -> void:
 			button.remove_theme_stylebox_override("pressed")
 			button.remove_theme_color_override("font_color")
 	if _page_label != null:
+		var show_page_label := active_title != "" and active_title != active_group_title
 		_page_label.text = active_title
-		_page_label.tooltip_text = "Page active : %s" % active_title if active_title != "" else ""
+		_page_label.visible = show_page_label
+		_page_label.tooltip_text = "Page active : %s" % active_title if show_page_label else ""
+	if _page_label_sep != null:
+		_page_label_sep.visible = _page_label != null and _page_label.visible
 
 
 func _active_group_stylebox() -> StyleBoxFlat:
@@ -568,6 +575,7 @@ func _build_shell() -> void:
 	var nav_sep := VSeparator.new()
 	nav_sep.modulate = Color("#2A3E5C")
 	row.add_child(nav_sep)
+	_page_label_sep = nav_sep
 	_page_label = Ui.label("", "CalloutLabel")
 	_page_label.name = "ActivePageLabel"
 	_page_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER

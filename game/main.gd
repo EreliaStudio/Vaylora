@@ -22,6 +22,8 @@ func _ready() -> void:
 	snapshot = pack.build_snapshot(true)
 	studio = VoxelStudio.new()
 	studio.name = "VoxelStudio"
+	studio.studio_title = str(ProjectSettings.get_setting("vaylora/studio_title", "Vaylora — Studio"))
+	studio.studio_subtitle = str(ProjectSettings.get_setting("vaylora/studio_subtitle", "Pack de contenu · fichiers ouverts"))
 	add_child(studio)
 	studio.setup(pack, snapshot)
 	VayloraCreator.install(studio, pack)

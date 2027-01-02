@@ -85,7 +85,7 @@ static func content_schemas() -> Dictionary:
 			"folder": D.TYPE_SPECS[D.TYPE_AI]["folder"],
 			"label": D.TYPE_SPECS[D.TYPE_AI]["label"],
 			"plural": D.TYPE_SPECS[D.TYPE_AI]["plural"],
-			"description": "Profil d'IA tactique partagé par les créatures uniques.",
+			"description": "Profil d'IA tactique partagé par les créatures.",
 			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
 				return Validators.validate_ai_profile(data, p, id),
 			"build": func(_p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
@@ -96,7 +96,7 @@ static func content_schemas() -> Dictionary:
 			"folder": D.TYPE_SPECS[D.TYPE_CREATURE]["folder"],
 			"label": D.TYPE_SPECS[D.TYPE_CREATURE]["label"],
 			"plural": D.TYPE_SPECS[D.TYPE_CREATURE]["plural"],
-			"description": "Créature unique : espèce, IA, nœuds de Feat Board débloqués et ajustements.",
+			"description": "Créature : instance unique (espèce, IA, nœuds de Feat Board débloqués et ajustements).",
 			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
 				return Validators.validate_creature(data, p, id),
 			"build": func(p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:

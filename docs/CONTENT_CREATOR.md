@@ -10,12 +10,16 @@ custom nested editors) plus the framework **Entités** page.
 Creator pages are grouped into categories displayed in the creator header as a compact
 **grouped navigation bar** (no truncated horizontal tab strip): a single-page group is a
 direct button, a multi-page group opens a radio-checked menu, and the active page title is
-shown next to the groups. Groups: **Accueil** (hub), **Combat** (Attaques, Passifs & Statuts),
-**Créatures** (Espèces, Créatures, IA), **Monde** (Combats, Arènes, Villes, Biomes, Régions)
-and **Visuels** (Entités + built-in 3D resources: Matériaux, Forme, Collision, Voxel,
-Partie, Modèle, Animation). The Studio opens on the **Accueil** hub by default: four compact
-category cards listing every page with its entry count, validation warning badge, **Ouvrir**
-button and **`+`** button (creates a new entry and opens the page). The hub deliberately
+shown next to the groups unless it duplicates the active group title (e.g. Accueil).
+Groups: **Accueil** (hub), **Visuels** (Voxel, Modèle, Entités + built-in 3D resources:
+Matériaux, Forme, Collision, Partie, Animation), **Créatures** (Espèce, Créature, IA),
+**Combat** (Attaques, Passifs & Statuts), **Monde** (Combats, Arènes, Villes, Biomes,
+Régions). The Studio opens on the **Accueil** hub by default: category cards listing every
+standard content/resource row with its entry count, validation warning badge, **Ouvrir**
+button and **Nouveau** button (creates a new entry and opens the page); no category total
+badges. The top-left studio title/subtitle are configurable (`vaylora/studio_title`,
+`vaylora/studio_subtitle` project settings, default `Vaylora — Studio` / `Pack de contenu ·
+fichiers ouverts`); the prefab action is labelled **Nouveau prefab**. The hub deliberately
 carries no subtitle/summary/onboarding copy (private authoring tool); when the pack is
 invalid its validation errors are listed above the cards.
 `VayloraCreator.open_home(studio)` opens the Studio on the hub even if a prefab tab was
@@ -311,7 +315,7 @@ preview, no side inspector): the LoS checkbox ends the **Type de portée** row, 
 share one **Portée : [min] - [max]** row, and **Zone d'effet** shares its row with a
 **Taille** spin box that appears only when an area shape is selected.
 
-### `species` — Espèces
+### `species` — Espèce
 
 Fields: `name`, `description`, `base_form`,
 `visual_entity` (visual entity ref, optional), `model` (optional legacy ref), `tint`,
@@ -363,7 +367,7 @@ directly in the species). There is no element field.
     stripped) and resets auto-layout. Adding a node defaults to a valid circle parent+1 stat
     feat with one HP +5 reward and one cumulative condition.
 
-### `creature` — Créatures uniques
+### `creature` — Créature
 
 Fields: `name`, `description`, `species`, `ai_profile`, `role`
 (`wild|trainer|champion|league|ace`), `feat_nodes` (string list of Feat Board node ids of
@@ -525,8 +529,8 @@ importer only fills missing files so user-edited prefabs are preserved).
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
   `damaged_by_damage_type`).
-- `tests/creator_test.gd` — **393** assertions: Studio page registration (hub first), hub by
-  default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
+- `tests/creator_test.gd` — **394** assertions: Studio page registration (hub first), hub by
+  default, grouped navigation (Accueil / Visuels / Créatures / Combat / Monde, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
   Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,
   highlighted selection, validation badges), entry header (name, id, badge, position,

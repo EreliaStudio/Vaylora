@@ -7,7 +7,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 ## Architecture rules
 
 - `addons/voxel_framework/` is the **generic** Godot Voxel Framework addon copied from
-  `EreliaStudio/GodotVoxelFramework` (v0.52.1, commit `97ff526`). It must stay
+  `EreliaStudio/GodotVoxelFramework` (v0.52.2, commit `fcc64fe`). It must stay
   game-agnostic: never import Vaylora files or put Vaylora rules/content inside it.
   `scripts/test.sh` checks this.
 - Vaylora is a consumer layer under `game/`:
@@ -145,11 +145,11 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   deterministic `precision`/`esquive` rule (no RNG).
 - **Creator navigation & ergonomics**: the Studio opens on the **Accueil** hub
   (`VayloraHubPage`: compact category cards Combat/Créatures/Monde/Visuels with entry counts,
-  validation warnings, Ouvrir and Nouveau buttons; validation errors above the grid when
-  invalid). No descriptive/subtitle/summary copy in the creator UI: it is a private tool for
+  validation warnings, Ouvrir and Nouveau buttons; built-in 3D resources are standard rows
+  too; no category total badges; validation errors above the grid when invalid). No descriptive/subtitle/summary copy in the creator UI: it is a private tool for
   the author — keep labels, controls and tooltips only (no visible onboarding paragraphs). Page specs declare nav groups (`group`,
-  `group_title`, `group_order`): Accueil (0), Combat (10), Créatures (20), Monde (30),
-  Visuels (40, framework built-ins + Entités). The generic creator header renders single-page
+  `group_title`, `group_order`): Accueil (0), Visuels (40, framework built-ins + Entités),
+  Créatures (50), Combat (60), Monde (70). The generic creator header renders single-page
   groups as direct buttons and multi-page groups as radio menus with the active page title
   (never a truncated tab strip). Every Vaylora content page has a visible, collapsible
   **Contenus** panel (search by name/id, sorted rows with valid ✓ / warning ⚠ badge) and an
@@ -207,7 +207,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 160 content assertions, 393 creator assertions, starter validation, main smoke,
+  (import, 160 content assertions, 394 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

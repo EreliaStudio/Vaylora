@@ -91,7 +91,7 @@ static func ability_page_spec() -> Dictionary:
 			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
 		},
 	]
-	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : portée/ligne/diagonale/cercle, LoS, zone, coût AP, cooldown et effets configurables", 10, config, 440, "combat", "Combat", 10)
+	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : portée/ligne/diagonale/cercle, LoS, zone, coût AP, cooldown et effets configurables", 10, config, 440, "combat", "Combat", 60)
 
 
 static func status_page_spec() -> Dictionary:
@@ -147,12 +147,12 @@ static func status_page_spec() -> Dictionary:
 			"section": "Restrictions",
 		},
 	]
-	return _wrap(D.PAGE_STATUS, "Passifs & Statuts", "Passifs (durée infinie) et statuts temporaires (durée en tours ou secondes)", 15, config, 440, "combat", "Combat", 10)
+	return _wrap(D.PAGE_STATUS, "Passifs & Statuts", "Passifs (durée infinie) et statuts temporaires (durée en tours ou secondes)", 15, config, 440, "combat", "Combat", 60)
 
 
 static func species_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèces")
-	config["hint"] = "Une espèce porte ses statistiques de base, son attaque de base, ses conditions de capture tactiques et tout son Feat Board (graphe de nœuds : Passif, Capacité, Statistique, Nouvelle forme avec conditions de déblocage et liste de récompenses, tier de forme verrouillant les formes de tier <=)."
+	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèce")
+	config["hint"] = "Une espèce porte ses statistiques de base, son attaque de base, ses conditions de capture tactiques et son Feat Board générique (graphe de nœuds : Passif, Capacité, Statistique, Nouvelle forme avec conditions de déblocage et liste de récompenses, tier de forme verrouillant les formes de tier <=)."
 	config["new_defaults"] = {
 		"base_form_key": "",
 		"feat_nodes": [
@@ -252,12 +252,12 @@ static func species_page_spec() -> Dictionary:
 			],
 		},
 	]
-	return _wrap(D.PAGE_SPECIES, "Espèces", "Espèces : statistiques, capture tactique et Feat Boards", 20, config, 410, "creatures", "Créatures", 20)
+	return _wrap(D.PAGE_SPECIES, "Espèce", "Espèce : statistiques, capture tactique et Feat Board générique", 20, config, 410, "creatures", "Créatures", 50)
 
 
 static func creature_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_CREATURE, "Nouvelle créature", "creature", "Créatures")
-	config["hint"] = "Une créature unique configure un individu : espèce, profil d'IA, nœuds du Feat Board déjà débloqués et ajustements de statistiques. Les équipes des combats référencent ces créatures uniques."
+	var config := _common(D.TYPE_CREATURE, "Nouvelle créature", "creature", "Créature")
+	config["hint"] = "Une créature est une instance unique : espèce, profil d'IA, nœuds du Feat Board déjà débloqués et ajustements de statistiques. Les équipes des combats référencent ces créatures."
 	config["fields"] = [
 		{"key": "species", "label": "Espèce", "type": "content_ref", "content": D.TYPE_SPECIES, "default": "", "section": "Identité"},
 		{"key": "ai_profile", "label": "Profil d'IA", "type": "content_ref", "content": D.TYPE_AI, "default": ""},
@@ -288,12 +288,12 @@ static func creature_page_spec() -> Dictionary:
 		{"key": "scale", "label": "Échelle visuelle", "type": "float", "min": 0.25, "max": 4.0, "step": 0.05, "default": 1.0},
 		{"key": "tint", "label": "Teinte", "type": "color", "alpha": true, "default": [1.0, 1.0, 1.0, 1.0]},
 	]
-	return _wrap(D.PAGE_CREATURE, "Créatures", "Créatures uniques : espèce + IA + Feat Board débloqué + ajustements", 30, config, 380, "creatures", "Créatures", 20)
+	return _wrap(D.PAGE_CREATURE, "Créature", "Créature : instance unique (espèce, IA, Feat Board débloqué, ajustements)", 30, config, 380, "creatures", "Créatures", 50)
 
 
 static func ai_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_AI, "Nouvelle IA", "ai", "IA")
-	config["hint"] = "Un profil d'IA décrit une politique tactique réutilisable par plusieurs créatures uniques : ciblage, déplacement, réserves d'AP/MP, readiness, capture et règles d'attaque."
+	config["hint"] = "Un profil d'IA décrit une politique tactique réutilisable par plusieurs créatures : ciblage, déplacement, réserves d'AP/MP, readiness, capture et règles d'attaque."
 	config["fields"] = [
 		{"key": "archetype", "label": "Archétype", "type": "option", "choices": D.AI_ARCHETYPE_CHOICES, "default": "aggressive", "section": "Identité"},
 		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
@@ -331,7 +331,7 @@ static func ai_page_spec() -> Dictionary:
 			],
 		},
 	]
-	return _wrap(D.PAGE_AI, "IA", "Profils d'IA tactique réutilisables par les créatures uniques", 40, config, 410, "creatures", "Créatures", 20)
+	return _wrap(D.PAGE_AI, "IA", "Profils d'IA tactique réutilisables par les créatures", 40, config, 410, "creatures", "Créatures", 50)
 
 
 static func encounter_page_spec() -> Dictionary:
@@ -360,7 +360,7 @@ static func encounter_page_spec() -> Dictionary:
 			"hint": "Équipe 1 = 0 badge, équipe 2 = 1 badge, … équipe 8 = 7 badges, équipe 9 = 8 badges et plus. Un champion / la Ligue exige les 9 équipes ; un sauvage ou un dresseur peut laisser les paliers suivants vides (repli vers le palier inférieur).",
 		},
 	]
-	return _wrap(D.PAGE_ENCOUNTER, "Combats", "Combats sauvages, dresseurs, champions et Ligue — 9 équipes de 6 créatures", 50, config, 470, "world", "Monde", 30)
+	return _wrap(D.PAGE_ENCOUNTER, "Combats", "Combats sauvages, dresseurs, champions et Ligue — 9 équipes de 6 créatures", 50, config, 470, "world", "Monde", 70)
 
 
 static func arena_page_spec() -> Dictionary:
@@ -380,7 +380,7 @@ static func arena_page_spec() -> Dictionary:
 		{"key": "interior_marker", "label": "Marqueur d'entrée", "type": "string", "default": "entry"},
 		{"key": "exterior_prefab", "label": "Prefab extérieur (optionnel)", "type": "prefab_ref", "default": "", "allow_create": true, "new_prefab_prefix": "arena_exterior_"},
 	]
-	return _wrap(D.PAGE_ARENA, "Arènes", "Arènes : badge, champion, ville et prefab intérieur du bâtiment", 60, config, 420, "world", "Monde", 30)
+	return _wrap(D.PAGE_ARENA, "Arènes", "Arènes : badge, champion, ville et prefab intérieur du bâtiment", 60, config, 420, "world", "Monde", 70)
 
 
 static func town_page_spec() -> Dictionary:
@@ -408,7 +408,7 @@ static func town_page_spec() -> Dictionary:
 			"default": [],
 		},
 	]
-	return _wrap(D.PAGE_TOWN, "Villes", "Villes : services, biome, arène, prefab et connexions", 70, config, 410, "world", "Monde", 30)
+	return _wrap(D.PAGE_TOWN, "Villes", "Villes : services, biome, arène, prefab et connexions", 70, config, 410, "world", "Monde", 70)
 
 
 static func biome_page_spec() -> Dictionary:
@@ -580,7 +580,7 @@ static func biome_page_spec() -> Dictionary:
 			],
 		},
 	]
-	return _wrap(D.PAGE_BIOME, "Biomes", "Biomes : strates, Perlin/hauteur 5 voxels, escaliers/pentes, routes, sous-biomes et prefabs à buissons sauvages", 80, config, 450, "world", "Monde", 30)
+	return _wrap(D.PAGE_BIOME, "Biomes", "Biomes : strates, Perlin/hauteur 5 voxels, escaliers/pentes, routes, sous-biomes et prefabs à buissons sauvages", 80, config, 450, "world", "Monde", 70)
 
 
 static func region_page_spec() -> Dictionary:
@@ -597,4 +597,4 @@ static func region_page_spec() -> Dictionary:
 		{"key": "arenas", "label": "Arènes de la région", "type": "content_ref_list", "content": D.TYPE_ARENA, "add_label": "Ajouter une arène", "empty_text": "Aucune arène.", "default": []},
 		{"key": "neighbors", "label": "Régions voisines", "type": "content_ref_list", "content": D.TYPE_REGION, "add_label": "Ajouter une région voisine", "empty_text": "Aucune région voisine.", "default": []},
 	]
-	return _wrap(D.PAGE_REGION, "Régions", "Régions finies : ville de départ, villes, biomes, arènes et voisins", 90, config, 400, "world", "Monde", 30)
+	return _wrap(D.PAGE_REGION, "Régions", "Régions finies : ville de départ, villes, biomes, arènes et voisins", 90, config, 400, "world", "Monde", 70)

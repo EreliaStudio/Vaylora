@@ -8,6 +8,7 @@ const I18n = preload("res://game/content/vaylora_i18n.gd")
 
 const TYPE_PASSIVE := "passive"
 const TYPE_ABILITY := "ability"
+const TYPE_STATUS := "status"
 const TYPE_SPECIES := "species"
 const TYPE_AI := "ai_profile"
 const TYPE_CREATURE := "creature"
@@ -18,13 +19,14 @@ const TYPE_BIOME := "biome"
 const TYPE_REGION := "region"
 
 const ALL_TYPES := [
-	TYPE_PASSIVE, TYPE_ABILITY, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE, TYPE_ENCOUNTER,
+	TYPE_PASSIVE, TYPE_ABILITY, TYPE_STATUS, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE, TYPE_ENCOUNTER,
 	TYPE_ARENA, TYPE_TOWN, TYPE_BIOME, TYPE_REGION,
 ]
 
 const TYPE_SPECS := {
 	TYPE_PASSIVE: {"folder": "passives", "label": "Passif", "plural": "Passifs"},
 	TYPE_ABILITY: {"folder": "abilities", "label": "Attaque", "plural": "Attaques"},
+	TYPE_STATUS: {"folder": "statuses", "label": "Statut", "plural": "Statuts"},
 	TYPE_SPECIES: {"folder": "species", "label": "Espèce", "plural": "Espèces"},
 	TYPE_AI: {"folder": "ai_profiles", "label": "IA de créature", "plural": "IA de créatures"},
 	TYPE_CREATURE: {"folder": "creatures", "label": "Créature unique", "plural": "Créatures uniques"},
@@ -37,6 +39,7 @@ const TYPE_SPECS := {
 
 const PAGE_ABILITY := "abilities"
 const PAGE_PASSIVE := "passives"
+const PAGE_STATUS := "statuses"
 const PAGE_SPECIES := "species"
 const PAGE_CREATURE := "creatures"
 const PAGE_AI := "ai_profiles"
@@ -62,30 +65,6 @@ const TEAM_TIER_LABELS := [
 	"8 badges",
 ]
 
-const ELEMENT_CHOICES := [
-	{"id": "neutral", "label": "Neutre"},
-	{"id": "flame", "label": "Braise"},
-	{"id": "tide", "label": "Onde"},
-	{"id": "leaf", "label": "Feuille"},
-	{"id": "stone", "label": "Roche"},
-	{"id": "storm", "label": "Tempête"},
-	{"id": "umbra", "label": "Ombre"},
-	{"id": "light", "label": "Lumière"},
-]
-
-const ABILITY_KIND_CHOICES := [
-	{"id": "damage", "label": "Dégâts"},
-	{"id": "heal", "label": "Soin"},
-	{"id": "status", "label": "Statut"},
-	{"id": "gauge", "label": "Jauge de readiness"},
-	{"id": "buff", "label": "Bonus"},
-	{"id": "debuff", "label": "Malus"},
-	{"id": "shield", "label": "Bouclier"},
-	{"id": "push", "label": "Poussée"},
-	{"id": "pull", "label": "Attirance"},
-	{"id": "swap", "label": "Échange de position"},
-]
-
 const TARGET_TYPE_CHOICES := [
 	{"id": "enemy", "label": "Ennemi"},
 	{"id": "ally", "label": "Allié"},
@@ -96,15 +75,12 @@ const TARGET_TYPE_CHOICES := [
 
 const DAMAGE_TYPE_CHOICES := [
 	{"id": "physical", "label": "Physique"},
-	{"id": "elemental", "label": "Élémentaire"},
-	{"id": "true", "label": "Pure"},
+	{"id": "magical", "label": "Magique"},
 ]
 
-const SCALING_STAT_CHOICES := [
-	{"id": "attack", "label": "Attaque"},
-	{"id": "defense", "label": "Défense"},
-	{"id": "readiness_seconds", "label": "Readiness"},
-	{"id": "none", "label": "Aucune"},
+const RATIO_STAT_CHOICES := [
+	{"id": "force", "label": "Force"},
+	{"id": "puissance", "label": "Puissance"},
 ]
 
 const ROLE_CHOICES := [
@@ -132,7 +108,7 @@ const CAPTURE_TYPE_CHOICES := [
 	{"id": "survived_turns", "label": "Survit depuis N tours"},
 	{"id": "adjacent_enemies_max", "label": "Au plus N ennemis adjacents"},
 	{"id": "adjacent_allies_min", "label": "Au moins N alliés adjacents"},
-	{"id": "damaged_by_element", "label": "Touché par un élément"},
+	{"id": "damaged_by_damage_type", "label": "Touché par un type de dégâts"},
 	{"id": "used_ability", "label": "A utilisé une attaque"},
 	{"id": "alone", "label": "Isolé (aucun allié adjacent)"},
 ]
@@ -151,13 +127,32 @@ const FEAT_REWARD_TYPE_CHOICES := [
 	{"id": "form", "label": "Nouvelle forme"},
 ]
 
-const FEAT_STAT_CHOICES := [
+const STAT_CHOICES := [
 	{"id": "hp", "label": "PV"},
-	{"id": "attack", "label": "Attaque"},
+	{"id": "force", "label": "Force"},
+	{"id": "puissance", "label": "Puissance"},
 	{"id": "defense", "label": "Défense"},
+	{"id": "resistance", "label": "Résistance"},
 	{"id": "ap", "label": "AP"},
 	{"id": "mp", "label": "MP"},
 	{"id": "readiness_seconds", "label": "Readiness (secondes)"},
+	{"id": "crit_chance", "label": "Chance de critique (%)"},
+]
+
+const STATUS_STACKING_CHOICES := [
+	{"id": "refresh", "label": "Rafraîchir la durée"},
+	{"id": "stack", "label": "Empiler (max_stacks)"},
+	{"id": "independent", "label": "Instances indépendantes"},
+]
+
+const STATUS_TICK_PHASE_CHOICES := [
+	{"id": "turn_start", "label": "Début du tour"},
+	{"id": "turn_end", "label": "Fin du tour"},
+]
+
+const STATUS_RESTRICTION_CHOICES := [
+	{"id": "prevents_move", "label": "Empêche le déplacement"},
+	{"id": "prevents_action", "label": "Empêche les actions"},
 ]
 
 const FEAT_EVENT_CHOICES := [
@@ -198,7 +193,7 @@ const AI_TARGET_CHOICES := [
 	{"id": "nearest", "label": "Le plus proche"},
 	{"id": "lowest_hp", "label": "PV les plus bas"},
 	{"id": "lowest_hp_percent", "label": "Pourcentage de PV le plus bas"},
-	{"id": "highest_attack", "label": "Attaque la plus haute"},
+	{"id": "highest_attack", "label": "Force/Puissance les plus hautes"},
 	{"id": "lowest_defense", "label": "Défense la plus basse"},
 	{"id": "support_first", "label": "Soutiens d'abord"},
 	{"id": "focus_marked", "label": "Cible marquée"},
@@ -303,6 +298,19 @@ const EFFECT_TIMING_CHOICES := [
 	{"id": "on_capture_ready", "label": "Quand la condition de capture est remplie"},
 ]
 
+const STATUS_EFFECT_TIMING_CHOICES := [
+	{"id": "on_apply", "label": "À l'application"},
+	{"id": "on_turn_start", "label": "Au début du tour"},
+	{"id": "on_turn_end", "label": "À la fin du tour"},
+	{"id": "on_damage_taken", "label": "Après avoir subi des dégâts"},
+	{"id": "on_damage_dealt", "label": "Après avoir infligé des dégâts"},
+	{"id": "on_attack_received", "label": "Quand la créature reçoit une attaque"},
+	{"id": "on_attack_cast", "label": "Quand la créature lance une attaque"},
+	{"id": "on_heal_done", "label": "Après avoir soigné"},
+	{"id": "on_status_applied", "label": "Après avoir appliqué un statut"},
+	{"id": "on_enemy_ko", "label": "Quand un ennemi est mis à terre"},
+]
+
 const ENCOUNTER_KIND_CHOICES := [
 	{"id": "wild", "label": "Sauvage"},
 	{"id": "trainer", "label": "Dresseur"},
@@ -367,19 +375,53 @@ static func choice_label(choices: Array, value: String) -> String:
 	return value
 
 
-static func describe_effect(effect: Dictionary, locale: String = "fr") -> String:
-	return I18n.describe_effect(effect, locale)
+## Localized display name of a content definition: supports `names` {fr, en} and the
+## legacy single `name` field, falling back to the entry id.
+static func display_name(data: Dictionary, fallback: String = "", locale: String = "fr") -> String:
+	var code := I18n.normalize_locale(locale)
+	var names = data.get("names", null)
+	if names is Dictionary:
+		var localized := str((names as Dictionary).get(code, "")).strip_edges()
+		if localized != "":
+			return localized
+		var fr := str((names as Dictionary).get("fr", "")).strip_edges()
+		if fr != "":
+			return fr
+	var display := str(data.get("name", "")).strip_edges()
+	if display != "":
+		return display
+	return fallback
+
+
+## Returns {fr: {status_id: label}, en: {status_id: label}} resolved from the pack status
+## definitions so generated descriptions use authored FR/EN status names.
+static func localized_status_labels(pack: VoxelContentPack) -> Dictionary:
+	var labels := {"fr": {}, "en": {}}
+	if pack == null or not pack.has_content_type(TYPE_STATUS):
+		return labels
+	var defs := pack.get_content_defs(TYPE_STATUS)
+	for id_variant in defs.keys():
+		var id := str(id_variant)
+		var def = defs[id_variant]
+		var data: Dictionary = def if def is Dictionary else {}
+		for locale in I18n.LOCALES:
+			(labels[locale] as Dictionary)[id] = display_name(data, id, locale)
+	return labels
+
+
+static func describe_effect(effect: Dictionary, locale: String = "fr", status_labels: Dictionary = {}) -> String:
+	return I18n.describe_effect(effect, locale, status_labels)
 
 
 ## Builds the natural localized description by grouping consecutive effects with the same
 ## timing into one sentence per timing group.
-static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = "fr") -> String:
-	return I18n.describe_effects(effects, fallback_timing, locale)
+static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = "fr", status_labels: Dictionary = {}) -> String:
+	return I18n.describe_effects(effects, fallback_timing, locale, status_labels)
 
 
 ## Returns {fr: ..., en: ...} generated descriptions for the ordered effects list.
-static func localized_descriptions(effects, fallback_timing: String = "on_hit") -> Dictionary:
-	return I18n.localized_descriptions(effects, fallback_timing)
+static func localized_descriptions(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}) -> Dictionary:
+	return I18n.localized_descriptions(effects, fallback_timing, status_labels)
 
 
 static func locale_label(locale: String) -> String:

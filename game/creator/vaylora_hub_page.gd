@@ -12,6 +12,7 @@ const CATEGORIES := [
 		"pages": [
 			{"id": "abilities", "type": "ability", "title": "Attaques"},
 			{"id": "passives", "type": "passive", "title": "Passifs"},
+			{"id": "statuses", "type": "status", "title": "Statuts"},
 		],
 	},
 	{

@@ -12,9 +12,9 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   `scripts/test.sh` checks this.
 - Vaylora is a consumer layer under `game/`:
   - custom content types are registered through `VoxelContentPack.register_content_type()`
-    (folders: `abilities/`, `passives/`, `species/`, `ai_profiles/`, `creatures/`,
-    `encounters/`, `arenas/`, `towns/`, `biomes/`, `regions/` in the data-only pack at
-    `user://pack`);
+    (folders: `abilities/`, `passives/`, `statuses/`, `species/`, `ai_profiles/`,
+    `creatures/`, `encounters/`, `arenas/`, `towns/`, `biomes/`, `regions/` in the
+    data-only pack at `user://pack`);
   - creator pages are registered through `VoxelStudio.register_content_page()` via
     `VayloraCreator.install()`; pages extend `VayloraFormPage` (itself extending the generic
     `VoxelCreatorSchemaPage`). Non-species pages use a single full-width form in the main
@@ -36,7 +36,20 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   Max 6 unique creatures per team, no duplicate unique creature id inside one team (duplicate
   species are allowed via distinct `creature` entries). `can_flee = true` is mandatory for
   wild encounters.
-- **Species** capture conditions are all required (AND). The Feat Board lives inside the
+- **Stats and elements**: no elemental types exist. Creature/species stats are `hp`, `ap`,
+  `mp`, `readiness_seconds`, `force` (physical offense), `puissance` (magical offense),
+  `defense` (reduces physical damage), `resistance` (reduces magical damage) and
+  `crit_chance` stored as a 0–100 percentage. Species/creature fields carry these stats and
+  modifiers (`mod_force`, `mod_puissance`, `mod_defense`, `mod_resistance`,
+  `mod_crit_chance`, `mod_hp`, `mod_ap`, `mod_mp`, `mod_readiness_seconds`).
+- **Statuses** (`status` / `statuses/`) are editable content: `names`/`descriptions`
+  `{fr, en}`, `default_duration` 1–20, `stacking` refresh/stack/independent, `max_stacks`
+  1–10, `tick_phase` turn_start/turn_end, `cleansable`, optional color/icon, declarative
+  `effects` (status timings `STATUS_EFFECT_TIMING_CHOICES` incl. `on_apply`) and
+  `restrictions` flags (`prevents_move`, `prevents_action`). Status effects and capture
+  `has_status` conditions require existing status ids.
+- **Species** capture conditions are all required (AND); `damaged_by_element` is replaced by
+  `damaged_by_damage_type` (`physical`/`magical`). The Feat Board lives inside the
   species (`feat_nodes`) as an acyclic tree/graph with `requires` links and optional `pos`:
   a circle 0 root node is required; circle > 0 nodes need at least one prerequisite, one
   unlock condition and at least one reward; cycles/unknown/self links are rejected.
@@ -62,7 +75,8 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - **Automatic descriptions + languages**: attack and passive `description` is never
   hand-authored. `VayloraI18n` / `VayloraDefs.describe_effects` build natural localized
   sentences by grouping consecutive effects that share a timing (French and English:
-  agreement, pluralization, status/stat/damage labels). Builders output `description`
+  agreement, pluralization, stat/damage labels, Force/Puissance ratio phrasing and authored
+  FR/EN status names from `localized_status_labels(pack)`). Builders output `description`
   (default French) plus `descriptions: {fr, en}` and regenerate both; stored manual
   descriptions are ignored. The creator's read-only `auto_description` card has a `Langue`
   selector (Français / English) and refreshes live from the effects. **Attacks always hit**:
@@ -85,19 +99,25 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   « Tout replier », compact label-left rows, full-width cards for nested editors and
   tooltip-only field hints (`?`); **Espèces** keeps the Feat Board graph workspace and right
   inspector node mode. Keep new pages/fields consistent with this layout.
-- **Attacks** (`ability`) are presented as **Attaques**: targeting fields `range_shape`
-  (single/line/diagonal/circle/cone/cross), `range_min/max`, `line_of_sight`, `area_shape`
-  (none/circle/line/diagonal/cone/cross) + `area_radius`, AP/cooldown, and an ordered
-  `effects` list. **Passives** (`passive`) are a list of `timing + effect` pairs (cooldown +
-  effects). Every effect carries `timing` from `EFFECT_TIMING_CHOICES` (turn start/end, spend
-  AP/MP, attack cast/received, cast/hit, damage dealt/taken, heal, status, enemy KO, ally
-  damaged, low HP, capture ready) and a type (`damage`, `heal`, `status`, `gauge`, `shield`,
-  `buff`, `debuff`, `push`, `pull`, `swap`, `cleanse`) with type-specific values. Passive
-  effects also carry `target` (`self` default, `trigger_target`, `event_source`, `all_allies`,
+- **Attacks** (`ability`) are presented as **Attaques**: targeting fields `target_type`,
+  `range_shape` (single/line/diagonal/circle/cone/cross), `range_min/max`, `line_of_sight`,
+  `area_shape` (none/circle/line/diagonal/cone/cross) + `area_radius`, AP/cooldown, and an
+  ordered `effects` list. There is no element field. **Passives** (`passive`) are a list of
+  `timing + effect` pairs (cooldown + effects). Every effect carries `timing` from
+  `EFFECT_TIMING_CHOICES` (turn start/end, spend AP/MP, attack cast/received, cast/hit,
+  damage dealt/taken, heal, status, enemy KO, ally damaged, low HP, capture ready) and a type
+  (`damage`, `heal`, `status`, `gauge`, `shield`, `buff`, `debuff`, `push`, `pull`, `swap`,
+  `cleanse`) with type-specific values. Damage/heal/shield use `power` (base) plus
+  `ratios` (`[{stat: force|puissance, ratio: 0..999 %}]`); damage has `damage_type`
+  `physical|magical`, `crit_allowed` and `hits` 1–10. Status effects reference existing
+  `status` ids. Buff/debuff `stat` and Feat stat rewards use `STAT_CHOICES` (hp, force,
+  puissance, defense, resistance, ap, mp, readiness_seconds, crit_chance). Passive effects
+  also carry `target` (`self` default, `trigger_target`, `event_source`, `all_allies`,
   `all_enemies`), validated and normalized by builders, and descriptions mention non-self
   targets. Effects editor supports ↑/↓ reorder and duplicate (order is significant). Feat
   Board passive rewards must reference an existing `passive` definition. Legacy single-kind
-  ability fields migrate automatically in validators/builders.
+  ability fields (and legacy `scaling_stat`/`attack` stats in old data) migrate automatically
+  in validators/builders.
 - **Biomes** define ordered `strata` (voxel + thickness, `0` only on the last layer), at least
   one Perlin height layer, 5-voxel-tall height tiers (`height_step`, `base_height`,
   `height_levels`) with stairs/slope voxel palettes for transitions, and weighted
@@ -117,10 +137,10 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 126 content assertions, 320 creator assertions, starter validation, main smoke,
+  (import, 138 content assertions, 354 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
-  `vaylora_creator_v10/`) and are never overwritten; use `tools/capture.gd` (options include
+  `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include
   `--page`, `--item`, `--search`, `--feat-node`, `--reveal`, `--scroll-field`,
   `--scroll-inspector`, `--launcher`).
 - Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.

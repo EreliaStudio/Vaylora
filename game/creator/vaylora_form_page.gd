@@ -7,7 +7,7 @@ extends VoxelCreatorSchemaPage
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
-const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description"]
+const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description", "localized", "flags"]
 
 var _feat_selected_node_id := ""
 var _active_feat_graph = null
@@ -52,6 +52,13 @@ var _error_banner: Label = null
 func prepare_pack(p_pack: VoxelContentPack) -> void:
 	VayloraContent.ensure_types(p_pack)
 	super.prepare_pack(p_pack)
+
+
+func _build_new_defaults() -> Dictionary:
+	var defaults: Dictionary = super._build_new_defaults()
+	if bool(page_config.get("hide_name", false)):
+		defaults.erase("name")
+	return defaults
 
 
 func _build_page() -> void:
@@ -180,7 +187,7 @@ func _compact_field_wrapper(wrapper: VBoxContainer, key: String) -> void:
 			bool_row.add_child(_hint_indicator(hint_text))
 		wrapper.add_child(bool_row)
 		return
-	var full_width := ["list", "content_ref_list", "string_list", "team_picker", "feat_board", "effects", "auto_description"].has(field_type)
+	var full_width := ["list", "content_ref_list", "string_list", "team_picker", "feat_board", "effects", "auto_description", "localized", "flags"].has(field_type)
 	if full_width:
 		var header := Ui.hbox(4)
 		header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -406,7 +413,7 @@ func _auto_description_fallback() -> String:
 
 
 func _auto_descriptions_for(data: Dictionary) -> Dictionary:
-	return D.localized_descriptions(data.get("effects", []), _auto_description_fallback())
+	return D.localized_descriptions(data.get("effects", []), _auto_description_fallback(), D.localized_status_labels(pack))
 
 
 func _auto_description_for(data: Dictionary, locale: String = "") -> String:
@@ -679,8 +686,7 @@ func _build_content_browser() -> PanelContainer:
 
 
 func _display_name(id: String, data: Dictionary) -> String:
-	var display := str(data.get("name", "")).strip_edges()
-	return display if display != "" else id
+	return D.display_name(data, id)
 
 
 func _browser_visible_ids() -> Array:
@@ -826,7 +832,7 @@ func _refresh_entry_header(ids: Array = []) -> void:
 	var has_selection := _selected_id != "" and defs.has(_selected_id) and defs[_selected_id] is Dictionary
 	var data: Dictionary = defs.get(_selected_id, {}) if has_selection else {}
 	_entry_title_label.text = _display_name(_selected_id, data) if has_selection else "Aucune entrée"
-	_entry_title_label.tooltip_text = ("%s (%s)" % [str(data.get("name", _selected_id)), _selected_id]) if has_selection else ""
+	_entry_title_label.tooltip_text = ("%s (%s)" % [_display_name(_selected_id, data), _selected_id]) if has_selection else ""
 	if ids.is_empty() and has_selection:
 		ids = _browser_visible_ids()
 	var index := ids.find(_selected_id) if has_selection else -1
@@ -895,6 +901,11 @@ func _reset_browser_filter() -> void:
 func _on_new() -> void:
 	_reset_browser_filter()
 	super._on_new()
+	if bool(page_config.get("hide_name", false)) and pack != null and _selected_id != "":
+		var created := pack.get_content_def(content_type, _selected_id)
+		if created.has("name"):
+			created.erase("name")
+			pack.invalidate()
 
 
 func _on_duplicate() -> void:
@@ -938,13 +949,26 @@ func _default_for_field(field: Dictionary) -> Variant:
 			return _normalize_team_state(field.get("default", []), field)
 		"prefab_ref":
 			return str(field.get("default", ""))
+		"localized":
+			var localized: Dictionary = {}
+			var raw_localized = field.get("default", {})
+			for locale in D.I18n.LOCALES:
+				localized[locale] = str((raw_localized as Dictionary).get(locale, "")) if raw_localized is Dictionary else ""
+			return localized
+		"flags":
+			var flags: Dictionary = {}
+			var raw_flags = field.get("default", {})
+			for choice_variant in field.get("choices", []):
+				var choice_id := str((choice_variant as Dictionary).get("id", "")) if choice_variant is Dictionary else str(choice_variant)
+				flags[choice_id] = bool((raw_flags as Dictionary).get(choice_id, false)) if raw_flags is Dictionary else false
+			return flags
 	return super._default_for_field(field)
 
 
 func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> Control:
 	var field_type := str(field.get("type", "string"))
 	match field_type:
-		"content_ref_list", "string_list", "list", "team_picker", "feat_board", "effects":
+		"content_ref_list", "string_list", "list", "team_picker", "feat_board", "effects", "localized", "flags":
 			var root := Ui.vbox(6)
 			root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			entry["custom"] = {
@@ -1052,6 +1076,10 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 	if field_type == "auto_description":
 		_refresh_auto_description(entry)
 		return
+	if field_type == "localized" or field_type == "flags":
+		entry["custom"]["state"] = _coerce_value(entry, value)
+		_rebuild_custom(entry)
+		return
 	var state = value
 	match field_type:
 		"content_ref_list", "string_list":
@@ -1096,6 +1124,17 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 			return str(value).strip_edges() if value != null else ""
 		"auto_description":
 			return str(value) if value != null else ""
+		"localized":
+			var localized: Dictionary = {}
+			for locale in D.I18n.LOCALES:
+				localized[locale] = str((value as Dictionary).get(locale, "")) if value is Dictionary else ""
+			return localized
+		"flags":
+			var flags: Dictionary = {}
+			for choice_variant in field.get("choices", []):
+				var choice_id := str((choice_variant as Dictionary).get("id", "")) if choice_variant is Dictionary else str(choice_variant)
+				flags[choice_id] = bool((value as Dictionary).get(choice_id, false)) if value is Dictionary else false
+			return flags
 	return super._coerce_value(entry, value)
 
 
@@ -1134,6 +1173,10 @@ func _rebuild_custom(entry: Dictionary) -> void:
 			_populate_feat_board_editor(entry, root)
 		"effects":
 			_populate_effects_editor(entry, root)
+		"localized":
+			_populate_localized_editor(entry, root)
+		"flags":
+			_populate_flags_editor(entry, root)
 
 
 func _commit_custom(entry: Dictionary) -> void:
@@ -1215,15 +1258,15 @@ func _default_effect(effect_type: String = "damage", timing: String = "on_hit", 
 	var effect := {"timing": timing, "type": effect_type}
 	match effect_type:
 		"heal":
-			effect.merge({"power": 20, "scaling_stat": "none"}, true)
+			effect.merge({"power": 20, "ratios": []}, true)
 		"status":
 			effect.merge({"status_id": "burn", "duration": 1, "chance": 100}, true)
 		"gauge":
 			effect.merge({"seconds": 1.0, "percent": 0.0}, true)
 		"shield":
-			effect.merge({"power": 20, "scaling_stat": "defense", "duration": 2}, true)
+			effect.merge({"power": 20, "ratios": [], "duration": 2}, true)
 		"buff":
-			effect.merge({"stat": "attack", "modifier": 1.0, "duration": 2, "chance": 100}, true)
+			effect.merge({"stat": "force", "modifier": 1.0, "duration": 2, "chance": 100}, true)
 		"debuff":
 			effect.merge({"stat": "defense", "modifier": -1.0, "duration": 2, "chance": 100}, true)
 		"push":
@@ -1235,7 +1278,7 @@ func _default_effect(effect_type: String = "damage", timing: String = "on_hit", 
 		"cleanse":
 			effect["count"] = 1
 		_:
-			effect.merge({"power": 20, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}, true)
+			effect.merge({"power": 20, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 100.0}], "crit_allowed": true, "hits": 1}, true)
 	if with_target:
 		effect["target"] = "self"
 	return effect
@@ -1284,10 +1327,166 @@ func _effect_option(choices: Array, current: String, control_name: String, on_se
 	return option
 
 
+func _populate_localized_editor(entry: Dictionary, root: VBoxContainer) -> void:
+	var field: Dictionary = entry.get("field", {})
+	var state: Dictionary = entry["custom"]["state"]
+	var multiline := bool(field.get("multiline", false))
+	var key := str(field.get("key", "localized"))
+	for locale in D.I18n.LOCALES:
+		var row := Ui.hbox(6)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var locale_label := Ui.muted(D.I18n.locale_label(locale))
+		locale_label.custom_minimum_size.x = 64
+		row.add_child(locale_label)
+		if multiline:
+			var edit := TextEdit.new()
+			edit.custom_minimum_size = Vector2(0, 54)
+			edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+			edit.text = str(state.get(locale, ""))
+			edit.name = "Localized_%s_%s" % [key, locale]
+			edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			edit.text_changed.connect(func() -> void:
+				var current: Dictionary = entry["custom"]["state"]
+				current[locale] = edit.text
+				_commit_custom(entry)
+			)
+			row.add_child(edit)
+		else:
+			var line := Ui.line_edit(str(state.get(locale, "")), "")
+			line.name = "Localized_%s_%s" % [key, locale]
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.text_changed.connect(func(text: String) -> void:
+				var current: Dictionary = entry["custom"]["state"]
+				current[locale] = text
+				_commit_custom(entry)
+			)
+			row.add_child(line)
+		root.add_child(row)
+
+
+func _populate_flags_editor(entry: Dictionary, root: VBoxContainer) -> void:
+	var field: Dictionary = entry.get("field", {})
+	var state: Dictionary = entry["custom"]["state"]
+	var key := str(field.get("key", "flags"))
+	var row := HFlowContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("h_separation", 14)
+	row.add_theme_constant_override("v_separation", 4)
+	for choice_variant in field.get("choices", []):
+		var flag_id := str((choice_variant as Dictionary).get("id", "")) if choice_variant is Dictionary else str(choice_variant)
+		var flag_label := str((choice_variant as Dictionary).get("label", flag_id)) if choice_variant is Dictionary else str(choice_variant)
+		var check := CheckBox.new()
+		check.name = "Flag_%s_%s" % [key, flag_id]
+		check.text = flag_label
+		check.focus_mode = Control.FOCUS_NONE
+		check.button_pressed = bool(state.get(flag_id, false))
+		check.toggled.connect(func(value: bool) -> void:
+			var current: Dictionary = entry["custom"]["state"]
+			current[flag_id] = value
+			_commit_custom(entry)
+		)
+		row.add_child(check)
+	root.add_child(row)
+
+
+func _build_effect_ratios_editor(parent: VBoxContainer, effect: Dictionary, effect_index: int, entry: Dictionary) -> void:
+	if not (effect.get("ratios") is Array):
+		effect["ratios"] = []
+	var ratios: Array = effect["ratios"]
+	var stat_choice_ids: Array = D.choice_ids(D.RATIO_STAT_CHOICES)
+	var used_stats: Array = []
+	for ratio_variant in ratios:
+		if ratio_variant is Dictionary:
+			used_stats.append(str((ratio_variant as Dictionary).get("stat", "")))
+	var available_stat := ""
+	for stat_id_variant in stat_choice_ids:
+		if not used_stats.has(str(stat_id_variant)):
+			available_stat = str(stat_id_variant)
+			break
+	var add_row := _effect_row(parent, "Ratios")
+	var add_ratio_button := Ui.button("+ Ratio", false, false, true)
+	add_ratio_button.name = "EffectAddRatio_%d" % effect_index
+	add_ratio_button.disabled = available_stat == ""
+	add_ratio_button.tooltip_text = "Ajouter un ratio de statistique" if available_stat != "" else "Tous les ratios disponibles sont utilisés"
+	add_row.add_child(add_ratio_button)
+	add_ratio_button.pressed.connect(func() -> void:
+		var current_effects: Array = entry["custom"]["state"]
+		if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
+			return
+		var current_effect: Dictionary = current_effects[effect_index]
+		if not (current_effect.get("ratios") is Array):
+			current_effect["ratios"] = []
+		var current_used: Array = []
+		for ratio_variant in current_effect["ratios"]:
+			if ratio_variant is Dictionary:
+				current_used.append(str((ratio_variant as Dictionary).get("stat", "")))
+		var next_stat := ""
+		for stat_id_variant in stat_choice_ids:
+			if not current_used.has(str(stat_id_variant)):
+				next_stat = str(stat_id_variant)
+				break
+		if next_stat == "":
+			return
+		(current_effect["ratios"] as Array).append({"stat": next_stat, "ratio": 50.0})
+		_commit_custom(entry)
+		_rebuild_custom(entry)
+	)
+	for ratio_index in ratios.size():
+		var ratio_variant = ratios[ratio_index]
+		if not (ratio_variant is Dictionary):
+			continue
+		var ratio: Dictionary = ratio_variant
+		var ratio_row := _effect_row(parent, "Ratio" if ratio_index == 0 else "")
+		var ratio_entry_index := ratio_index
+		var stat_option := _effect_option(D.RATIO_STAT_CHOICES, str(ratio.get("stat", "force")), "EffectRatioStat_%d_%d" % [effect_index, ratio_index], func(value: String) -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
+				return
+			var current_ratios = (current_effects[effect_index] as Dictionary).get("ratios", [])
+			if current_ratios is Array and ratio_entry_index < (current_ratios as Array).size() and current_ratios[ratio_entry_index] is Dictionary:
+				(current_ratios[ratio_entry_index] as Dictionary)["stat"] = value
+				_commit_custom(entry)
+		)
+		ratio_row.add_child(stat_option)
+		var value_spin := Ui.spin(0.0, 999.0, 1.0, float(ratio.get("ratio", 0.0)), 0)
+		value_spin.name = "EffectRatioValue_%d_%d" % [effect_index, ratio_index]
+		value_spin.suffix = " %"
+		value_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value_spin.custom_minimum_size.x = 90
+		value_spin.value_changed.connect(func(value: float) -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
+				return
+			var current_ratios = (current_effects[effect_index] as Dictionary).get("ratios", [])
+			if current_ratios is Array and ratio_entry_index < (current_ratios as Array).size() and current_ratios[ratio_entry_index] is Dictionary:
+				(current_ratios[ratio_entry_index] as Dictionary)["ratio"] = float(value)
+				_commit_custom(entry)
+		)
+		ratio_row.add_child(value_spin)
+		var remove_ratio := Ui.button("", false, true)
+		remove_ratio.name = "EffectRatioRemove_%d_%d" % [effect_index, ratio_index]
+		remove_ratio.custom_minimum_size = Vector2(28, 28)
+		Icons.apply_icon(remove_ratio, "delete", "Retirer ce ratio", 15)
+		remove_ratio.pressed.connect(func() -> void:
+			var current_effects: Array = entry["custom"]["state"]
+			if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
+				return
+			var current_ratios = (current_effects[effect_index] as Dictionary).get("ratios", [])
+			if current_ratios is Array and ratio_entry_index < (current_ratios as Array).size():
+				(current_ratios as Array).remove_at(ratio_entry_index)
+				_commit_custom(entry)
+				_rebuild_custom(entry)
+		)
+		ratio_row.add_child(remove_ratio)
+
+
 func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 	var field: Dictionary = entry.get("field", {})
 	var default_timing := str(field.get("default_timing", "on_hit"))
 	var with_target := bool(field.get("effect_target", false))
+	var timing_choices = field.get("timing_choices", D.EFFECT_TIMING_CHOICES)
+	if not (timing_choices is Array) or (timing_choices as Array).is_empty():
+		timing_choices = D.EFFECT_TIMING_CHOICES
 	var state: Array = entry["custom"]["state"]
 	for index in state.size():
 		if not (state[index] is Dictionary):
@@ -1300,7 +1499,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				target_value = "self"
 			(state[index] as Dictionary)["target"] = target_value
 	if state.is_empty():
-		root.add_child(Ui.wrapped_muted("Aucun effet (au moins un requis)."))
+		root.add_child(Ui.wrapped_muted("Aucun effet." if content_type == D.TYPE_STATUS else "Aucun effet (au moins un requis)."))
 	for index in state.size():
 		var effect: Dictionary = state[index]
 		var card := PanelContainer.new()
@@ -1309,7 +1508,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 		root.add_child(card)
 		var effect_index := index
 		var timing_row := _effect_row(card_box, "Moment d'application")
-		timing_row.add_child(_effect_option(D.EFFECT_TIMING_CHOICES, str(effect.get("timing", default_timing)), "EffectTiming_%d" % index, func(value: String) -> void:
+		timing_row.add_child(_effect_option(timing_choices, str(effect.get("timing", default_timing)), "EffectTiming_%d" % index, func(value: String) -> void:
 			var current_effects: Array = entry["custom"]["state"]
 			if effect_index < current_effects.size() and current_effects[effect_index] is Dictionary:
 				(current_effects[effect_index] as Dictionary)["timing"] = value
@@ -1390,7 +1589,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 		var effect_type := str(effect.get("type", "damage"))
 		match effect_type:
 			"damage":
-				var power_row := _effect_row(card_box, "Puissance")
+				var power_row := _effect_row(card_box, "Dégâts de base")
 				var power_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
 				power_spin.name = "EffectPower_%d" % index
 				power_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1399,16 +1598,12 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 					_commit_custom(entry)
 				)
 				power_row.add_child(power_spin)
-				var scaling_row := _effect_row(card_box, "Statistique d'échelle")
-				scaling_row.add_child(_effect_option(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "attack")), "EffectScaling_%d" % index, func(value: String) -> void:
-					effect["scaling_stat"] = value
-					_commit_custom(entry)
-				))
 				var damage_row := _effect_row(card_box, "Type de dégâts")
-				damage_row.add_child(_effect_option(D.DAMAGE_TYPE_CHOICES, str(effect.get("damage_type", "elemental")), "EffectDamageType_%d" % index, func(value: String) -> void:
+				damage_row.add_child(_effect_option(D.DAMAGE_TYPE_CHOICES, str(effect.get("damage_type", "physical")), "EffectDamageType_%d" % index, func(value: String) -> void:
 					effect["damage_type"] = value
 					_commit_custom(entry)
 				))
+				_build_effect_ratios_editor(card_box, effect, effect_index, entry)
 				var hits_row := _effect_row(card_box, "Nombre de coups")
 				var hits_spin := Ui.spin(1.0, 10.0, 1.0, float(effect.get("hits", 1)), 0)
 				hits_spin.name = "EffectHits_%d" % index
@@ -1429,7 +1624,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				)
 				card_box.add_child(crit_check)
 			"heal":
-				var heal_row := _effect_row(card_box, "Puissance de soin")
+				var heal_row := _effect_row(card_box, "Soins de base")
 				var heal_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
 				heal_spin.name = "EffectPower_%d" % index
 				heal_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1438,21 +1633,18 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 					_commit_custom(entry)
 				)
 				heal_row.add_child(heal_spin)
-				var heal_scaling := _effect_row(card_box, "Statistique d'échelle")
-				heal_scaling.add_child(_effect_option(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "none")), "EffectScaling_%d" % index, func(value: String) -> void:
-					effect["scaling_stat"] = value
-					_commit_custom(entry)
-				))
+				_build_effect_ratios_editor(card_box, effect, effect_index, entry)
 			"status":
 				var status_row := _effect_row(card_box, "Statut")
-				var status_edit := Ui.line_edit(str(effect.get("status_id", "")), "burn, guard, rooted…")
-				status_edit.name = "EffectStatusId_%d" % index
-				status_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				status_edit.text_changed.connect(func(text: String) -> void:
-					effect["status_id"] = text.strip_edges()
-					_commit_custom(entry)
+				var status_option := _make_option_button(D.TYPE_STATUS, str(effect.get("status_id", "")), {"empty_label": "(aucun statut)"})
+				status_option.name = "EffectStatusId_%d" % index
+				status_option.item_selected.connect(func(_choice: int) -> void:
+					var current_effects: Array = entry["custom"]["state"]
+					if effect_index < current_effects.size() and current_effects[effect_index] is Dictionary:
+						(current_effects[effect_index] as Dictionary)["status_id"] = VoxelCreatorUi.option_value(status_option)
+						_commit_custom(entry)
 				)
-				status_row.add_child(status_edit)
+				status_row.add_child(status_option)
 				var duration_row := _effect_row(card_box, "Durée (tours)")
 				var duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", 1)), 0)
 				duration_spin.name = "EffectDuration_%d" % index
@@ -1493,7 +1685,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				)
 				percent_row.add_child(percent_spin)
 			"shield":
-				var shield_row := _effect_row(card_box, "Bouclier")
+				var shield_row := _effect_row(card_box, "Bouclier de base")
 				var shield_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
 				shield_spin.name = "EffectPower_%d" % index
 				shield_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1502,11 +1694,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 					_commit_custom(entry)
 				)
 				shield_row.add_child(shield_spin)
-				var shield_scaling := _effect_row(card_box, "Statistique d'échelle")
-				shield_scaling.add_child(_effect_option(D.SCALING_STAT_CHOICES, str(effect.get("scaling_stat", "defense")), "EffectScaling_%d" % index, func(value: String) -> void:
-					effect["scaling_stat"] = value
-					_commit_custom(entry)
-				))
+				_build_effect_ratios_editor(card_box, effect, effect_index, entry)
 				var shield_duration := _effect_row(card_box, "Durée (tours)")
 				var shield_duration_spin := Ui.spin(1.0, 20.0, 1.0, float(effect.get("duration", 2)), 0)
 				shield_duration_spin.name = "EffectDuration_%d" % index
@@ -1518,7 +1706,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				shield_duration.add_child(shield_duration_spin)
 			"buff", "debuff":
 				var stat_row := _effect_row(card_box, "Statistique")
-				stat_row.add_child(_effect_option(D.FEAT_STAT_CHOICES, str(effect.get("stat", "attack")), "EffectStat_%d" % index, func(value: String) -> void:
+				stat_row.add_child(_effect_option(D.STAT_CHOICES, str(effect.get("stat", "force")), "EffectStat_%d" % index, func(value: String) -> void:
 					effect["stat"] = value
 					_commit_custom(entry)
 				))
@@ -1925,7 +2113,7 @@ func _default_reward_for_node(node: Dictionary) -> Dictionary:
 			for reward_variant in rewards:
 				if reward_variant is Dictionary and str((reward_variant as Dictionary).get("type", "")) == "stat":
 					used[str((reward_variant as Dictionary).get("stat", ""))] = true
-			for choice_variant in D.FEAT_STAT_CHOICES:
+			for choice_variant in D.STAT_CHOICES:
 				var stat_id := str((choice_variant as Dictionary).get("id", "")) if choice_variant is Dictionary else str(choice_variant)
 				if not used.has(stat_id):
 					return {"type": "stat", "stat": stat_id, "modifier": 1.0}
@@ -1954,7 +2142,7 @@ func _convert_reward_type(reward: Dictionary, new_type: String, node: Dictionary
 					if other_variant is Dictionary and other_variant != reward and str((other_variant as Dictionary).get("type", "")) == "stat":
 						used[str((other_variant as Dictionary).get("stat", ""))] = true
 			var chosen_stat := "hp"
-			for choice_variant in D.FEAT_STAT_CHOICES:
+			for choice_variant in D.STAT_CHOICES:
 				var stat_id := str((choice_variant as Dictionary).get("id", "")) if choice_variant is Dictionary else str(choice_variant)
 				if not used.has(stat_id):
 					chosen_stat = stat_id
@@ -2037,7 +2225,7 @@ func _build_feat_rewards_editor(parent: VBoxContainer, node: Dictionary, _nodes:
 				stat_option.name = "FeatRewardStat_%d" % index
 				stat_option.focus_mode = Control.FOCUS_NONE
 				stat_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				for choice_variant in D.FEAT_STAT_CHOICES:
+				for choice_variant in D.STAT_CHOICES:
 					stat_option.add_item(str((choice_variant as Dictionary).get("label", "")))
 					stat_option.set_item_metadata(stat_option.item_count - 1, str((choice_variant as Dictionary).get("id", "")))
 				VoxelCreatorUi.option_select(stat_option, str(reward.get("stat", "hp")))
@@ -2467,7 +2655,7 @@ func _make_option_button(target_type: String, current_value: String, field: Dict
 		for id_variant in ids:
 			var id := str(id_variant)
 			var def: Dictionary = defs[id] if defs[id] is Dictionary else {}
-			var label := str(def.get("name", id))
+			var label := D.display_name(def, id)
 			option.add_item("%s (%s)" % [label, id] if label != id else id)
 			option.set_item_metadata(option.item_count - 1, id)
 	var wanted := current_value.strip_edges()

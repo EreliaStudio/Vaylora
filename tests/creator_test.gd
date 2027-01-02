@@ -133,8 +133,8 @@ func _run() -> void:
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install registers pages on the studio")
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install is idempotent")
 	var custom_ids: Array = studio.get_custom_content_page_ids()
-	_check(custom_ids == ["home", "entities", "abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + home hub and visual entities page are registered in order")
-	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques" and VayloraPages.passive_page_spec().get("title", "") == "Passifs" and not VayloraDefs.ALL_TYPES.has("visual_effect"), "ability/passive pages are presented as Attaques and Passifs and visual effects stay WIP/removed")
+	_check(custom_ids == ["home", "entities", "abilities", "passives", "statuses", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + home hub, visual entities and statuses page are registered in order")
+	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques" and VayloraPages.passive_page_spec().get("title", "") == "Passifs" and VayloraPages.status_page_spec().get("title", "") == "Statuts" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_STATUS]["folder"] == "statuses" and not VayloraDefs.ALL_TYPES.has("visual_effect"), "ability/passive/status pages are presented as Attaques, Passifs and Statuts and visual effects stay WIP/removed")
 	studio.open_studio()
 	await process_frame
 	var editor: VoxelCreator = studio.get_pack_editor()
@@ -150,7 +150,7 @@ func _run() -> void:
 	var hub_page: VayloraHubPage = editor.get_page("home")
 	_check(hub_page.is_built and hub_page._body.find_child("HubCategories", true, false) != null and hub_page._body.find_child("HubHero", true, false) == null and hub_page._body.find_child("HubValidationErrors", true, false) == null, "home hub renders category cards directly without hero panel or validation card")
 	var hub_grid: Control = hub_page._body.find_child("HubCategories", true, false)
-	_check(hub_page._body.find_child("HubRow_abilities", true, false) != null and hub_page._body.find_child("HubRow_passives", true, false) != null and hub_page._body.find_child("HubRow_species", true, false) != null and hub_page._body.find_child("HubRow_encounters", true, false) != null and hub_page._body.find_child("HubRow_entities", true, false) != null and hub_page._body.find_child("HubOpen_shape", true, false) != null and _count_labels_with_variation(hub_grid, "MutedLabel") == 0, "home hub lists every Vaylora content page, visual entities and 3D resources without subtitles or summaries")
+	_check(hub_page._body.find_child("HubRow_abilities", true, false) != null and hub_page._body.find_child("HubRow_passives", true, false) != null and hub_page._body.find_child("HubRow_statuses", true, false) != null and hub_page._body.find_child("HubRow_species", true, false) != null and hub_page._body.find_child("HubRow_encounters", true, false) != null and hub_page._body.find_child("HubRow_entities", true, false) != null and hub_page._body.find_child("HubOpen_shape", true, false) != null and _count_labels_with_variation(hub_grid, "MutedLabel") == 0, "home hub lists every Vaylora content page, visual entities and 3D resources without subtitles or summaries")
 	_check(hub_page._body.get_child_count() == 1 and hub_page._body.get_child(0) == hub_grid, "home hub only shows the compact category grid when the pack is valid")
 	var hub_open_abilities: Button = hub_page._body.find_child("HubOpen_abilities", true, false)
 	hub_open_abilities.pressed.emit()
@@ -158,7 +158,7 @@ func _run() -> void:
 	_check(editor.current_page_id == "abilities" and editor.get_page("abilities").visible and str(editor._page_label.text) == "Attaques" and (editor._group_buttons["combat"] as BaseButton).button_pressed, "home hub Ouvrir button opens the target page and highlights its navigation group")
 	var combat_popup: PopupMenu = editor._group_buttons["combat"].get_node("GroupMenu") as PopupMenu
 	editor._populate_group_menu("combat", combat_popup)
-	_check(combat_popup.item_count == 2 and str(combat_popup.get_item_metadata(0)) == "abilities" and str(combat_popup.get_item_metadata(1)) == "passives" and combat_popup.is_item_checked(0) and not combat_popup.is_item_checked(1), "multi-page group popup lists its pages in order with the active page checked")
+	_check(combat_popup.item_count == 3 and str(combat_popup.get_item_metadata(0)) == "abilities" and str(combat_popup.get_item_metadata(1)) == "passives" and str(combat_popup.get_item_metadata(2)) == "statuses" and combat_popup.is_item_checked(0) and not combat_popup.is_item_checked(1), "multi-page group popup lists its pages in order with the active page checked")
 	editor._on_group_menu_pressed(1, combat_popup)
 	await process_frame
 	_check(editor.current_page_id == "passives" and str(editor._page_label.text) == "Passifs" and (editor._group_buttons["combat"] as Button).button_pressed, "selecting a group popup entry opens that page and keeps the group highlighted")
@@ -176,6 +176,7 @@ func _run() -> void:
 	var expected_types := {
 		"abilities": "ability",
 		"passives": "passive",
+		"statuses": "status",
 		"species": "species",
 		"creatures": "creature",
 		"ai_profiles": "ai_profile",
@@ -211,8 +212,9 @@ func _run() -> void:
 		_check(str(page._validation_label.text) == "✓ Valide", "page %s shows a valid badge" % page_id)
 		_check(page._browser_panel != null and page._browser_panel.visible and page._browser_search != null and page._browser_rows != null and page._entry_header != null and page._document_bar == null and page._id_label.get_parent() == page._entry_meta_row and page._validation_label.get_parent() == page._entry_meta_row, "page %s exposes the visible content browser and entry header (old document bar removed)" % page_id)
 		var entry_count := pack.get_content_defs(type_id).size()
-		_check(page._entry_rows.size() == entry_count and page._browser_rows.get_child_count() == entry_count and page._entry_title_label.text == str(pack.get_content_def(type_id, page.get_selected_id()).get("name", page.get_selected_id())) and page._entry_position_label.text.ends_with("/ %d" % entry_count), "page %s content browser lists every entry and the header shows name and position" % page_id)
-	for page_id in ["abilities", "passives", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
+		var selected_def: Dictionary = pack.get_content_def(type_id, page.get_selected_id())
+		_check(page._entry_rows.size() == entry_count and page._browser_rows.get_child_count() == entry_count and page._entry_title_label.text == VayloraDefs.display_name(selected_def, page.get_selected_id()) and page._entry_position_label.text.ends_with("/ %d" % entry_count), "page %s content browser lists every entry and the header shows name and position" % page_id)
+	for page_id in ["abilities", "passives", "statuses", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
 		_check(editor.get_page_ids().has(page_id), "creator exposes custom page %s" % page_id)
 
 	# ------------------------------------------------------------------
@@ -270,16 +272,16 @@ func _run() -> void:
 	_check(not attack_page._field_nodes.has("visual_casting") and not attack_page._field_nodes.has("visual_cast") and not attack_page._field_nodes.has("visual_projectile") and not attack_page._field_nodes.has("visual_target_hit") and not attack_page._field_nodes.has("visual_target_instant"), "attack page exposes no work-in-progress visual effect slots")
 	_check(attack_page._field_nodes.has("description") and str(attack_page._field_nodes["description"]["type"]) == "auto_description", "attack page replaces the manual description with an automatic description field")
 	var attack_desc_label := _find_control(attack_page, "AutoDescription_description") as Label
-	_check(attack_desc_label != null and attack_desc_label.text == "À l'impact : inflige 42 dégâts élémentaires basés sur l'Attaque, puis applique Brûlure pendant 2 tours (80 % de chance)." and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("fr", "")) == attack_desc_label.text, "automatic attack description is rendered with natural grouped French text")
+	_check(not attack_page._field_nodes.has("element") and attack_page._field_nodes.has("target_type") and attack_desc_label != null and attack_desc_label.text == "À l'impact : inflige 30 dégâts magiques + 100 % de la Puissance, puis applique Brûlure pendant 2 tours (80 % de chance)." and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("fr", "")) == attack_desc_label.text, "attack page has no element field and its automatic description uses physical/magical types, ratios and authored status names")
 	var locale_option := _find_control(attack_page, "AutoDescriptionLocale") as OptionButton
 	_check(locale_option != null and locale_option.item_count == 2 and _select_option(locale_option, "en"), "automatic description exposes a FR/EN language selector")
 	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
-	_check(attack_desc_label != null and attack_desc_label.text == "On hit: deals 42 elemental damage based on Attack, then applies Burn for 2 turns (80% chance)." and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("en", "")) == attack_desc_label.text, "switching the description language shows the natural English translation")
+	_check(attack_desc_label != null and attack_desc_label.text == "On hit: deals 30 magical damage + 100% Power, then applies Burn for 2 turns (80% chance)." and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("en", "")) == attack_desc_label.text, "switching the description language shows the natural English translation")
 	_check(attack_page.set_auto_description_locale("fr") and _select_option(_find_control(attack_page, "AutoDescriptionLocale") as OptionButton, "fr"), "description language can be switched back to French")
 	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
 	_check(attack_desc_label != null and attack_desc_label.text.begins_with("À l'impact :"), "French description is restored after locale switch")
-	_check(not attack_page.set_field_value("description", "Description manuelle interdite") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 42 dégâts"), "attack auto description cannot be overwritten manually")
-	_check(attack_page._section_order == ["GÉNÉRAL", "IDENTITÉ", "PORTÉE ET ZONE", "EFFETS", "DESCRIPTION"] and attack_page._field_nodes["range_shape"]["wrapper"].get_child(0) is HBoxContainer and attack_page._field_nodes["range_shape"].has("label_node"), "attack page uses compact label-left rows grouped into named section cards")
+	_check(not attack_page.set_field_value("description", "Description manuelle interdite") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 30 dégâts"), "attack auto description cannot be overwritten manually")
+	_check(attack_page._section_order == ["GÉNÉRAL", "PORTÉE ET ZONE", "EFFETS", "DESCRIPTION"] and attack_page._field_nodes["range_shape"]["wrapper"].get_child(0) is HBoxContainer and attack_page._field_nodes["range_shape"].has("label_node"), "attack page uses compact label-left rows grouped into named section cards without empty identity section")
 	_check(attack_page._field_nodes["description"]["label_node"].tooltip_text.contains("automatiquement") and _find_button(attack_page, "SectionHeader_description") != null, "field hints moved to tooltip indicators and section cards expose collapse headers")
 	attack_page._set_section_expanded("DESCRIPTION", false)
 	var description_body: VBoxContainer = attack_page._section_cards["DESCRIPTION"]["body"]
@@ -307,11 +309,30 @@ func _run() -> void:
 	attack_page.set_field_value("area_shape", "none")
 	attack_page.set_field_value("area_radius", 0)
 	var effects_root: VBoxContainer = attack_page._field_nodes["effects"]["custom"]["root"]
-	_check((pack.get_content_def("ability", "ember_spit")["effects"] as Array).size() == 2 and _find_option(effects_root, "EffectTiming_0") != null and _find_option(effects_root, "EffectType_0") != null and _find_control(effects_root, "EffectPower_0") is SpinBox and _find_control(effects_root, "EffectHits_0") is SpinBox and _find_control(effects_root, "EffectAccuracy_0") == null and _find_option(effects_root, "EffectTarget_0") == null and not (pack.get_content_def("ability", "ember_spit")["effects"][0] as Dictionary).has("accuracy") and not (pack.get_content_def("ability", "ember_spit")["effects"][0] as Dictionary).has("target"), "effects editor renders timing, type and value controls without accuracy, hit-chance or passive target fields on attacks")
+	_check((pack.get_content_def("ability", "ember_spit")["effects"] as Array).size() == 2 and _find_option(effects_root, "EffectTiming_0") != null and _find_option(effects_root, "EffectType_0") != null and _find_control(effects_root, "EffectPower_0") is SpinBox and _find_control(effects_root, "EffectHits_0") is SpinBox and _find_control(effects_root, "EffectAccuracy_0") == null and _find_control(effects_root, "EffectScaling_0") == null and _find_option(effects_root, "EffectDamageType_0") != null and _find_option(effects_root, "EffectDamageType_0").item_count == 2 and _find_option(effects_root, "EffectRatioStat_0_0") != null and _find_spinbox(effects_root, "EffectRatioValue_0_0") != null and _find_button(effects_root, "EffectAddRatio_0") != null and _find_option(effects_root, "EffectTarget_0") == null and not (pack.get_content_def("ability", "ember_spit")["effects"][0] as Dictionary).has("accuracy") and not (pack.get_content_def("ability", "ember_spit")["effects"][0] as Dictionary).has("target"), "effects editor renders timing, type, physical/magical damage type and multiple ratio controls without scaling_stat, accuracy or passive targets")
+	var damage_type_option := _find_option(effects_root, "EffectDamageType_0")
+	_check(damage_type_option != null and damage_type_option.get_item_text(0) == "Physique" and damage_type_option.get_item_text(1) == "Magique" and _select_option(damage_type_option, "physical") and str(pack.get_content_def("ability", "ember_spit")["effects"][0].get("damage_type", "")) == "physical" and (_find_control(attack_page, "AutoDescription_description") as Label).text.contains("dégâts physiques") and pack.validate_content_entry("ability", "ember_spit").is_empty(), "damage type dropdown offers Physique/Magique only and regenerates the description")
+	effects_root = attack_page._field_nodes["effects"]["custom"]["root"]
+	damage_type_option = _find_option(effects_root, "EffectDamageType_0")
+	_select_option(damage_type_option, "magical")
+	effects_root = attack_page._field_nodes["effects"]["custom"]["root"]
+	var ratio_value_spin := _find_spinbox(effects_root, "EffectRatioValue_0_0")
+	_check(ratio_value_spin != null and is_equal_approx(ratio_value_spin.value, 100.0) and _find_option(effects_root, "EffectRatioStat_0_0") != null, "damage effect exposes its initial 100% Puissance ratio")
+	_find_button(effects_root, "EffectAddRatio_0").pressed.emit()
+	effects_root = attack_page._field_nodes["effects"]["custom"]["root"]
+	var ember_ratios: Array = pack.get_content_def("ability", "ember_spit")["effects"][0].get("ratios", [])
+	_check(ember_ratios.size() == 2 and str(ember_ratios[1].get("stat", "")) == "force" and is_equal_approx(float(ember_ratios[1].get("ratio", 0.0)), 50.0) and pack.validate_content_entry("ability", "ember_spit").is_empty() and (_find_control(attack_page, "AutoDescription_description") as Label).text.contains("+ 50 % de la Force"), "add ratio button appends a second stat ratio and updates the description")
+	ratio_value_spin = _find_spinbox(effects_root, "EffectRatioValue_0_1")
+	ratio_value_spin.set_value_no_signal(75.0)
+	ratio_value_spin.value_changed.emit(75.0)
+	_check(is_equal_approx(float(pack.get_content_def("ability", "ember_spit")["effects"][0]["ratios"][1].get("ratio", 0.0)), 75.0) and (_find_control(attack_page, "AutoDescription_description") as Label).text.contains("+ 75 % de la Force"), "editing a ratio value updates the effect and description live")
+	_find_button(attack_page._field_nodes["effects"]["custom"]["root"], "EffectRatioRemove_0_1").pressed.emit()
+	effects_root = attack_page._field_nodes["effects"]["custom"]["root"]
+	_check((pack.get_content_def("ability", "ember_spit")["effects"][0].get("ratios", []) as Array).size() == 1 and pack.validate_content_entry("ability", "ember_spit").is_empty() and (_find_control(attack_page, "AutoDescription_description") as Label).text.contains("+ 100 % de la Puissance") and not (_find_control(attack_page, "AutoDescription_description") as Label).text.contains("Force"), "remove ratio button removes the secondary stat ratio")
 	_check(_find_button(effects_root, "EffectMoveUp_0") != null and _find_button(effects_root, "EffectMoveUp_0").disabled and _find_button(effects_root, "EffectMoveDown_1") != null and _find_button(effects_root, "EffectMoveDown_1").disabled and _find_button(effects_root, "EffectDuplicate_0") != null, "effect cards expose up/down move and duplicate buttons with boundary disabling")
 	_find_button(effects_root, "EffectMoveDown_0").pressed.emit()
 	var reordered_attack: Dictionary = pack.get_content_def("ability", "ember_spit")
-	_check(str(reordered_attack["effects"][0].get("type", "")) == "status" and str(reordered_attack["effects"][1].get("type", "")) == "damage" and _find_control(attack_page, "AutoDescription_description").text.contains("applique Brûlure") and _find_control(attack_page, "AutoDescription_description").text.find("applique Brûlure") < _find_control(attack_page, "AutoDescription_description").text.find("inflige 42"), "move down reorders attack effects and regenerates description order")
+	_check(str(reordered_attack["effects"][0].get("type", "")) == "status" and str(reordered_attack["effects"][1].get("type", "")) == "damage" and _find_control(attack_page, "AutoDescription_description").text.contains("applique Brûlure") and _find_control(attack_page, "AutoDescription_description").text.find("applique Brûlure") < _find_control(attack_page, "AutoDescription_description").text.find("inflige 30"), "move down reorders attack effects and regenerates description order")
 	_find_button(attack_page._field_nodes["effects"]["custom"]["root"], "EffectMoveUp_1").pressed.emit()
 	_check(str(pack.get_content_def("ability", "ember_spit")["effects"][0].get("type", "")) == "damage", "move up restores attack effect order")
 	_find_button(attack_page._field_nodes["effects"]["custom"]["root"], "EffectDuplicate_0").pressed.emit()
@@ -323,24 +344,30 @@ func _run() -> void:
 	power_spin.value_changed.emit(50.0)
 	_check(int(pack.get_content_def("ability", "ember_spit")["effects"][0].get("power", 0)) == 50 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "editing an effect value updates the attack definition")
 	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
-	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige 50 dégâts élémentaires basés sur l'Attaque") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 50 dégâts") and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("en", "")).contains("50 elemental damage"), "editing an attack effect regenerates fr/en automatic descriptions live")
+	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige 50 dégâts magiques + 100 % de la Puissance") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige 50 dégâts") and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("en", "")).contains("50 magical damage + 100% Power"), "editing an attack effect regenerates fr/en automatic descriptions live")
 	power_spin = _find_control(attack_page._field_nodes["effects"]["custom"]["root"], "EffectPower_0") as SpinBox
-	power_spin.set_value_no_signal(42.0)
-	power_spin.value_changed.emit(42.0)
+	power_spin.set_value_no_signal(30.0)
+	power_spin.value_changed.emit(30.0)
 	_find_button(attack_page._field_nodes["effects"]["custom"]["root"], "EffectAdd").pressed.emit()
 	_check((pack.get_content_def("ability", "ember_spit")["effects"] as Array).size() == 3 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "add effect button appends a valid default effect")
 	var new_effect_type := _find_option(attack_page._field_nodes["effects"]["custom"]["root"], "EffectType_2")
 	_check(new_effect_type != null and _select_option(new_effect_type, "status"), "effect type dropdown switches the effect and its fields")
 	_check(str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("type", "")) == "status" and str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("timing", "")) == "on_hit" and pack.validate_content_entry("ability", "ember_spit").is_empty(), "switching effect type keeps timing and resets type-specific defaults")
-	var status_edit := _find_control(attack_page._field_nodes["effects"]["custom"]["root"], "EffectStatusId_2") as LineEdit
-	if status_edit != null:
-		status_edit.text = "chilled"
-		status_edit.text_changed.emit("chilled")
+	var status_option := _find_option(attack_page._field_nodes["effects"]["custom"]["root"], "EffectStatusId_2")
+	_check(status_option != null and status_option.item_count == 5, "attack status effect offers a dropdown of existing status definitions")
+	if status_option != null:
+		_select_option(status_option, "chilled")
 	var timing_option := _find_option(attack_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_2")
 	_check(timing_option != null and _select_option(timing_option, "on_cast"), "effect timing dropdown edits the application moment")
-	_check(str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("status_id", "")) == "chilled" and str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("timing", "")) == "on_cast" and pack.validate_content_entry("ability", "ember_spit").is_empty(), "effect status value and timing are stored on the effect")
+	_check(str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("status_id", "")) == "chilled" and str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("timing", "")) == "on_cast" and pack.validate_content_entry("ability", "ember_spit").is_empty() and (_find_control(attack_page, "AutoDescription_description") as Label).text.contains("Gel"), "effect status dropdown value and timing are stored on the effect and reflected in the description")
 	_find_button(attack_page._field_nodes["effects"]["custom"]["root"], "EffectRemove_2").pressed.emit()
 	_check((pack.get_content_def("ability", "ember_spit")["effects"] as Array).size() == 2 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "remove effect button removes the effect and restores the attack")
+	attack_page._on_new()
+	var new_attack_id := attack_page.get_selected_id()
+	var new_attack_effect: Dictionary = (pack.get_content_def("ability", new_attack_id).get("effects", []) as Array)[0]
+	_check(new_attack_id == "ability" and pack.validate_content_entry("ability", new_attack_id).is_empty() and str(new_attack_effect.get("damage_type", "")) == "physical" and (new_attack_effect.get("ratios", []) as Array).size() == 1 and str(new_attack_effect["ratios"][0].get("stat", "")) == "force" and is_equal_approx(float(new_attack_effect["ratios"][0].get("ratio", 0.0)), 100.0), "new attack defaults to a valid physical damage effect with a 100% Force ratio")
+	attack_page._on_delete()
+	_check(pack.get_content_defs("ability").size() == 10, "deleting the default attack restores the seeded attacks")
 
 	editor.open_page("passives")
 	await process_frame
@@ -368,9 +395,63 @@ func _run() -> void:
 	passive_timing = _find_option(passive_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_0")
 	_select_option(passive_timing, "on_damage_dealt")
 	passive_page._on_new()
-	_check(passive_page.get_selected_id() == "passive" and pack.validate_content_entry("passive", "passive").is_empty() and str(pack.get_content_def("passive", "passive")["effects"][0].get("timing", "")) == "on_turn_start" and str(pack.get_content_def("passive", "passive")["effects"][0].get("target", "")) == "self", "new passive defaults to a valid turn-start self-targeted effect pair")
+	_check(passive_page.get_selected_id() == "passive" and pack.validate_content_entry("passive", "passive").is_empty() and str(pack.get_content_def("passive", "passive")["effects"][0].get("timing", "")) == "on_turn_start" and str(pack.get_content_def("passive", "passive")["effects"][0].get("target", "")) == "self" and str(pack.get_content_def("passive", "passive")["effects"][0].get("stat", "")) == "force", "new passive defaults to a valid turn-start self-targeted buff on Force")
 	passive_page._on_delete()
 	_check(pack.get_content_defs("passive").size() == 2, "deleting the new passive restores the seeded passives")
+
+	# ------------------------------------------------------------------
+	# 1c. Statuts: localized names/descriptions, mechanics, effects and restrictions.
+	# ------------------------------------------------------------------
+	editor.open_page("statuses")
+	await process_frame
+	var status_page: VayloraFormPage = editor.get_page("statuses")
+	_check(status_page._field_nodes.has("names") and str(status_page._field_nodes["names"]["type"]) == "localized" and str(status_page._field_nodes["descriptions"]["type"]) == "localized" and not status_page._field_nodes.has("name") and status_page._field_nodes.has("default_duration") and status_page._field_nodes.has("stacking") and status_page._field_nodes.has("max_stacks") and status_page._field_nodes.has("tick_phase") and status_page._field_nodes.has("cleansable") and status_page._field_nodes.has("effects") and status_page._field_nodes.has("restrictions"), "status page exposes localized names/descriptions, mechanics, effects and restrictions without a single name field")
+	status_page.select_entry("burn")
+	_check(status_page._entry_title_label.text == "Brûlure" and status_page._entry_rows["burn"]["name_label"].text == "Brûlure" and not pack.get_content_def("status", "burn").has("name"), "status browser and header use localized names without a legacy name field")
+	var name_fr_edit := _find_control(status_page, "Localized_names_fr") as LineEdit
+	var name_en_edit := _find_control(status_page, "Localized_names_en") as LineEdit
+	_check(name_fr_edit != null and name_fr_edit.text == "Brûlure" and name_en_edit != null and name_en_edit.text == "Burn", "status localized names expose FR and EN editors")
+	if name_en_edit != null:
+		name_en_edit.text = "Scald"
+		name_en_edit.text_changed.emit("Scald")
+	_check(str(pack.get_content_def("status", "burn")["names"].get("en", "")) == "Scald" and pack.validate_content_entry("status", "burn").is_empty() and str(pack.build_content("status", "burn").get("names", {}).get("en", "")) == "Scald", "editing a localized name updates the status definition and builder")
+	name_en_edit = _find_control(status_page, "Localized_names_en") as LineEdit
+	if name_en_edit != null:
+		name_en_edit.text = "Burn"
+		name_en_edit.text_changed.emit("Burn")
+	var desc_fr_edit := _find_control(status_page, "Localized_descriptions_fr") as TextEdit
+	var desc_en_edit := _find_control(status_page, "Localized_descriptions_en") as TextEdit
+	_check(desc_fr_edit != null and desc_fr_edit.text.contains("dégâts magiques") and desc_en_edit != null and desc_en_edit.text.contains("magical"), "status localized descriptions expose FR and EN text editors")
+	var status_effects_root: VBoxContainer = status_page._field_nodes["effects"]["custom"]["root"]
+	var status_timing_option := _find_option(status_effects_root, "EffectTiming_0")
+	_check((pack.get_content_def("status", "burn")["effects"] as Array).size() == 1 and status_timing_option != null and status_timing_option.item_count == 10 and status_timing_option.get_item_text(0) == "À l'application" and VoxelCreatorUi.option_value(status_timing_option) == "on_turn_end" and _find_option(status_effects_root, "EffectDamageType_0") != null and _find_option(status_effects_root, "EffectRatioStat_0_0") == null, "status effects editor uses status timings and declarative damage fields")
+	_check(_select_option(status_timing_option, "on_apply") and str(pack.get_content_def("status", "burn")["effects"][0].get("timing", "")) == "on_apply" and pack.validate_content_entry("status", "burn").is_empty(), "status effect timing can be switched to on_apply")
+	status_effects_root = status_page._field_nodes["effects"]["custom"]["root"]
+	status_timing_option = _find_option(status_effects_root, "EffectTiming_0")
+	_select_option(status_timing_option, "on_turn_end")
+	status_effects_root = status_page._field_nodes["effects"]["custom"]["root"]
+	_find_button(status_effects_root, "EffectAdd").pressed.emit()
+	var burn_effects: Array = pack.get_content_def("status", "burn")["effects"]
+	_check(burn_effects.size() == 2 and str(burn_effects[1].get("type", "")) == "damage" and str(burn_effects[1].get("timing", "")) == "on_apply" and str(burn_effects[1].get("damage_type", "")) == "physical" and pack.validate_content_entry("status", "burn").is_empty(), "adding a status effect defaults to an on_apply physical damage effect with a valid ratio")
+	_find_button(status_page._field_nodes["effects"]["custom"]["root"], "EffectRemove_1").pressed.emit()
+	_check((pack.get_content_def("status", "burn")["effects"] as Array).size() == 1 and pack.validate_content_entry("status", "burn").is_empty(), "removing the added status effect restores the seeded status")
+	status_page.select_entry("rooted")
+	var prevents_move_check := _find_control(status_page, "Flag_restrictions_prevents_move") as CheckBox
+	var prevents_action_check := _find_control(status_page, "Flag_restrictions_prevents_action") as CheckBox
+	_check(prevents_move_check != null and prevents_move_check.button_pressed and prevents_action_check != null and not prevents_action_check.button_pressed, "status restriction flags render and reflect authored values")
+	status_page.select_entry("guard")
+	prevents_action_check = _find_control(status_page, "Flag_restrictions_prevents_action") as CheckBox
+	if prevents_action_check != null:
+		prevents_action_check.button_pressed = true
+		prevents_action_check.toggled.emit(true)
+	_check(bool(pack.get_content_def("status", "guard")["restrictions"].get("prevents_action", false)) and pack.validate_content_entry("status", "guard").is_empty(), "toggling a restriction flag updates the status definition")
+	status_page.set_field_value("restrictions", {"prevents_move": false, "prevents_action": false})
+	_check(not bool(pack.get_content_def("status", "guard")["restrictions"].get("prevents_action", true)) and pack.validate_content_entry("status", "guard").is_empty(), "restriction flags reset to false through set_field_value")
+	status_page._on_new()
+	var new_status_id := status_page.get_selected_id()
+	_check(new_status_id == "status" and not pack.get_content_def("status", new_status_id).has("name") and str(pack.get_content_def("status", new_status_id)["names"].get("en", "")) == "New status" and pack.validate_content_entry("status", new_status_id).is_empty(), "new status starts valid with FR/EN names and no legacy name key")
+	status_page._on_delete()
+	_check(pack.get_content_defs("status").size() == 4, "deleting the new status restores the seeded statuses")
 
 	# ------------------------------------------------------------------
 	# 2. Species page: Feat Board graph + node-mode inspector + rewards + capture/CRUD.
@@ -380,6 +461,8 @@ func _run() -> void:
 	var species_page: VayloraFormPage = editor.get_page("species")
 	species_page.select_entry("flameling")
 	var original_flameling: Dictionary = pack.get_content_def("species", "flameling").duplicate(true)
+	_check(species_page._field_nodes.has("force") and species_page._field_nodes.has("puissance") and species_page._field_nodes.has("defense") and species_page._field_nodes.has("resistance") and species_page._field_nodes.has("crit_chance") and not species_page._field_nodes.has("element") and str(species_page._field_nodes["force"]["field"].get("label", "")) == "Force" and str(species_page._field_nodes["puissance"]["field"].get("label", "")) == "Puissance" and str(species_page._field_nodes["resistance"]["field"].get("label", "")) == "Résistance" and str(species_page._field_nodes["crit_chance"]["field"].get("label", "")).contains("(%)"), "species page uses Force/Puissance/Défense/Résistance stats and percent crit chance without element")
+	_check(VayloraDefs.is_choice(VayloraDefs.CAPTURE_TYPE_CHOICES, "damaged_by_damage_type") and not VayloraDefs.is_choice(VayloraDefs.CAPTURE_TYPE_CHOICES, "damaged_by_element") and VayloraDefs.choice_label(VayloraDefs.CAPTURE_TYPE_CHOICES, "damaged_by_damage_type") == "Touché par un type de dégâts", "capture condition choices replace damaged_by_element with damaged_by_damage_type")
 	_check(species_page.get_selected_id() == "flameling" and species_page._field_nodes.has("feat_nodes") and species_page._field_nodes["feat_nodes"]["type"] == "feat_board", "species page exposes the embedded Feat Board graph field")
 	_check(species_page._field_nodes.has("capture_conditions") and species_page._field_nodes["capture_conditions"]["type"] == "list", "species page exposes capture conditions list field")
 	var feat_root: VBoxContainer = species_page._field_nodes["feat_nodes"]["custom"]["root"]
@@ -437,6 +520,8 @@ func _run() -> void:
 	node_box = species_page._feat_node_mode_box
 	var reward_count_before := (pack.get_content_def("species", "flameling")["feat_nodes"][1].get("rewards", []) as Array).size()
 	_check(reward_count_before == 2 and _find_option(node_box, "FeatRewardStat_0") != null and _find_spinbox(node_box, "FeatRewardModifier_0") != null, "node-mode rewards list renders one card per stat reward with stat and modifier controls")
+	var feat_stat_option := _find_option(node_box, "FeatRewardStat_0")
+	_check(feat_stat_option != null and feat_stat_option.item_count == 9 and VoxelCreatorUi.option_value(feat_stat_option) == "hp", "Feat Board stat rewards offer the 9 target stats (Force, Puissance, Résistance, crit chance...)")
 	var reward_type_option := _find_option(node_box, "FeatRewardType_0")
 	_check(reward_type_option != null and _select_option(reward_type_option, "ability") and _has_error_in(pack.validate_content_entry("species", "flameling"), "attaque obligatoire"), "switching a reward type to ability requires an attack")
 	node_box = species_page._feat_node_mode_box
@@ -606,6 +691,7 @@ func _run() -> void:
 	await process_frame
 	var creature_page: VayloraFormPage = editor.get_page("creatures")
 	creature_page.select_entry("flameling_scout")
+	_check(creature_page._field_nodes.has("mod_force") and creature_page._field_nodes.has("mod_puissance") and creature_page._field_nodes.has("mod_defense") and creature_page._field_nodes.has("mod_resistance") and creature_page._field_nodes.has("mod_crit_chance") and not creature_page._field_nodes.has("mod_attack"), "creature page exposes Force/Puissance/Défense/Résistance and crit chance modifiers")
 	_check(creature_page._field_nodes["feat_nodes"]["type"] == "string_list" and pack.validate_content_entry("creature", "flameling_scout").is_empty(), "creature page edits unlocked Feat nodes as a string list")
 	var creature_root: VBoxContainer = creature_page._field_nodes["feat_nodes"]["custom"]["root"]
 	_find_button(creature_root, "AddString_feat_nodes").pressed.emit()

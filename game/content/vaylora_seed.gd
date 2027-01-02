@@ -13,12 +13,11 @@ static func _effect(effect_type: String, extra: Dictionary = {}) -> Dictionary:
 	return effect
 
 
-static func _attack(id: String, name: String, element: String, target_type: String, ap_cost: int, range_min: int, range_max: int, range_shape: String, line_of_sight: bool, area_shape: String, area_radius: int, effects: Array, extra: Dictionary = {}) -> Dictionary:
+static func _attack(id: String, name: String, target_type: String, ap_cost: int, range_min: int, range_max: int, range_shape: String, line_of_sight: bool, area_shape: String, area_radius: int, effects: Array, extra: Dictionary = {}) -> Dictionary:
 	var data := {
 		"id": id,
 		"name": name,
 		"description": "",
-		"element": element,
 		"target_type": target_type,
 		"range_shape": range_shape,
 		"ap_cost": ap_cost,
@@ -31,8 +30,86 @@ static func _attack(id: String, name: String, element: String, target_type: Stri
 		"effects": effects,
 	}
 	data.merge(extra, true)
-	data["description"] = D.describe_effects(data.get("effects", []), "on_hit")
 	return data
+
+
+static func _restrictions(prevents_move: bool = false, prevents_action: bool = false) -> Dictionary:
+	return {"prevents_move": prevents_move, "prevents_action": prevents_action}
+
+
+static func _seed_statuses(pack: VoxelContentPack) -> void:
+	var defs := {
+		"burn": {
+			"names": {"fr": "Brûlure", "en": "Burn"},
+			"descriptions": {
+				"fr": "Subit des dégâts magiques à la fin de chaque tour.",
+				"en": "Takes magical damage at the end of each turn.",
+			},
+			"default_duration": 2,
+			"stacking": "refresh",
+			"max_stacks": 1,
+			"tick_phase": "turn_end",
+			"cleansable": true,
+			"color": [0.95, 0.4, 0.2, 1.0],
+			"icon": "",
+			"effects": [
+				{"timing": "on_turn_end", "type": "damage", "power": 8, "damage_type": "magical", "ratios": [], "crit_allowed": false, "hits": 1},
+			],
+			"restrictions": _restrictions(),
+		},
+		"guard": {
+			"names": {"fr": "Garde", "en": "Guard"},
+			"descriptions": {
+				"fr": "Position défensive de référence.",
+				"en": "Reference defensive stance.",
+			},
+			"default_duration": 2,
+			"stacking": "refresh",
+			"max_stacks": 1,
+			"tick_phase": "turn_end",
+			"cleansable": true,
+			"color": [0.45, 0.65, 0.9, 1.0],
+			"icon": "",
+			"effects": [],
+			"restrictions": _restrictions(),
+		},
+		"rooted": {
+			"names": {"fr": "Enracinement", "en": "Rooted"},
+			"descriptions": {
+				"fr": "Empêche tout déplacement.",
+				"en": "Prevents any movement.",
+			},
+			"default_duration": 1,
+			"stacking": "refresh",
+			"max_stacks": 1,
+			"tick_phase": "turn_end",
+			"cleansable": true,
+			"color": [0.35, 0.7, 0.3, 1.0],
+			"icon": "",
+			"effects": [],
+			"restrictions": _restrictions(true, false),
+		},
+		"chilled": {
+			"names": {"fr": "Gel", "en": "Chilled"},
+			"descriptions": {
+				"fr": "Ralentit la jauge de readiness au début de chaque tour.",
+				"en": "Slows the readiness gauge at the start of each turn.",
+			},
+			"default_duration": 2,
+			"stacking": "refresh",
+			"max_stacks": 1,
+			"tick_phase": "turn_start",
+			"cleansable": true,
+			"color": [0.5, 0.85, 1.0, 1.0],
+			"icon": "",
+			"effects": [
+				{"timing": "on_turn_start", "type": "gauge", "seconds": -0.5, "percent": 0.0},
+			],
+			"restrictions": _restrictions(),
+		},
+	}
+	for id in defs:
+		pack.set_content_def(D.TYPE_STATUS, id, defs[id])
 
 
 static func _seed_passives(pack: VoxelContentPack) -> void:
@@ -48,12 +125,13 @@ static func _seed_passives(pack: VoxelContentPack) -> void:
 			"name": "Écume protectrice",
 			"cooldown": 1,
 			"effects": [
-				_effect("shield", {"timing": "on_ally_damaged", "target": "trigger_target", "power": 12, "scaling_stat": "defense", "duration": 1}),
+				_effect("shield", {"timing": "on_ally_damaged", "target": "trigger_target", "power": 12, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 1}),
 			],
 		},
 	}
+	var status_labels := D.localized_status_labels(pack)
 	for id in defs:
-		defs[id]["description"] = D.describe_effects(defs[id].get("effects", []), "on_turn_start")
+		defs[id]["description"] = D.describe_effects(defs[id].get("effects", []), "on_turn_start", "fr", status_labels)
 		pack.set_content_def(D.TYPE_PASSIVE, id, defs[id])
 
 
@@ -96,11 +174,14 @@ static func _creature(id: String, name: String, species: String, ai_profile: Str
 		"role": role,
 		"feat_nodes": feats,
 		"mod_hp": 0,
-		"mod_attack": 0,
+		"mod_force": 0,
+		"mod_puissance": 0,
 		"mod_defense": 0,
+		"mod_resistance": 0,
 		"mod_ap": 0,
 		"mod_mp": 0,
 		"mod_readiness_seconds": 0.0,
+		"mod_crit_chance": 0.0,
 		"scale": 0.9,
 		"tint": [1.0, 1.0, 1.0, 1.0],
 	}
@@ -139,6 +220,7 @@ static func _encounter(id: String, name: String, kind: String, team_lists: Array
 
 static func seed_demo(pack: VoxelContentPack) -> void:
 	_seed_visual_entities(pack)
+	_seed_statuses(pack)
 	_seed_passives(pack)
 	_seed_abilities(pack)
 	_seed_species(pack)
@@ -188,56 +270,58 @@ static func _seed_visual_entities(pack: VoxelContentPack) -> void:
 
 static func _seed_abilities(pack: VoxelContentPack) -> void:
 	var defs := {
-		"strike": _attack("strike", "Frappe", "neutral", "enemy", 1, 1, 1, "single", false, "none", 0, [
-			_effect("damage", {"power": 30, "scaling_stat": "attack", "damage_type": "physical", "crit_allowed": true, "hits": 1}),
+		"strike": _attack("strike", "Frappe", "enemy", 1, 1, 1, "single", false, "none", 0, [
+			_effect("damage", {"power": 20, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
 		]),
-		"ember_spit": _attack("ember_spit", "Crachat de braise", "flame", "enemy", 2, 2, 5, "single", true, "none", 0, [
-			_effect("damage", {"power": 42, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}),
+		"ember_spit": _attack("ember_spit", "Crachat de braise", "enemy", 2, 2, 5, "single", true, "none", 0, [
+			_effect("damage", {"power": 30, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
 			_effect("status", {"status_id": "burn", "duration": 2, "chance": 80}),
 		], {
 			"cooldown": 1,
 		}),
-		"bubble_jet": _attack("bubble_jet", "Jet d'écume", "tide", "enemy", 1, 1, 3, "single", false, "none", 0, [
-			_effect("damage", {"power": 32, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}),
+		"bubble_jet": _attack("bubble_jet", "Jet d'écume", "enemy", 1, 1, 3, "single", false, "none", 0, [
+			_effect("damage", {"power": 24, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 80.0}, {"stat": "force", "ratio": 30.0}], "crit_allowed": true, "hits": 1}),
 			_effect("push", {"distance": 1}),
 		]),
-		"mend_aura": _attack("mend_aura", "Souffle réparateur", "leaf", "ally", 1, 0, 3, "single", false, "circle", 1, [
-			_effect("heal", {"power": 28, "scaling_stat": "none"}),
+		"mend_aura": _attack("mend_aura", "Souffle réparateur", "ally", 1, 0, 3, "single", false, "circle", 1, [
+			_effect("heal", {"power": 28, "ratios": [{"stat": "puissance", "ratio": 50.0}]}),
 		], {
 			"cooldown": 1,
 		}),
-		"time_snare": _attack("time_snare", "Entrave temporelle", "umbra", "enemy", 1, 1, 4, "single", true, "none", 0, [
+		"time_snare": _attack("time_snare", "Entrave temporelle", "enemy", 1, 1, 4, "single", true, "none", 0, [
 			_effect("gauge", {"seconds": -1.5, "percent": -20.0}),
 		], {
 			"cooldown": 2,
 		}),
-		"haste_call": _attack("haste_call", "Appel véloce", "storm", "ally", 1, 0, 4, "single", false, "none", 0, [
+		"haste_call": _attack("haste_call", "Appel véloce", "ally", 1, 0, 4, "single", false, "none", 0, [
 			_effect("gauge", {"seconds": 1.5, "percent": 25.0}),
 		], {
 			"cooldown": 2,
 		}),
-		"bulwark": _attack("bulwark", "Rempart", "stone", "self", 1, 0, 0, "single", false, "none", 0, [
-			_effect("shield", {"power": 24, "scaling_stat": "defense", "duration": 2}),
+		"bulwark": _attack("bulwark", "Rempart", "self", 1, 0, 0, "single", false, "none", 0, [
+			_effect("shield", {"power": 24, "ratios": [], "duration": 2}),
 			_effect("status", {"status_id": "guard", "duration": 2, "chance": 100}),
 		], {
 			"cooldown": 2,
 		}),
-		"cinder_lash": _attack("cinder_lash", "Fouet de cendres", "flame", "enemy", 2, 1, 2, "cone", false, "none", 0, [
-			_effect("damage", {"power": 48, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}),
+		"cinder_lash": _attack("cinder_lash", "Fouet de cendres", "enemy", 2, 1, 2, "cone", false, "none", 0, [
+			_effect("damage", {"power": 34, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
 			_effect("status", {"status_id": "burn", "duration": 2, "chance": 75}),
 		], {
 			"cooldown": 2,
 		}),
-		"root_snare": _attack("root_snare", "Ronces entravantes", "leaf", "enemy", 1, 1, 3, "single", false, "none", 0, [
+		"root_snare": _attack("root_snare", "Ronces entravantes", "enemy", 1, 1, 3, "single", false, "none", 0, [
 			_effect("status", {"status_id": "rooted", "duration": 1, "chance": 100}),
 		], {
 			"cooldown": 1,
 		}),
-		"light_pulse": _attack("light_pulse", "Impulsion lumineuse", "light", "enemy", 2, 1, 4, "line", true, "none", 0, [
-			_effect("damage", {"power": 38, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1}),
+		"light_pulse": _attack("light_pulse", "Impulsion lumineuse", "enemy", 2, 1, 4, "line", true, "none", 0, [
+			_effect("damage", {"power": 28, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
 		]),
 	}
+	var status_labels := D.localized_status_labels(pack)
 	for id in defs:
+		defs[id]["description"] = D.describe_effects(defs[id].get("effects", []), "on_hit", "fr", status_labels)
 		pack.set_content_def(D.TYPE_ABILITY, id, defs[id])
 
 
@@ -247,7 +331,6 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"name": "Flamillon",
 			"description": "Petit prédateur des prairies chaudes, vif et imprévisible.",
 			"base_form": "Flamillon",
-			"element": "flame",
 			"role": "striker",
 			"rarity": 2,
 			"tint": [1.0, 0.45, 0.2, 1.0],
@@ -255,9 +338,11 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"ap": 3,
 			"mp": 4,
 			"readiness_seconds": 4.2,
-			"attack": 24,
+			"force": 22,
+			"puissance": 24,
 			"defense": 12,
-			"crit_chance": 0.08,
+			"resistance": 10,
+			"crit_chance": 8.0,
 			"base_ability": "ember_spit",
 			"capture_conditions": [
 				{"type": "hp_below", "value": "30", "description": "Réduire ses PV sous 30 %."},
@@ -289,7 +374,6 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"name": "Solarion",
 			"description": "Forme évoluée de Flamillon, brûlante et offensive.",
 			"base_form": "Solarion",
-			"element": "flame",
 			"role": "bruiser",
 			"rarity": 4,
 			"tint": [1.0, 0.78, 0.25, 1.0],
@@ -297,20 +381,22 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"ap": 3,
 			"mp": 4,
 			"readiness_seconds": 4.5,
-			"attack": 30,
+			"force": 26,
+			"puissance": 32,
 			"defense": 16,
-			"crit_chance": 0.1,
+			"resistance": 14,
+			"crit_chance": 10.0,
 			"base_ability": "cinder_lash",
 			"capture_conditions": [
 				{"type": "hp_below", "value": "25", "description": "Réduire ses PV sous 25 %."},
-				{"type": "damaged_by_element", "value": "light", "description": "La toucher avec une attaque Lumière."},
+				{"type": "damaged_by_damage_type", "value": "magical", "description": "La toucher avec une attaque magique."},
 			],
 			"feat_nodes": [
 				_root_feat("Forme de base et Fouet de cendres.", "cinder_lash"),
 				_feat("sun_plumage", "Plumage solaire", 1, "stat", ["root"], {
-					"description": "Gagne 5 d'attaque permanente.",
+					"description": "Gagne 5 de Force permanente.",
 					"feat_conditions": [_condition("damage_taken", 20, "battle")],
-					"rewards": [{"type": "stat", "stat": "attack", "modifier": 5.0}],
+					"rewards": [{"type": "stat", "stat": "force", "modifier": 5.0}],
 				}),
 			],
 		},
@@ -318,7 +404,6 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"name": "Ondin",
 			"description": "Créature aquatique solidaire qui soutient son équipe.",
 			"base_form": "Ondin",
-			"element": "tide",
 			"role": "support",
 			"rarity": 2,
 			"tint": [0.3, 0.7, 1.0, 1.0],
@@ -326,9 +411,11 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"ap": 3,
 			"mp": 5,
 			"readiness_seconds": 3.8,
-			"attack": 18,
+			"force": 18,
+			"puissance": 22,
 			"defense": 14,
-			"crit_chance": 0.04,
+			"resistance": 16,
+			"crit_chance": 4.0,
 			"base_ability": "bubble_jet",
 			"capture_conditions": [
 				{"type": "hp_below", "value": "40", "description": "Réduire ses PV sous 40 %."},
@@ -356,7 +443,6 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"name": "Moussillon",
 			"description": "Créature lente et robuste recouverte de mousse.",
 			"base_form": "Moussillon",
-			"element": "leaf",
 			"role": "tank",
 			"rarity": 2,
 			"tint": [0.35, 0.65, 0.3, 1.0],
@@ -364,9 +450,11 @@ static func _seed_species(pack: VoxelContentPack) -> void:
 			"ap": 2,
 			"mp": 3,
 			"readiness_seconds": 5.0,
-			"attack": 16,
+			"force": 16,
+			"puissance": 14,
 			"defense": 24,
-			"crit_chance": 0.02,
+			"resistance": 22,
+			"crit_chance": 2.0,
 			"base_ability": "bulwark",
 			"capture_conditions": [
 				{"type": "hp_below", "value": "25", "description": "Réduire ses PV sous 25 %."},
@@ -511,14 +599,14 @@ static func _seed_creatures(pack: VoxelContentPack) -> void:
 		"flameling_scout": _creature("flameling_scout", "Braise", "flameling", "aggressive_melee", "trainer", ["ember_heart"], {
 			"description": "Éclaireur de Lyra.",
 			"mod_hp": 4,
-			"mod_attack": 2,
+			"mod_force": 2,
 			"scale": 0.9,
 			"tint": [1.0, 0.48, 0.22, 1.0],
 		}),
 		"flameling_ace": _creature("flameling_ace", "Braise royale", "flameling", "aggressive_melee", "ace", ["ember_heart", "fast_ember"], {
 			"description": "Ace de l'arène de la Halle de Braise.",
 			"mod_hp": 10,
-			"mod_attack": 5,
+			"mod_force": 5,
 			"mod_ap": 1,
 			"scale": 1.0,
 			"tint": [1.0, 0.38, 0.12, 1.0],
@@ -526,7 +614,7 @@ static func _seed_creatures(pack: VoxelContentPack) -> void:
 		"solarion_alpha": _creature("solarion_alpha", "Solarion alpha", "solarion", "aggressive_melee", "champion", ["sun_plumage"], {
 			"description": "Forme évoluée de l'arène.",
 			"mod_hp": 6,
-			"mod_attack": 4,
+			"mod_force": 4,
 			"scale": 1.15,
 			"tint": [1.0, 0.78, 0.25, 1.0],
 		}),

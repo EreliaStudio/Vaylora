@@ -14,6 +14,35 @@ static func _float(value, fallback: float = 0.0) -> float:
 	return float(value) if value is int or value is float else fallback
 
 
+static func _normalize_ratios(raw_ratios, legacy_scaling = "") -> Array:
+	var ratios: Array = []
+	if raw_ratios is Array:
+		for ratio_variant in raw_ratios:
+			if not (ratio_variant is Dictionary):
+				continue
+			var ratio: Dictionary = ratio_variant
+			var stat_id := str(ratio.get("stat", ""))
+			if stat_id == "attack":
+				stat_id = "force"
+			ratios.append({"stat": stat_id, "ratio": _float(ratio.get("ratio", 0.0))})
+		return ratios
+	var scaling := str(legacy_scaling)
+	if scaling == "attack" or scaling == "force":
+		ratios.append({"stat": "force", "ratio": 100.0})
+	elif scaling == "puissance":
+		ratios.append({"stat": "puissance", "ratio": 100.0})
+	return ratios
+
+
+static func _normalize_damage_type(raw) -> String:
+	var damage_type := str(raw)
+	if damage_type == "physical" or damage_type == "magical":
+		return damage_type
+	if damage_type == "elemental" or damage_type == "true":
+		return "magical"
+	return "physical"
+
+
 static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_hit", include_target: bool = false) -> Dictionary:
 	var effect_type := str(effect.get("type", "damage"))
 	var timing := str(effect.get("timing", fallback_timing))
@@ -23,13 +52,13 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 	match effect_type:
 		"damage":
 			result["power"] = _int(effect.get("power", 1), 1)
-			result["scaling_stat"] = str(effect.get("scaling_stat", "attack"))
-			result["damage_type"] = str(effect.get("damage_type", "elemental"))
+			result["damage_type"] = _normalize_damage_type(effect.get("damage_type", "physical"))
+			result["ratios"] = _normalize_ratios(effect.get("ratios", null), effect.get("scaling_stat", ""))
 			result["crit_allowed"] = bool(effect.get("crit_allowed", true))
 			result["hits"] = _int(effect.get("hits", 1), 1)
 		"heal":
 			result["power"] = _int(effect.get("power", 1), 1)
-			result["scaling_stat"] = str(effect.get("scaling_stat", "none"))
+			result["ratios"] = _normalize_ratios(effect.get("ratios", null), effect.get("scaling_stat", ""))
 		"status":
 			result["status_id"] = str(effect.get("status_id", ""))
 			result["duration"] = _int(effect.get("duration", 1), 1)
@@ -39,10 +68,10 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 			result["percent"] = _float(effect.get("percent", 0.0))
 		"shield":
 			result["power"] = _int(effect.get("power", 1), 1)
-			result["scaling_stat"] = str(effect.get("scaling_stat", "defense"))
+			result["ratios"] = _normalize_ratios(effect.get("ratios", null), effect.get("scaling_stat", ""))
 			result["duration"] = _int(effect.get("duration", 2), 2)
 		"buff", "debuff":
-			result["stat"] = str(effect.get("stat", "hp"))
+			result["stat"] = str(effect.get("stat", "force"))
 			result["modifier"] = _float(effect.get("modifier", 0.0))
 			result["duration"] = _int(effect.get("duration", 2), 2)
 			result["chance"] = _int(effect.get("chance", 100), 100)
@@ -70,15 +99,15 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	var legacy: Array = []
 	match kind:
 		"damage":
-			legacy.append({"type": "damage", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "attack"), "damage_type": data.get("damage_type", "elemental"), "crit_allowed": data.get("crit_allowed", true), "hits": data.get("hits", 1)})
+			legacy.append({"type": "damage", "power": data.get("power", 1), "ratios": _normalize_ratios(null, data.get("scaling_stat", "attack")), "damage_type": _normalize_damage_type(data.get("damage_type", "magical")), "crit_allowed": data.get("crit_allowed", true), "hits": data.get("hits", 1)})
 		"heal":
-			legacy.append({"type": "heal", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "none")})
+			legacy.append({"type": "heal", "power": data.get("power", 1), "ratios": _normalize_ratios(null, data.get("scaling_stat", "none"))})
 		"status":
 			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1), "chance": data.get("status_chance", 100)})
 		"gauge":
 			legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
 		"shield":
-			legacy.append({"type": "shield", "power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "defense"), "duration": data.get("status_duration", 2)})
+			legacy.append({"type": "shield", "power": data.get("power", 1), "ratios": _normalize_ratios(null, data.get("scaling_stat", "none")), "duration": data.get("status_duration", 2)})
 		"push":
 			legacy.append({"type": "push", "distance": data.get("push_distance", 1)})
 		"pull":
@@ -94,16 +123,15 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	return legacy
 
 
-static func build_ability(id: String, data: Dictionary) -> Dictionary:
+static func build_ability(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var raw_effects = data.get("effects", null) if data.has("effects") else _legacy_ability_effects(data)
 	var normalized_effects := _normalize_effects(raw_effects)
-	var descriptions := D.localized_descriptions(normalized_effects, "on_hit")
+	var descriptions := D.localized_descriptions(normalized_effects, "on_hit", D.localized_status_labels(pack))
 	var result := {
 		"id": id,
 		"name": str(data.get("name", id)),
 		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
 		"descriptions": descriptions,
-		"element": str(data.get("element", "neutral")),
 		"target_type": str(data.get("target_type", "enemy")),
 		"range_shape": str(data.get("range_shape", data.get("pattern", "single"))),
 		"ap_cost": _int(data.get("ap_cost", 1), 1),
@@ -118,9 +146,9 @@ static func build_ability(id: String, data: Dictionary) -> Dictionary:
 	return result
 
 
-static func build_passive(id: String, data: Dictionary) -> Dictionary:
+static func build_passive(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start", true)
-	var descriptions := D.localized_descriptions(normalized_effects, "on_turn_start")
+	var descriptions := D.localized_descriptions(normalized_effects, "on_turn_start", D.localized_status_labels(pack))
 	return {
 		"id": id,
 		"name": str(data.get("name", id)),
@@ -128,6 +156,47 @@ static func build_passive(id: String, data: Dictionary) -> Dictionary:
 		"descriptions": descriptions,
 		"cooldown": _int(data.get("cooldown", 0)),
 		"effects": normalized_effects,
+	}
+
+
+static func _localized_map(raw, fallback_text: String = "") -> Dictionary:
+	var result := {"fr": "", "en": ""}
+	if raw is Dictionary:
+		for locale in ["fr", "en"]:
+			result[locale] = str((raw as Dictionary).get(locale, "")).strip_edges()
+	return result
+
+
+static func build_status(id: String, data: Dictionary) -> Dictionary:
+	var names := _localized_map(data.get("names", {}))
+	var descriptions := _localized_map(data.get("descriptions", {}))
+	if names["fr"] == "":
+		names["fr"] = str(data.get("name", id))
+	if names["en"] == "":
+		names["en"] = str(names["fr"])
+	if descriptions["fr"] == "":
+		descriptions["fr"] = str(data.get("description", ""))
+	if descriptions["en"] == "":
+		descriptions["en"] = str(descriptions["fr"])
+	var normalized_effects := _normalize_effects(data.get("effects", []), "on_apply")
+	var restrictions: Dictionary = {}
+	for flag_id in D.choice_ids(D.STATUS_RESTRICTION_CHOICES):
+		restrictions[flag_id] = bool((data.get("restrictions", {}) as Dictionary).get(flag_id, false)) if data.get("restrictions", {}) is Dictionary else false
+	return {
+		"id": id,
+		"names": names,
+		"descriptions": descriptions,
+		"name": names["fr"],
+		"description": descriptions["fr"],
+		"default_duration": _int(data.get("default_duration", 2), 2),
+		"stacking": str(data.get("stacking", "refresh")),
+		"max_stacks": _int(data.get("max_stacks", 1), 1),
+		"tick_phase": str(data.get("tick_phase", "turn_end")),
+		"cleansable": bool(data.get("cleansable", true)),
+		"color": data.get("color", [0.65, 0.72, 0.82, 1.0]),
+		"icon": str(data.get("icon", "")),
+		"effects": normalized_effects,
+		"restrictions": restrictions,
 	}
 
 
@@ -246,7 +315,7 @@ static func build_species(id: String, data: Dictionary) -> Dictionary:
 	result["name"] = str(data.get("name", id))
 	result["description"] = str(data.get("description", ""))
 	result["base_form"] = str(data.get("base_form", str(data.get("name", id))))
-	result["element"] = str(data.get("element", "neutral"))
+	result.erase("element")
 	result["role"] = str(data.get("role", "striker"))
 	result["rarity"] = _int(data.get("rarity", 1), 1)
 	result["base_ability"] = str(data.get("base_ability", ""))
@@ -278,9 +347,11 @@ static func build_species(id: String, data: Dictionary) -> Dictionary:
 		"ap": _int(data.get("ap", 3), 3),
 		"mp": _int(data.get("mp", 4), 4),
 		"readiness_seconds": _float(data.get("readiness_seconds", 4.0), 4.0),
-		"attack": _int(data.get("attack", 20), 20),
+		"force": _int(data.get("force", 20), 20),
+		"puissance": _int(data.get("puissance", 20), 20),
 		"defense": _int(data.get("defense", 14), 14),
-		"crit_chance": _float(data.get("crit_chance", 0.05), 0.05),
+		"resistance": _int(data.get("resistance", 14), 14),
+		"crit_chance": _float(data.get("crit_chance", 5.0), 5.0),
 	}
 	return result
 
@@ -290,6 +361,7 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 	result["id"] = id
 	result["name"] = str(data.get("name", id))
 	result["description"] = str(data.get("description", ""))
+	result.erase("element")
 	var species_id := str(data.get("species", ""))
 	var ai_id := str(data.get("ai_profile", ""))
 	result["species"] = species_id
@@ -304,11 +376,14 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 	result["feat_nodes"] = feat_nodes
 	var modifiers := {
 		"hp": _int(data.get("mod_hp", 0)),
-		"attack": _int(data.get("mod_attack", 0)),
+		"force": _int(data.get("mod_force", 0)),
+		"puissance": _int(data.get("mod_puissance", 0)),
 		"defense": _int(data.get("mod_defense", 0)),
+		"resistance": _int(data.get("mod_resistance", 0)),
 		"ap": _int(data.get("mod_ap", 0)),
 		"mp": _int(data.get("mod_mp", 0)),
 		"readiness_seconds": _float(data.get("mod_readiness_seconds", 0.0)),
+		"crit_chance": _float(data.get("mod_crit_chance", 0.0)),
 	}
 	result["modifiers"] = modifiers
 	var species := pack.get_content_def(D.TYPE_SPECIES, species_id) if species_id != "" else {}
@@ -324,7 +399,7 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 		if base_ability != "":
 			abilities.append(base_ability)
 		var unlocked: Array = []
-		var feat_deltas := {"hp": 0.0, "ap": 0.0, "mp": 0.0, "attack": 0.0, "defense": 0.0, "readiness_seconds": 0.0}
+		var feat_deltas := {"hp": 0.0, "ap": 0.0, "mp": 0.0, "force": 0.0, "puissance": 0.0, "defense": 0.0, "resistance": 0.0, "readiness_seconds": 0.0, "crit_chance": 0.0}
 		var species_nodes = species.get("feat_nodes", [])
 		if species_nodes is Array:
 			for raw_node in species_nodes:
@@ -369,16 +444,17 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 			"ap": maxi(1, _int(species.get("ap", 1)) + modifiers["ap"] + int(round(feat_deltas["ap"]))),
 			"mp": maxi(0, _int(species.get("mp", 0)) + modifiers["mp"] + int(round(feat_deltas["mp"]))),
 			"readiness_seconds": maxf(0.1, _float(species.get("readiness_seconds", 1.0)) + modifiers["readiness_seconds"] + feat_deltas["readiness_seconds"]),
-			"attack": maxi(0, _int(species.get("attack", 0)) + modifiers["attack"] + int(round(feat_deltas["attack"]))),
+			"force": maxi(0, _int(species.get("force", 0)) + modifiers["force"] + int(round(feat_deltas["force"]))),
+			"puissance": maxi(0, _int(species.get("puissance", 0)) + modifiers["puissance"] + int(round(feat_deltas["puissance"]))),
 			"defense": maxi(0, _int(species.get("defense", 0)) + modifiers["defense"] + int(round(feat_deltas["defense"]))),
-			"crit_chance": _float(species.get("crit_chance", 0.0)),
+			"resistance": maxi(0, _int(species.get("resistance", 0)) + modifiers["resistance"] + int(round(feat_deltas["resistance"]))),
+			"crit_chance": clampf(_float(species.get("crit_chance", 0.0)) + modifiers["crit_chance"] + feat_deltas["crit_chance"], 0.0, 100.0),
 		}
 		result["effective_stats"] = stats
 		result["abilities"] = abilities
 		result["passives"] = passives
 		result["forms"] = forms
 		result["unlocked_feats"] = unlocked
-		result["element"] = str(species.get("element", "neutral"))
 		result["visual_entity"] = str(species.get("visual_entity", ""))
 		result["model"] = str(species.get("model", ""))
 		result["capture_conditions"] = species.get("capture_conditions", [])

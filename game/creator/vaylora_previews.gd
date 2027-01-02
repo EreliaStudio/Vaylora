@@ -105,7 +105,7 @@ static func _ref_name(pack: VoxelContentPack, type_id: String, id: String) -> St
 	return name if name == id else "%s (%s)" % [name, id]
 
 
-static func _condition_text(condition: Dictionary) -> String:
+static func _condition_text(condition: Dictionary, pack: VoxelContentPack = null) -> String:
 	var type_id := str(condition.get("type", ""))
 	var label := D.choice_label(D.CAPTURE_TYPE_CHOICES, type_id)
 	var value := str(condition.get("value", "")).strip_edges()
@@ -114,13 +114,13 @@ static func _condition_text(condition: Dictionary) -> String:
 		"hp_below", "hp_above":
 			detail = "%s %%" % value
 		"has_status":
-			detail = "statut %s" % value
+			detail = "statut %s" % (VayloraContent.def_name(pack, D.TYPE_STATUS, value) if pack != null and value != "" else value)
 		"survived_turns":
 			detail = "%s tour(s)" % value
 		"adjacent_enemies_max", "adjacent_allies_min":
 			detail = "N = %s" % value
-		"damaged_by_element":
-			detail = D.choice_label(D.ELEMENT_CHOICES, value)
+		"damaged_by_damage_type":
+			detail = D.choice_label(D.DAMAGE_TYPE_CHOICES, value)
 		"used_ability":
 			detail = value
 	var description := str(condition.get("description", "")).strip_edges()
@@ -134,14 +134,12 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 	var built := _root()
 	var box: VBoxContainer = built["box"]
 	var pack: VoxelContentPack = page.pack
-	var element := str(data.get("element", "neutral"))
 	var role := str(data.get("role", "striker"))
 	var title_row := Ui.hbox(8)
 	title_row.add_child(_swatch(data.get("tint", [1, 1, 1, 1]), Vector2(22, 22)))
 	var title := Ui.title(str(data.get("name", id)))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(title)
-	title_row.add_child(Ui.badge(D.choice_label(D.ELEMENT_CHOICES, element), Color("#38BDF8")))
 	title_row.add_child(Ui.badge(D.choice_label(D.ROLE_CHOICES, role), Color("#A78BFA")))
 	title_row.add_child(Ui.badge("Rareté %d" % int(data.get("rarity", 1)), Color("#F59E0B")))
 	box.add_child(title_row)
@@ -206,9 +204,11 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 		["AP", int(data.get("ap", 0))],
 		["MP", int(data.get("mp", 0))],
 		["Readiness", "%.1f s" % float(data.get("readiness_seconds", 0.0))],
-		["Attaque", int(data.get("attack", 0))],
+		["Force", int(data.get("force", 0))],
+		["Puissance", int(data.get("puissance", 0))],
 		["Défense", int(data.get("defense", 0))],
-		["Critique", "%d %%" % int(round(float(data.get("crit_chance", 0.0)) * 100.0))],
+		["Résistance", int(data.get("resistance", 0))],
+		["Critique", "%.0f %%" % float(data.get("crit_chance", 0.0))],
 	]))
 	card_box.add_child(Ui.divider())
 	_kv(card_box, "Attaque de base", _ref_name(pack, D.TYPE_ABILITY, str(data.get("base_ability", ""))))
@@ -225,7 +225,7 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 	if data.get("capture_conditions", []) is Array:
 		for condition in data.get("capture_conditions", []):
 			if condition is Dictionary:
-				capture_lines.append(_condition_text(condition))
+				capture_lines.append(_condition_text(condition, pack))
 	_bullets(capture_box, capture_lines, "Aucune condition de capture.")
 	_id_footer(box, "Espèce", id, pack)
 	return built["root"]

@@ -11,6 +11,7 @@ static func all_page_specs() -> Array:
 	return [
 		ability_page_spec(),
 		passive_page_spec(),
+		status_page_spec(),
 		species_page_spec(),
 		creature_page_spec(),
 		ai_page_spec(),
@@ -55,11 +56,10 @@ static func ability_page_spec() -> Dictionary:
 	config["hint"] = "Créez une attaque : type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown et liste d'effets configurables. Les attaques touchent toujours ; la description est générée automatiquement à partir des effets."
 	config["new_defaults"] = {
 		"effects": [
-			{"timing": "on_hit", "type": "damage", "power": 25, "scaling_stat": "attack", "damage_type": "elemental", "crit_allowed": true, "hits": 1},
+			{"timing": "on_hit", "type": "damage", "power": 20, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 100.0}], "crit_allowed": true, "hits": 1},
 		],
 	}
 	config["fields"] = [
-		{"key": "element", "label": "Élément", "type": "option", "choices": D.ELEMENT_CHOICES, "default": "neutral", "section": "Identité"},
 		{"key": "target_type", "label": "Ciblage", "type": "option", "choices": D.TARGET_TYPE_CHOICES, "default": "enemy"},
 		{"key": "range_shape", "label": "Type de portée", "type": "option", "choices": D.RANGE_SHAPE_CHOICES, "default": "single", "section": "Portée et zone"},
 		{"key": "range_min", "label": "Portée min", "type": "int", "min": 0, "max": 12, "default": 0},
@@ -76,7 +76,7 @@ static func ability_page_spec() -> Dictionary:
 			"default": [],
 			"default_timing": "on_hit",
 			"section": "Effets",
-			"hint": "Ajoutez un ou plusieurs effets, choisissez leur type puis réglez leurs valeurs. Ils sont appliqués dans l'ordre.",
+			"hint": "Ajoutez un ou plusieurs effets, choisissez leur type puis réglez leurs valeurs (base, ratios, type de dégâts, critique, coups, statut). Ils sont appliqués dans l'ordre.",
 		},
 		{
 			"key": "description",
@@ -96,7 +96,7 @@ static func passive_page_spec() -> Dictionary:
 	config["hint"] = "Créez un passif : une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...), chacun avec sa cible. La description est générée automatiquement à partir des effets. Les passifs sont référencés comme récompenses des nœuds de Feat Board."
 	config["new_defaults"] = {
 		"effects": [
-			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "attack", "modifier": 1.0, "duration": 2, "chance": 100},
+			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 1.0, "duration": 2, "chance": 100},
 		],
 	}
 	config["fields"] = [
@@ -124,6 +124,55 @@ static func passive_page_spec() -> Dictionary:
 	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs : couples moment d'application + cible + effet, réordonnables et duplicables", 15, config, 440, "combat", "Combat", 10)
 
 
+static func status_page_spec() -> Dictionary:
+	var config := _common(D.TYPE_STATUS, "Nouveau statut", "status", "Statuts")
+	config["hide_name"] = true
+	config["hint"] = "Créez un statut : noms et descriptions FR/EN, durée par défaut, empilement, phase de tick, effets déclaratifs et restrictions."
+	config["new_defaults"] = {
+		"names": {"fr": "Nouveau statut", "en": "New status"},
+		"descriptions": {"fr": "", "en": ""},
+		"default_duration": 2,
+		"stacking": "refresh",
+		"max_stacks": 1,
+		"tick_phase": "turn_end",
+		"cleansable": true,
+		"color": [0.65, 0.72, 0.82, 1.0],
+		"icon": "",
+		"effects": [],
+		"restrictions": {"prevents_move": false, "prevents_action": false},
+	}
+	config["fields"] = [
+		{"key": "names", "label": "Noms (FR / EN)", "type": "localized", "default": {"fr": "", "en": ""}, "section": "Général"},
+		{"key": "descriptions", "label": "Descriptions (FR / EN)", "type": "localized", "multiline": true, "default": {"fr": "", "en": ""}},
+		{"key": "default_duration", "label": "Durée par défaut (tours)", "type": "int", "min": 1, "max": 20, "default": 2, "suffix": " tours", "section": "Comportement"},
+		{"key": "stacking", "label": "Empilement", "type": "option", "choices": D.STATUS_STACKING_CHOICES, "default": "refresh"},
+		{"key": "max_stacks", "label": "Empilements max", "type": "int", "min": 1, "max": 10, "default": 1},
+		{"key": "tick_phase", "label": "Phase de tick", "type": "option", "choices": D.STATUS_TICK_PHASE_CHOICES, "default": "turn_end"},
+		{"key": "cleansable", "label": "Dissipable", "type": "bool", "default": true},
+		{"key": "color", "label": "Couleur", "type": "color", "alpha": true, "default": [0.65, 0.72, 0.82, 1.0], "section": "Apparence"},
+		{"key": "icon", "label": "Icône", "type": "string", "default": "", "placeholder": "identifiant d'icône (optionnel)"},
+		{
+			"key": "effects",
+			"label": "Effets du statut",
+			"type": "effects",
+			"default": [],
+			"default_timing": "on_apply",
+			"timing_choices": D.STATUS_EFFECT_TIMING_CHOICES,
+			"section": "Effets",
+			"hint": "Effets mécaniques déclaratifs appliqués par le statut (dégâts par tour, soin, jauge, bouclier, bonus/malus...), avec leur moment d'application. La cible est le porteur du statut.",
+		},
+		{
+			"key": "restrictions",
+			"label": "Restrictions",
+			"type": "flags",
+			"choices": D.STATUS_RESTRICTION_CHOICES,
+			"default": {"prevents_move": false, "prevents_action": false},
+			"section": "Restrictions",
+		},
+	]
+	return _wrap(D.PAGE_STATUS, "Statuts", "Statuts : noms/descriptions FR/EN, durée, empilement, tick, effets déclaratifs et restrictions", 18, config, 440, "combat", "Combat", 10)
+
+
 static func species_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèces")
 	config["hint"] = "Une espèce porte ses statistiques de base, son attaque de base, ses conditions de capture tactiques et tout son Feat Board (graphe de nœuds : Passif, Capacité, Statistique, Nouvelle forme avec conditions de déblocage et liste de récompenses, tier de forme verrouillant les formes de tier <=)."
@@ -145,7 +194,6 @@ static func species_page_spec() -> Dictionary:
 	}
 	config["fields"] = [
 		{"key": "base_form", "label": "Forme de base", "type": "string", "default": "Forme de base", "section": "Identité"},
-		{"key": "element", "label": "Élément", "type": "option", "choices": D.ELEMENT_CHOICES, "default": "neutral"},
 		{"key": "role", "label": "Rôle", "type": "option", "choices": D.ROLE_CHOICES, "default": "striker"},
 		{"key": "rarity", "label": "Rareté (1–5)", "type": "int", "min": 1, "max": 5, "default": 1},
 		{"key": "description", "label": "Description", "type": "text", "default": ""},
@@ -155,9 +203,11 @@ static func species_page_spec() -> Dictionary:
 		{"key": "ap", "label": "AP de base", "type": "int", "min": 1, "max": 10, "default": 3},
 		{"key": "mp", "label": "MP de base", "type": "int", "min": 0, "max": 20, "default": 4},
 		{"key": "readiness_seconds", "label": "Readiness (durée de remplissage)", "type": "float", "min": 0.5, "max": 999.0, "step": 0.1, "default": 4.0, "suffix": " s"},
-		{"key": "attack", "label": "Attaque", "type": "int", "min": 0, "max": 999, "default": 20},
+		{"key": "force", "label": "Force", "type": "int", "min": 0, "max": 999, "default": 20},
+		{"key": "puissance", "label": "Puissance", "type": "int", "min": 0, "max": 999, "default": 20},
 		{"key": "defense", "label": "Défense", "type": "int", "min": 0, "max": 999, "default": 14},
-		{"key": "crit_chance", "label": "Chance de critique (0–1)", "type": "float", "min": 0.0, "max": 1.0, "step": 0.01, "default": 0.05},
+		{"key": "resistance", "label": "Résistance", "type": "int", "min": 0, "max": 999, "default": 14},
+		{"key": "crit_chance", "label": "Chance de critique (%)", "type": "float", "min": 0.0, "max": 100.0, "step": 0.5, "default": 5.0, "suffix": " %"},
 		{"key": "base_ability", "label": "Attaque de base", "type": "content_ref", "content": D.TYPE_ABILITY, "default": "", "section": "Combat et capture"},
 		{
 			"key": "capture_conditions",
@@ -170,7 +220,7 @@ static func species_page_spec() -> Dictionary:
 			"hint": "Toutes les conditions listées doivent être remplies simultanément (ET).",
 			"item_fields": [
 				{"key": "type", "label": "Type", "type": "option", "choices": D.CAPTURE_TYPE_CHOICES, "default": "hp_below"},
-				{"key": "value", "label": "Valeur", "type": "string", "default": "", "placeholder": "25, burn, light, ability_id…"},
+				{"key": "value", "label": "Valeur", "type": "string", "default": "", "placeholder": "25, burn, physical, ability_id…"},
 				{"key": "description", "label": "Description / indice bestiaire", "type": "string", "default": ""},
 			],
 		},
@@ -248,8 +298,11 @@ static func creature_page_spec() -> Dictionary:
 			"hint": "Chaque id doit exister dans le Feat Board de l'espèce sélectionnée. Le nœud racine cercle 0 est toujours actif.",
 		},
 		{"key": "mod_hp", "label": "Modificateur PV", "type": "int", "min": -999, "max": 999, "default": 0, "section": "Ajustements"},
-		{"key": "mod_attack", "label": "Modificateur Attaque", "type": "int", "min": -999, "max": 999, "default": 0},
+		{"key": "mod_force", "label": "Modificateur Force", "type": "int", "min": -999, "max": 999, "default": 0},
+		{"key": "mod_puissance", "label": "Modificateur Puissance", "type": "int", "min": -999, "max": 999, "default": 0},
 		{"key": "mod_defense", "label": "Modificateur Défense", "type": "int", "min": -999, "max": 999, "default": 0},
+		{"key": "mod_resistance", "label": "Modificateur Résistance", "type": "int", "min": -999, "max": 999, "default": 0},
+		{"key": "mod_crit_chance", "label": "Modificateur Chance de critique", "type": "float", "min": -100.0, "max": 100.0, "step": 0.5, "default": 0.0, "suffix": " %"},
 		{"key": "mod_ap", "label": "Modificateur AP", "type": "int", "min": -5, "max": 5, "default": 0},
 		{"key": "mod_mp", "label": "Modificateur MP", "type": "int", "min": -10, "max": 10, "default": 0},
 		{"key": "mod_readiness_seconds", "label": "Modificateur Readiness", "type": "float", "min": -10.0, "max": 10.0, "step": 0.1, "default": 0.0, "suffix": " s"},

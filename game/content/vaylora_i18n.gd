@@ -9,6 +9,7 @@ const DEFAULT_LOCALE := "fr"
 
 const TIMING_LABELS := {
 	"fr": {
+		"on_apply": "À l'application",
 		"on_cast": "Au lancement",
 		"on_hit": "À l'impact",
 		"on_attack_cast": "Quand la créature lance une attaque",
@@ -27,6 +28,7 @@ const TIMING_LABELS := {
 		"on_capture_ready": "Quand la capture est possible",
 	},
 	"en": {
+		"on_apply": "On apply",
 		"on_cast": "On cast",
 		"on_hit": "On hit",
 		"on_attack_cast": "When the creature uses an attack",
@@ -49,19 +51,25 @@ const TIMING_LABELS := {
 const STAT_LABELS := {
 	"fr": {
 		"hp": "PV",
-		"attack": "Attaque",
+		"force": "Force",
+		"puissance": "Puissance",
 		"defense": "Défense",
+		"resistance": "Résistance",
 		"ap": "AP",
 		"mp": "MP",
 		"readiness_seconds": "Readiness",
+		"crit_chance": "Chance de critique",
 	},
 	"en": {
 		"hp": "HP",
-		"attack": "Attack",
+		"force": "Force",
+		"puissance": "Power",
 		"defense": "Defense",
+		"resistance": "Resistance",
 		"ap": "AP",
 		"mp": "MP",
 		"readiness_seconds": "Readiness",
+		"crit_chance": "Crit Chance",
 	},
 }
 
@@ -81,8 +89,8 @@ const STATUS_LABELS := {
 }
 
 const DAMAGE_TYPE_LABELS := {
-	"fr": {"physical": "physiques", "elemental": "élémentaires", "true": "purs"},
-	"en": {"physical": "physical", "elemental": "elemental", "true": "true"},
+	"fr": {"physical": "physiques", "magical": "magiques"},
+	"en": {"physical": "physical", "magical": "magical"},
 }
 
 
@@ -119,34 +127,60 @@ static func status_label(status_id: String, locale: String = DEFAULT_LOCALE) -> 
 	return str(table.get(status_id, status_id))
 
 
-static func _scaling_phrase(scaling_id: String, locale: String) -> String:
-	if scaling_id == "" or scaling_id == "none":
-		return ""
+static func _ratio_stat_phrase(stat_id: String, locale: String) -> String:
 	if locale == "en":
-		return "based on %s" % stat_label(scaling_id, locale)
-	match scaling_id:
-		"attack":
-			return "basés sur l'Attaque"
+		return stat_label(stat_id, locale)
+	match stat_id:
+		"force":
+			return "la Force"
+		"puissance":
+			return "la Puissance"
 		"defense":
-			return "basés sur la Défense"
-		"readiness_seconds":
-			return "basés sur la Readiness"
-	return "basés sur %s" % stat_label(scaling_id, locale)
+			return "la Défense"
+		"resistance":
+			return "la Résistance"
+	return str(stat_label(stat_id, locale))
 
 
-static func _shield_scaling_phrase(scaling_id: String, locale: String) -> String:
+## Appends " + 100 % de la Force" style ratio bonuses (multiple stats allowed).
+static func _ratios_suffix(effect: Dictionary, locale: String) -> String:
+	var ratios = effect.get("ratios", null)
+	if ratios is Array and not (ratios as Array).is_empty():
+		var parts: Array = []
+		for ratio_variant in ratios:
+			if not (ratio_variant is Dictionary):
+				continue
+			var ratio: Dictionary = ratio_variant
+			var stat_id := str(ratio.get("stat", ""))
+			if stat_id == "":
+				continue
+			var value := float(ratio.get("ratio", 0.0))
+			var percent_text := _format_abs(value, locale) + ("%" if locale == "en" else " %")
+			if locale == "en":
+				parts.append("%s %s" % [percent_text, stat_label(stat_id, locale)])
+			else:
+				parts.append("%s de %s" % [percent_text, _ratio_stat_phrase(stat_id, locale)])
+		if not parts.is_empty():
+			return " + " + " + ".join(parts)
+	# Legacy single scaling_stat fallback: 100% scaling on the mapped stat.
+	var scaling_id := str(effect.get("scaling_stat", "none"))
 	if scaling_id == "" or scaling_id == "none":
 		return ""
+	if scaling_id == "attack":
+		scaling_id = "force"
 	if locale == "en":
-		return " (based on %s)" % stat_label(scaling_id, locale)
-	match scaling_id:
-		"attack":
-			return " (selon l'Attaque)"
-		"defense":
-			return " (selon la Défense)"
-		"readiness_seconds":
-			return " (selon la Readiness)"
-	return " (selon %s)" % stat_label(scaling_id, locale)
+		return " + 100%% %s" % stat_label(scaling_id, locale)
+	return " + 100 %% de %s" % _ratio_stat_phrase(scaling_id, locale)
+
+
+static func _status_display_label(status_id: String, code: String, status_labels: Dictionary) -> String:
+	if status_labels is Dictionary:
+		var locale_map = status_labels.get(code, {})
+		if locale_map is Dictionary and (locale_map as Dictionary).has(status_id):
+			var label := str((locale_map as Dictionary).get(status_id, "")).strip_edges()
+			if label != "":
+				return label
+	return status_label(status_id, code)
 
 
 static func _format_signed(value: float, locale: String) -> String:
@@ -209,31 +243,27 @@ static func _target_suffix(target: String, locale: String) -> String:
 
 
 ## Builds the natural localized description of one effect (lowercase phrase, no period).
-static func describe_effect(effect: Dictionary, locale: String = DEFAULT_LOCALE) -> String:
-	var phrase := _describe_effect_body(effect, locale)
+static func describe_effect(effect: Dictionary, locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> String:
+	var phrase := _describe_effect_body(effect, locale, status_labels)
 	var target := str(effect.get("target", "self"))
 	if effect.has("target") and target != "" and target != "self":
 		phrase += _target_suffix(target, normalize_locale(locale))
 	return phrase
 
 
-static func _describe_effect_body(effect: Dictionary, locale: String = DEFAULT_LOCALE) -> String:
+static func _describe_effect_body(effect: Dictionary, locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> String:
 	var code := normalize_locale(locale)
 	var english := code == "en"
 	var effect_type := str(effect.get("type", ""))
 	match effect_type:
 		"damage":
-			var damage_type_id := str(effect.get("damage_type", "elemental"))
+			var damage_type_id := str(effect.get("damage_type", "physical"))
+			if damage_type_id == "elemental" or damage_type_id == "true":
+				damage_type_id = "magical"
 			var damage_label := str((DAMAGE_TYPE_LABELS.get(code, {}) as Dictionary).get(damage_type_id, damage_type_id))
-			var phrase := ("deals %d %s damage" if english else "inflige %d dégâts %s") % [int(round(float(effect.get("power", 1)))), damage_label]
-			if english:
-				if damage_type_id == "physical":
-					phrase = "deals %d physical damage" % int(round(float(effect.get("power", 1))))
-				elif damage_type_id == "true":
-					phrase = "deals %d true damage" % int(round(float(effect.get("power", 1))))
-			var scaling := _scaling_phrase(str(effect.get("scaling_stat", "attack")), code)
-			if scaling != "":
-				phrase += " " + scaling
+			var power_text := "%d" % int(round(float(effect.get("power", 1))))
+			var phrase := ("deals %s %s damage" if english else "inflige %s dégâts %s") % [power_text, damage_label]
+			phrase += _ratios_suffix(effect, code)
 			var details: Array = []
 			var hits := int(round(float(effect.get("hits", 1))))
 			if hits > 1:
@@ -244,18 +274,15 @@ static func _describe_effect_body(effect: Dictionary, locale: String = DEFAULT_L
 				phrase += " (%s)" % ", ".join(details)
 			return phrase
 		"heal":
-			var heal_scaling := str(effect.get("scaling_stat", "none"))
-			var heal_scaling_suffix := ""
-			if heal_scaling != "none" and heal_scaling != "":
-				heal_scaling_suffix = (" based on %s" if english else " selon %s") % _stat_with_article(heal_scaling, code)
-			if english:
-				return "restores %d HP%s" % [int(round(float(effect.get("power", 1)))), heal_scaling_suffix]
-			return "soigne %d PV%s" % [int(round(float(effect.get("power", 1)))), heal_scaling_suffix]
+			var heal_power_text := "%d" % int(round(float(effect.get("power", 1))))
+			var heal_phrase := ("restores %s HP" if english else "soigne %s PV") % heal_power_text
+			heal_phrase += _ratios_suffix(effect, code)
+			return heal_phrase
 		"status":
 			var duration := int(round(float(effect.get("duration", 1))))
 			var chance := int(round(float(effect.get("chance", 100))))
 			var duration_text := _counted(duration, "turn", "turns") if english else _counted(duration, "tour", "tours")
-			var label := status_label(str(effect.get("status_id", "")), code)
+			var label := _status_display_label(str(effect.get("status_id", "")), code, status_labels)
 			if english:
 				return "applies %s for %s%s" % [label, duration_text, _chance_suffix(chance, code)]
 			return "applique %s pendant %s%s" % [label, duration_text, _chance_suffix(chance, code)]
@@ -288,21 +315,30 @@ static func _describe_effect_body(effect: Dictionary, locale: String = DEFAULT_L
 		"shield":
 			var shield_power := int(round(float(effect.get("power", 1))))
 			var shield_duration := int(round(float(effect.get("duration", 2))))
-			var shield_scaling := _shield_scaling_phrase(str(effect.get("scaling_stat", "defense")), code)
+			var shield_ratios := _ratios_suffix(effect, code)
 			if english:
-				return "grants a %d-point shield%s for %s" % [shield_power, shield_scaling, _counted(shield_duration, "turn", "turns")]
-			return "accorde un bouclier de %d points%s pendant %s" % [shield_power, shield_scaling, _counted(shield_duration, "tour", "tours")]
+				return "grants a %d-point shield%s for %s" % [shield_power, shield_ratios, _counted(shield_duration, "turn", "turns")]
+			return "accorde un bouclier de %d points%s pendant %s" % [shield_power, shield_ratios, _counted(shield_duration, "tour", "tours")]
 		"buff", "debuff":
 			var modifier_value := float(effect.get("modifier", 0.0))
 			var stat_id := str(effect.get("stat", "hp"))
 			var buff_duration := int(round(float(effect.get("duration", 2))))
 			var buff_chance := int(round(float(effect.get("chance", 100))))
+			var is_crit_stat := stat_id == "crit_chance"
 			if english:
 				if modifier_value < 0.0:
+					if is_crit_stat:
+						return "reduces Crit Chance by %s%% for %s%s" % [_format_abs(modifier_value, code), _counted(buff_duration, "turn", "turns"), _chance_suffix(buff_chance, code)]
 					return "reduces %s by %s for %s%s" % [stat_label(stat_id, code), _format_abs(modifier_value, code), _counted(buff_duration, "turn", "turns"), _chance_suffix(buff_chance, code)]
+				if is_crit_stat:
+					return "grants %s%% Crit Chance for %s%s" % [_format_signed(modifier_value, code), _counted(buff_duration, "turn", "turns"), _chance_suffix(buff_chance, code)]
 				return "grants %s %s for %s%s" % [_format_signed(modifier_value, code), stat_label(stat_id, code), _counted(buff_duration, "turn", "turns"), _chance_suffix(buff_chance, code)]
 			if modifier_value < 0.0:
+				if is_crit_stat:
+					return "réduit la Chance de critique de %s %% pendant %s%s" % [_format_abs(modifier_value, code), _counted(buff_duration, "tour", "tours"), _chance_suffix(buff_chance, code)]
 				return "réduit %s de %s pendant %s%s" % [_stat_with_article(stat_id, code), _format_abs(modifier_value, code), _counted(buff_duration, "tour", "tours"), _chance_suffix(buff_chance, code)]
+			if is_crit_stat:
+				return "accorde %s %% de Chance de critique pendant %s%s" % [_format_signed(modifier_value, code), _counted(buff_duration, "tour", "tours"), _chance_suffix(buff_chance, code)]
 			return "accorde %s %s pendant %s%s" % [_format_signed(modifier_value, code), stat_label(stat_id, code), _counted(buff_duration, "tour", "tours"), _chance_suffix(buff_chance, code)]
 		"push":
 			var push_distance := int(round(float(effect.get("distance", 1))))
@@ -330,16 +366,22 @@ static func _stat_with_article(stat_id: String, locale: String) -> String:
 	match stat_id:
 		"hp":
 			return "les PV"
-		"attack":
-			return "l'Attaque"
+		"force":
+			return "la Force"
+		"puissance":
+			return "la Puissance"
 		"defense":
 			return "la Défense"
+		"resistance":
+			return "la Résistance"
 		"ap":
 			return "les AP"
 		"mp":
 			return "les MP"
 		"readiness_seconds":
 			return "la Readiness"
+		"crit_chance":
+			return "la Chance de critique"
 	return stat_label(stat_id, locale)
 
 
@@ -359,7 +401,7 @@ static func _join_sequence(parts: Array, locale: String) -> String:
 
 ## Builds the natural localized description by grouping consecutive effects that share the
 ## same application timing into one sentence per timing group.
-static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = DEFAULT_LOCALE) -> String:
+static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = DEFAULT_LOCALE, status_labels: Dictionary = {}) -> String:
 	var code := normalize_locale(locale)
 	if not (effects is Array) or (effects as Array).is_empty():
 		return "No effects." if code == "en" else "Aucun effet."
@@ -379,7 +421,7 @@ static func describe_effects(effects, fallback_timing: String = "on_hit", locale
 		var group: Dictionary = group_variant
 		var phrases: Array = []
 		for effect_variant in group["effects"]:
-			phrases.append(_lower_first(describe_effect(effect_variant, code)))
+			phrases.append(_lower_first(describe_effect(effect_variant, code, status_labels)))
 		if phrases.is_empty():
 			continue
 		var body := _join_sequence(phrases, code)
@@ -389,8 +431,8 @@ static func describe_effects(effects, fallback_timing: String = "on_hit", locale
 	return " ".join(sentences)
 
 
-static func localized_descriptions(effects, fallback_timing: String = "on_hit") -> Dictionary:
+static func localized_descriptions(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = {}
 	for locale in LOCALES:
-		result[locale] = describe_effects(effects, fallback_timing, locale)
+		result[locale] = describe_effects(effects, fallback_timing, locale, status_labels)
 	return result

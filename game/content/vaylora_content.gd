@@ -53,8 +53,8 @@ static func content_schemas() -> Dictionary:
 			"description": "Passif de créature : déclencheur, cooldown et liste d'effets (bonus/malus, bouclier, jauge, soin...).",
 			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
 				return Validators.validate_passive(data, p, id),
-			"build": func(_p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
-				return Builders.build_passive(id, data),
+			"build": func(p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
+				return Builders.build_passive(p, id, data),
 		},
 		D.TYPE_ABILITY: {
 			"id": D.TYPE_ABILITY,
@@ -64,8 +64,19 @@ static func content_schemas() -> Dictionary:
 			"description": "Attaque ou capacité active : forme de portée (ligne, diagonale, cercle...), LoS, zone d'effet et liste d'effets configurables.",
 			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
 				return Validators.validate_ability(data, p, id),
+			"build": func(p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
+				return Builders.build_ability(p, id, data),
+		},
+		D.TYPE_STATUS: {
+			"id": D.TYPE_STATUS,
+			"folder": D.TYPE_SPECS[D.TYPE_STATUS]["folder"],
+			"label": D.TYPE_SPECS[D.TYPE_STATUS]["label"],
+			"plural": D.TYPE_SPECS[D.TYPE_STATUS]["plural"],
+			"description": "Statut éditable : noms/descriptions FR/EN, durée, empilement, tick, effets déclaratifs et restrictions.",
+			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
+				return Validators.validate_status(data, p, id),
 			"build": func(_p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
-				return Builders.build_ability(id, data),
+				return Builders.build_status(id, data),
 		},
 		D.TYPE_SPECIES: {
 			"id": D.TYPE_SPECIES,
@@ -189,7 +200,7 @@ static func def_name(pack: VoxelContentPack, type_id: String, id: String) -> Str
 	var def := pack.get_content_def(type_id, id) if pack != null else {}
 	if def.is_empty():
 		return id
-	return str(def.get("name", id))
+	return D.display_name(def, id)
 
 
 ## Wild encounter entries available for a biome at a given badge count, time and weather.

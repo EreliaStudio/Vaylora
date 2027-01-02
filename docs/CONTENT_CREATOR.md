@@ -10,7 +10,7 @@ custom nested editors) plus the framework **Entités** page.
 Creator pages are grouped into categories displayed in the creator header as a compact
 **grouped navigation bar** (no truncated horizontal tab strip): a single-page group is a
 direct button, a multi-page group opens a radio-checked menu, and the active page title is
-shown next to the groups. Groups: **Accueil** (hub), **Combat** (Attaques, Passifs),
+shown next to the groups. Groups: **Accueil** (hub), **Combat** (Attaques, Passifs, Statuts),
 **Créatures** (Espèces, Créatures, IA), **Monde** (Combats, Arènes, Villes, Biomes, Régions)
 and **Visuels** (Entités + built-in 3D resources: Matériaux, Forme, Collision, Voxel,
 Partie, Modèle, Animation). The Studio opens on the **Accueil** hub by default: four compact
@@ -57,8 +57,10 @@ extensions in `game/creator/vaylora_form_page.gd`:
 | `team_picker` | Array of 9 `{creatures: [creature_id]}` | Encounter composer: one card per team tier (0…8 badges), up to 6 creature slots, add/remove/clear/copy team 1/copy team 1 to all/clear all. |
 | `prefab_ref` | Prefab id string | Dropdown listing Studio prefabs from the prefab directory with a refresh button (and optional `+` create-prefab button); stale ids stay visible until fixed. |
 | `feat_board` | Array of feat node objects (species `feat_nodes`) | Embedded PoE-style graph editor: species-mode summary/selector, node-mode inspector (name, 4-type combo, tier, prerequisites, unlock conditions, rewards), interactive graph in the species workspace (click opens node, drag moves, Shift+click links, add/delete/auto-layout). |
-| `effects` | Array of effect objects | Dynamic effects list editor: add/remove effects, choose timing + effect type, then edit that type's values. Used by attacks and passives. |
+| `effects` | Array of effect objects | Dynamic effects list editor: add/remove effects, choose timing + effect type, then edit that type's values. Damage/heal/shield expose base power plus a multi-row **Ratios** editor (`{stat, ratio %}` on Force/Puissance); damage offers `Physique`/`Magique` only; status offers a dropdown of existing **Statuts** definitions. Used by attacks, passives and statuses (status pages pass their own timing choices). |
 | `auto_description` | Read-only computed text (stored `description` + `descriptions` kept in sync) | Non-editable wrapped box showing the natural description generated from the current effects list, with a `Langue` combo (Français / English) that switches the displayed translation. Manual `set_field_value("description", …)` is refused on attacks/passives. |
+| `localized` | `{fr, en}` string dictionary | Two editors labelled Français / English (single-line `LineEdit`, or `TextEdit` when `multiline` is true), used for FR/EN content names/descriptions (statuses). |
+| `flags` | `{flag_id: bool}` dictionary | One `CheckBox` per choice from `choices`, used for declarative status restriction flags. |
 
 Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(id)`,
 `set_field_value(key, value)`, `_on_new()`, `_on_duplicate()`, `_on_delete()`, `refresh()`,
@@ -78,12 +80,16 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
 
 ## Runtime helpers
 
-- `VayloraDefs.describe_effect(effect, locale)` / `describe_effects(effects, fallback_timing,
-  locale)` (delegating to `VayloraI18n`) — build natural localized descriptions by grouping
-  consecutive effects with the same timing into one sentence per group (`fr` default, `en`
-  supported; `localized_descriptions()` returns `{fr, en}`). Proper pluralization, localized
-  status/stat/damage labels and French decimal comma are handled; `[]` yields `"Aucun effet."`
-  / `"No effects."`.
+- `VayloraDefs.describe_effect(effect, locale, status_labels)` /
+  `describe_effects(effects, fallback_timing, locale, status_labels)` /
+  `localized_descriptions(effects, fallback_timing, status_labels)` (delegating to
+  `VayloraI18n`) — build natural localized descriptions by grouping consecutive effects with
+  the same timing into one sentence per group (`fr` default, `en` supported). Proper
+  pluralization, localized stat/damage labels, Force/Puissance ratio phrasing (`+ 100 % de la
+  Puissance` / `+ 100% Power`), authored FR/EN status names (`VayloraDefs.localized_status_labels(pack)`)
+  and French decimal comma are handled; `[]` yields `"Aucun effet."` / `"No effects."`.
+- `VayloraDefs.display_name(data, fallback, locale)` resolves localized `names` `{fr, en}`
+  (falling back to legacy `name` then the id) for browser/header/dropdown labels.
 - `VayloraDefs.team_for_badges(encounter, badges)` — clamps badges to 0…8 (8 = 9th team)
   and falls back to the nearest lower non-empty tier.
 - `VayloraContent.wild_entries_for(biome, badges, time, weather)` — filters sub-biomes and
@@ -104,11 +110,17 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
     and type values), `description` (default French) and `descriptions` (`{fr, en}`), both
     regenerated from effects.
   - `ability`: normalized targeting (`range_shape`, `line_of_sight`, `area_shape`,
-    `area_radius`), AP/cooldown, `effects` (each with `timing` and type values, no target),
-    `description` (default French) and `descriptions` (`{fr, en}`), both regenerated from
-    effects.
-  - `species`: resolved `feat_index` with normalized node `rewards`/`tier`, granted abilities.
-  - `creature`: `effective_stats` (species base + modifiers + all unlocked feat stat rewards),
+    `area_radius`), AP/cooldown, `effects` (each with `timing`, type values and normalized
+    `ratios`; no element key and no target), `description` (default French) and
+    `descriptions` (`{fr, en}`), both regenerated from effects with authored status names.
+  - `status`: `names`/`descriptions` `{fr, en}` (plus derived FR `name`/`description`),
+    `default_duration`, `stacking`, `max_stacks`, `tick_phase`, `cleansable`, `color`,
+    `icon`, normalized `effects` and `restrictions` flags.
+  - `species`: `base_stats` with `force`, `puissance`, `defense`, `resistance` and
+    `crit_chance` (0–100, no element key), resolved `feat_index` with normalized node
+    `rewards`/`tier`, granted abilities.
+  - `creature`: `effective_stats` (species base + Force/Puissance/Défense/Résistance/crit
+    chance/HP/AP/MP/readiness modifiers + all unlocked feat stat rewards), `modifiers`,
     `abilities` (base + ability rewards), `passives`, `forms`, `unlocked_feats` (rewards list
     per unlocked node), resolved species/AI names.
   - `encounter`: normalized 9 `teams`, `team_sizes`, `teams_for_badges` (9 resolved tiers).
@@ -123,40 +135,45 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
 Validators return French messages, shown live in the inspector and prefixed in
 `pack.validate()`. Cross-type references are checked against the pack.
 
-### Effect schema (attacks & passives)
+### Effect schema (attacks, passives & statuses)
 
 Every effect is `{timing, type, ...values}` with `timing` in `EFFECT_TIMING_CHOICES`:
 `on_cast` (au lancement), `on_hit` (à l'impact), `on_attack_cast`, `on_attack_received`,
 `on_turn_start`, `on_turn_end`, `on_spend_ap`, `on_spend_mp`, `on_damage_dealt`,
 `on_damage_taken`, `on_heal_done`, `on_status_applied`, `on_enemy_ko`, `on_ally_damaged`,
-`on_low_hp`, `on_capture_ready`.
+`on_low_hp`, `on_capture_ready`. Status definitions use `STATUS_EFFECT_TIMING_CHOICES`
+(`on_apply` + the relevant turn/damage/attack/heal/status/KO timings).
 
 | Effect `type` | Values / validation |
 | --- | --- |
-| `damage` | `power` 1–9999, `scaling_stat`, `damage_type` (physical/elemental/true), `crit_allowed`, `hits` 1–10. No hit chance: **attacks always hit**; legacy `accuracy` is ignored/stripped. |
-| `heal` | `power` 1–9999, `scaling_stat`. |
-| `status` | `status_id` non-empty, `duration` 1–20, `chance` 0–100. |
+| `damage` | `power` 1–9999, `damage_type` (`physical`/`magical` only), `ratios` list `{stat, ratio}` (`stat` in `force`/`puissance`, ratio 0–999 %, max 4, no duplicate stat), `crit_allowed`, `hits` 1–10. Damage = base + Σ(ratio × stat); crit ×2 before mitigation by Défense (physical) or Résistance (magical). No hit chance: **attacks always hit**; legacy `accuracy` is ignored/stripped. |
+| `heal` | `power` 1–9999, `ratios` (same rules). |
+| `status` | `status_id` referencing an existing `status` definition, `duration` 1–20, `chance` 0–100. |
 | `gauge` | `seconds` −30…30, `percent` −100…100 (not both zero). |
-| `shield` | `power` 1–9999, `scaling_stat`, `duration` 1–20. |
-| `buff` / `debuff` | `stat` in feat stats, `modifier` non-zero −999…999, `duration` 1–20, `chance` 0–100. |
+| `shield` | `power` 1–9999, `ratios` (same rules), `duration` 1–20. |
+| `buff` / `debuff` | `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, ap, mp, readiness_seconds, crit_chance), `modifier` non-zero −999…999, `duration` 1–20, `chance` 0–100. |
 | `push` / `pull` | `distance` 1–6. |
 | `swap` | no value. |
 | `cleanse` | `count` 1–10. |
 
-Effects lists allow at most 16 entries; attacks and passives require at least one. The
+Effects lists allow at most 16 entries; attacks and passives require at least one, statuses
+may keep an empty list for pure marker/restriction statuses (e.g. Enracinement). The
 effects editor renders icon/text buttons to move an effect up/down and duplicate it (order
 drives resolution and the generated description). Passive effects also carry `target` in
 `self|trigger_target|event_source|all_allies|all_enemies` (default `self`, validated); attack
-effects ignore `target`. Legacy `accuracy` fields are ignored/stripped — **attacks always
-hit**.
+and status effects ignore `target`. Legacy `accuracy` fields are ignored/stripped — **attacks
+always hit**. Legacy single-kind ability fields (`kind`, `power`, `scaling_stat`,
+`damage_type: elemental/true`) migrate to the new shape in validators/builders (attack → 100% Force ratio, elemental/true → magical); legacy `scaling_stat: defense` on shields is dropped to an empty ratio list.
 
 ### Automatic descriptions (natural, localized FR/EN)
 
 Attacks and passives have **no manual description field**. `VayloraI18n` iterates the ordered
 `effects` list, groups consecutive effects sharing the same timing and writes one natural
-sentence per group, e.g. `À l'impact : inflige 42 dégâts élémentaires basés sur l'Attaque,
-puis applique Brûlure pendant 2 tours (80 % de chance).` (English: `On hit: deals 42
-elemental damage based on Attack, then applies Burn for 2 turns (80% chance).`). It handles singular/plural wording, stat/damage/status labels per language,
+sentence per group, e.g. `À l'impact : inflige 30 dégâts magiques + 100 % de la Puissance,
+puis applique Brûlure pendant 2 tours (80 % de chance).` (English: `On hit: deals 30
+magical damage + 100% Power, then applies Burn for 2 turns (80% chance).`). It handles
+singular/plural wording, stat/damage labels per language, multi-stat ratio suffixes,
+authored FR/EN status names from the Statuts definitions,
 French decimal comma, positive/negative gauge phrasing, buffs vs reductions, and concise
 timing labels. Passive effects with a non-self `target` add a localized suffix such as
 `(sur la cible du déclencheur)` / `(on the trigger target)`; `self` stays implicit. The page shows a read-only `auto_description` card with a `Langue` selector
@@ -173,6 +190,19 @@ attack/passive JSON are ignored by validators and stripped by builders; stray
 `visual_effects/` folders in old packs are unregistered and ignored. The effects editor and
 validators currently cover gameplay effects only.
 
+### `status` — Statuts
+
+Editable status definitions stored in `statuses/` and grouped in the **Combat** navigation
+group. Fields: `id` (auto), `names` `{fr, en}` (both required), `descriptions` `{fr, en}`,
+`default_duration` (1–20), `stacking` (`refresh`/`stack`/`independent`), `max_stacks` (1–10),
+`tick_phase` (`turn_start`/`turn_end`), `cleansable` (bool), optional `color` (RGBA) and
+`icon` (string), `effects` (declarative effect list using status timings, may be empty) and
+`restrictions` (dictionary of known boolean flags: `prevents_move`, `prevents_action`).
+Status display names use the FR name (browser/header) and generated descriptions use each
+language's authored name. Status ids are cross-validated in attack/passive/status `status`
+effects and species capture `has_status` conditions. The legacy seeded statuses (`burn`,
+`guard`, `rooted`, `chilled`) are seeded as editable content.
+
 ### `passive` — Passifs
 
 A passive is a list of **application moment (timing) + target + effect** pairs. Fields:
@@ -186,29 +216,33 @@ duplicated.
 ### `ability` — Attaques
 
 The UI page/type labels are **Attaques**; internal id/folder stay `ability`/`abilities/`.
-Fields: `name`, `description` (automatic from effects, read-only in UI), `element`,
-`target_type`, `range_shape` (single/line/diagonal/circle/cone/cross), `range_min`/`range_max`
+Fields: `name`, `description` (automatic from effects, read-only in UI), `target_type`,
+`range_shape` (single/line/diagonal/circle/cone/cross), `range_min`/`range_max`
 (0–12, min <= max), `line_of_sight` (LoS), `area_shape` (none/circle/line/diagonal/cone/cross),
 `area_radius` (0–6; must be >= 1 when `area_shape != none`), `ap_cost` (0–10), `cooldown`
 (0–20) and `effects` (>= 1, ordered list; reorder with ↑/↓, duplicate). **Attacks always hit**
-(no accuracy/hit chance; legacy accuracy fields are ignored/stripped). Legacy single-kind
-ability fields are migrated to a legacy effects list by validators/builders. Range shape, LoS,
-area shape/radius and effects are edited directly in the full-width form (no preview, no side
-inspector).
+(no accuracy/hit chance; legacy accuracy fields are ignored/stripped). There is no element
+field. Damage/heal/shield effects use base `power` + `ratios` (Force/Puissance), damage uses
+`physical`/`magical` and status effects pick an existing status definition from a dropdown.
+Legacy single-kind ability fields migrate to the effects list by validators/builders. Range
+shape, LoS, area shape/radius and effects are edited directly in the full-width form (no
+preview, no side inspector).
 
 ### `species` — Espèces
 
-Fields: `name`, `description`, `base_form`, `element`, `role`, `rarity` (1–5),
+Fields: `name`, `description`, `base_form`, `role`, `rarity` (1–5),
 `visual_entity` (visual entity ref, optional), `model` (optional legacy ref), `tint`,
-`hp` (1–9999), `ap` (1–10), `mp` (0–20), `readiness_seconds` (0.5–999), `attack`,
-`defense` (0–999), `crit_chance` (0–1), `base_ability` (required, existing attack),
-`capture_conditions`, `feat_nodes` (Feat Board graph stored directly in the species).
+`hp` (1–9999), `ap` (1–10), `mp` (0–20), `readiness_seconds` (0.5–999), `force`,
+`puissance`, `defense`, `resistance` (0–999), `crit_chance` (0–100 %), `base_ability`
+(required, existing attack), `capture_conditions`, `feat_nodes` (Feat Board graph stored
+directly in the species). There is no element field.
 
 - **capture_conditions**: non-empty list; every condition must be satisfied (AND). Each
   entry: `type` (`hp_below`, `hp_above`, `has_status`, `no_status`, `survived_turns`,
-  `adjacent_enemies_max`, `adjacent_allies_min`, `damaged_by_element`, `used_ability`,
+  `adjacent_enemies_max`, `adjacent_allies_min`, `damaged_by_damage_type`, `used_ability`,
   `alone`), `value`, `description` (bestiary hint). Type-specific values are validated
-  (percent 1–99, turns 1–20, counts 0–8, existing attack/element/status id).
+  (percent 1–99, turns 1–20, counts 0–8, existing attack id, existing status id,
+  `physical`/`magical` damage type). `damaged_by_element` is rejected as unknown.
 - **feat_nodes (Feat Board graph + node mode)**: non-empty acyclic graph/tree embedded in
   the species; unique identifier ids (`[a-z0-9_]+`); fields `id`, `name`, `circle` (0–8),
   `kind` (`passive|ability|stat|form` — display label Passif/Capacité/Statistique/Nouvelle
@@ -223,7 +257,8 @@ Fields: `name`, `description`, `base_form`, `element`, `role`, `rarity` (1–5),
     `passive|ability|stat|form`:
     - `passive`: `passive` = existing passive id (unique per node);
     - `ability`: `ability` = existing attack id (unique per node);
-    - `stat`: `stat` in feat stats + `modifier` non-zero −999…999 (one reward per stat);
+    - `stat`: `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, ap, mp,
+      readiness_seconds, crit_chance) + `modifier` non-zero −999…999 (one reward per stat);
     - `form`: `species` = existing species different from the current one (unique per node).
     Legacy `ability/stat/modifier/evolution_species` node fields are migrated to rewards for
     validation/building.
@@ -248,7 +283,8 @@ Fields: `name`, `description`, `base_form`, `element`, `role`, `rarity` (1–5),
 Fields: `name`, `description`, `species`, `ai_profile`, `role`
 (`wild|trainer|champion|league|ace`), `feat_nodes` (string list of Feat Board node ids of
 the species; duplicates/empty/unknown rejected; two form nodes of the same tier rejected),
-`mod_hp`, `mod_attack`, `mod_defense` (−999…999), `mod_ap` (−5…5), `mod_mp` (−10…10),
+`mod_hp`, `mod_force`, `mod_puissance`, `mod_defense`, `mod_resistance` (−999…999),
+`mod_crit_chance` (−100…100), `mod_ap` (−5…5), `mod_mp` (−10…10),
 `mod_readiness_seconds` (−10…10), `scale` (0.25–4.0), `tint`. The root circle 0 feat is
 always active; every reward of an unlocked node is applied by the builder (stat bonuses,
 attacks, passives, forms).
@@ -338,17 +374,22 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
 
 `game/content/vaylora_seed.gd` seeds a fresh pack only when every Vaylora type is empty:
 
+- **Statuses (4)**: burn (magical damage tick at turn end), guard, rooted
+  (`prevents_move`), chilled (readiness gauge slow at turn start) with FR/EN names and
+  descriptions, default durations, stacking, tick phases and declarative effects.
 - **Attaques (10)**: strike, ember_spit, bubble_jet, mend_aura, time_snare, haste_call,
   bulwark, cinder_lash (cone), root_snare, light_pulse (line) — timed effect lists
-  (damage/status/push/heal/gauge/shield/etc.), varied range/area shapes and automatic FR/EN
-  descriptions; no hit chance.
+  (damage/status/push/heal/gauge/shield/etc.), physical/magical damage, single and multiple
+  stat ratios (bubble_jet scales on Puissance + Force), varied range/area shapes and automatic
+  FR/EN descriptions; no hit chance and no element.
 - **Passifs (2)**: ember_instinct (on_damage_dealt, target self → MP +1 buff), tide_ward
-  (on_ally_damaged, target trigger_target → defense shield) with automatic FR/EN descriptions.
-- **Species (4)**: flameling (root reward + 3 nodes incl. one form → solarion), solarion,
-  tidepup (3 feats incl. passive), mosspod (2 feats).
+  (on_ally_damaged, target trigger_target → Force-ratio shield) with automatic FR/EN descriptions.
+- **Species (4)**: flameling (root reward + 3 nodes incl. one form → solarion), solarion
+  (magical damage capture condition), tidepup (3 feats incl. passive), mosspod (2 feats) with
+  Force/Puissance/Défense/Résistance stats and percent crit chance.
 - **AI profiles (4)**: wild_instinct, aggressive_melee, defensive_support, controller.
 - **Unique creatures (10)**: wild, trainer, champion and ace instances with feat nodes and
-  modifiers.
+  Force/crit modifiers.
 - **Encounters (7)**: 3 wild, trainer_lyra, champion_ignis (9 teams, arena_ember_hall),
   league_elite_nyx, league_champion_vayra.
 - **Arena (1)**: arena_ember_hall → interior prefab `arena_ember_hall_interior`.
@@ -375,13 +416,16 @@ importer only fills missing files so user-edited prefabs are preserved).
 
 ## Tests and tools
 
-- `tests/content_test.gd` — **126** assertions: registration/metadata, seed counts/validation,
-  builders/helpers (attack effects/timing normalization, passive pairs with effect targets,
-  natural FR/EN automatic effect descriptions for every effect type incl. non-self target
-  suffix, legacy accuracy and visual WIP keys ignored/stripped, Feat Board rewards/tier locks/
-  cycles/positions, biome strata/Perlin/height/roads/bush prefabs, 5-voxel height sampling),
-  save/reload/hash/zip, negative validation per type (including passive effect targets).
-- `tests/creator_test.gd` — **320** assertions: Studio page registration (hub first), hub by
+- `tests/content_test.gd` — **138** assertions: registration/metadata, seed counts/validation
+  (incl. 4 statuses), builders/helpers (attack effects/timing normalization with
+  physical/magical types and multiple ratios, passive pairs with effect targets, status
+  builder, natural FR/EN automatic effect descriptions for every effect type incl. ratios and
+  custom status labels, legacy accuracy/scaling/kind migration and visual WIP keys
+  ignored/stripped, Feat Board rewards/tier locks/cycles/positions, biome strata/Perlin/
+  height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
+  validation per type (incl. passive targets, status schema, status cross-references and
+  `damaged_by_damage_type`).
+- `tests/creator_test.gd` — **354** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
   Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,
@@ -389,15 +433,18 @@ importer only fills missing files so user-edited prefabs are preserved).
   prev/next, toggle list, new/duplicate/delete, filter reset on create, error banner),
   single full-width form layout without previews/inspector (except species graph workspace),
   collapsible section cards + section nav + toggle-all + compact rows + tooltip hints on
-  every non-species page, attack targeting/LoS/area fields, effects editor add/remove/type/timing/value edits without
-  any accuracy or visual slot, effect reorder (↑/↓) and duplicate with description order
-  refresh, natural FR/EN automatic description live regeneration + language selector +
-  manual-write refusal, passive timing + target + effect editing and description suffix,
-  Feat Board graph editor + node-mode inspector (name, 4-type combo, tier, conditions, rewards
-  add/type change/remove, form tier locks, links/cycle refusal, positions/auto-layout),
-  capture conditions, 9-team encounter composer and CRUD rules, creature feat references, AI
-  rules ordering, arena prefab picker + direct prefab document creation, town connections,
-  biome strata/Perlin sampling/stairs/slopes/roads and nested wild tables + prefab/bush lists,
+  every non-species page, attack targeting/LoS/area fields, effects editor add/remove/type/
+  timing/value edits with physical/magical type selector, multi-stat ratio add/edit/remove
+  and status dropdown, no accuracy/element/visual slot, effect reorder (↑/↓) and duplicate
+  with description order refresh, natural FR/EN automatic description live regeneration +
+  language selector + manual-write refusal, passive timing + target + effect editing and
+  description suffix, Statuts page (FR/EN localized names/descriptions, mechanics, status
+  effect timings, restriction flags, CRUD), Feat Board graph editor + node-mode inspector
+  (name, 4-type combo, tier, conditions, rewards add/type change/remove, form tier locks,
+  links/cycle refusal, positions/auto-layout), new species/creature stat fields and capture
+  conditions, 9-team encounter composer and CRUD rules, creature feat references, AI rules
+  ordering, arena prefab picker + direct prefab document creation, town connections, biome
+  strata/Perlin sampling/stairs/slopes/roads and nested wild tables + prefab/bush lists,
   region reference lists, save/close lifecycle.
 - `tools/validate.gd` — validates a fresh seeded pack and prints a JSON report (counts,
   prefabs, snapshot types, hash, errors).

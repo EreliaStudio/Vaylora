@@ -77,22 +77,25 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	var legacy: Array = []
 	match kind:
 		"damage":
+			var legacy_damage_type := _text(data.get("damage_type", "magical"))
+			if legacy_damage_type != "physical":
+				legacy_damage_type = "magical"
 			legacy.append({
 				"type": "damage",
 				"power": data.get("power", 0),
-				"scaling_stat": data.get("scaling_stat", "attack"),
-				"damage_type": data.get("damage_type", "elemental"),
+				"ratios": _legacy_ratios(data.get("scaling_stat", "attack")),
+				"damage_type": legacy_damage_type,
 				"crit_allowed": data.get("crit_allowed", true),
 				"hits": data.get("hits", 1),
 			})
 		"heal":
-			legacy.append({"type": "heal", "power": data.get("power", 0), "scaling_stat": data.get("scaling_stat", "none")})
+			legacy.append({"type": "heal", "power": data.get("power", 0), "ratios": _legacy_ratios(data.get("scaling_stat", "none"))})
 		"status":
 			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1), "chance": data.get("status_chance", 100)})
 		"gauge":
 			legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
 		"shield":
-			legacy.append({"type": "shield", "power": data.get("power", 0), "scaling_stat": data.get("scaling_stat", "defense"), "duration": maxi(1, _int_text(str(data.get("status_duration", 2))))})
+			legacy.append({"type": "shield", "power": data.get("power", 0), "ratios": _legacy_ratios(data.get("scaling_stat", "none")), "duration": maxi(1, _int_text(str(data.get("status_duration", 2))))})
 		"buff", "debuff":
 			legacy.append({"type": kind, "stat": data.get("stat", "hp"), "modifier": data.get("modifier", 0.0), "duration": maxi(1, _int_text(str(data.get("status_duration", 1)))), "chance": 100})
 		"push":
@@ -110,7 +113,40 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	return legacy
 
 
-static func _validate_effects(effects, errors: Array, required: bool, allow_target: bool = false) -> void:
+static func _legacy_ratios(scaling_stat) -> Array:
+	var scaling := _text(scaling_stat)
+	if scaling == "attack" or scaling == "force":
+		return [{"stat": "force", "ratio": 100.0}]
+	if scaling == "puissance":
+		return [{"stat": "puissance", "ratio": 100.0}]
+	return []
+
+
+static func _validate_ratios(ratios, prefix: String, errors: Array) -> void:
+	if not (ratios is Array):
+		errors.append("%s : ratios doit être une liste {stat, ratio}." % prefix)
+		return
+	if ratios.size() > 4:
+		errors.append("%s : 4 ratios au maximum." % prefix)
+	var seen_stats: Dictionary = {}
+	for index in ratios.size():
+		var ratio = ratios[index]
+		var ratio_prefix := "%s · ratio %d" % [prefix, index + 1]
+		if not (ratio is Dictionary):
+			errors.append("%s : objet {stat, ratio} attendu." % ratio_prefix)
+			continue
+		var stat_id := _text((ratio as Dictionary).get("stat", ""))
+		if not D.is_choice(D.RATIO_STAT_CHOICES, stat_id):
+			errors.append("%s : statistique de ratio invalide : %s." % [ratio_prefix, stat_id])
+		elif seen_stats.has(stat_id):
+			errors.append("%s : statistique en double : %s." % [ratio_prefix, stat_id])
+		seen_stats[stat_id] = true
+		if not _float_in((ratio as Dictionary).get("ratio", -1.0), 0.0, 999.0):
+			errors.append("%s : le ratio doit être entre 0 et 999 %%." % ratio_prefix)
+
+
+static func _validate_effects(effects, errors: Array, required: bool, allow_target: bool = false, timing_choices: Array = [], pack: VoxelContentPack = null) -> void:
+	var allowed_timings: Array = timing_choices if not timing_choices.is_empty() else D.EFFECT_TIMING_CHOICES
 	if not (effects is Array):
 		errors.append("Le champ effects doit être une liste.")
 		return
@@ -125,7 +161,7 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 		if not (effect is Dictionary):
 			errors.append("%s : objet attendu." % prefix)
 			continue
-		if not D.is_choice(D.EFFECT_TIMING_CHOICES, effect.get("timing", "")):
+		if not D.is_choice(allowed_timings, effect.get("timing", "")):
 			errors.append("%s : moment d'application (timing) invalide : %s." % [prefix, str(effect.get("timing", ""))])
 		if allow_target and not D.is_choice(D.PASSIVE_EFFECT_TARGET_CHOICES, effect.get("target", "self")):
 			errors.append("%s : cible d'effet invalide : %s." % [prefix, str(effect.get("target", ""))])
@@ -137,10 +173,9 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 			"damage":
 				if not _int_in(effect.get("power", 0), 1, 9999):
 					errors.append("%s : la puissance de dégâts doit être un entier entre 1 et 9999." % prefix)
-				if not D.is_choice(D.SCALING_STAT_CHOICES, effect.get("scaling_stat", "none")):
-					errors.append("%s : statistique d'échelle invalide : %s." % [prefix, str(effect.get("scaling_stat", ""))])
-				if not D.is_choice(D.DAMAGE_TYPE_CHOICES, effect.get("damage_type", "elemental")):
+				if not D.is_choice(D.DAMAGE_TYPE_CHOICES, effect.get("damage_type", "physical")):
 					errors.append("%s : type de dégâts invalide : %s." % [prefix, str(effect.get("damage_type", ""))])
+				_validate_ratios(effect.get("ratios", null), prefix, errors)
 				if not _is_bool(effect.get("crit_allowed", true)):
 					errors.append("%s : crit_allowed doit être un booléen." % prefix)
 				if not _int_in(effect.get("hits", 1), 1, 10):
@@ -148,11 +183,13 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 			"heal":
 				if not _int_in(effect.get("power", 0), 1, 9999):
 					errors.append("%s : la puissance de soin doit être un entier entre 1 et 9999." % prefix)
-				if not D.is_choice(D.SCALING_STAT_CHOICES, effect.get("scaling_stat", "none")):
-					errors.append("%s : statistique d'échelle invalide : %s." % [prefix, str(effect.get("scaling_stat", ""))])
+				_validate_ratios(effect.get("ratios", null), prefix, errors)
 			"status":
-				if _text(effect.get("status_id", "")) == "":
+				var status_id := _text(effect.get("status_id", ""))
+				if status_id == "":
 					errors.append("%s : identifiant de statut obligatoire." % prefix)
+				elif pack != null and not pack.has_content(D.TYPE_STATUS, status_id):
+					errors.append("%s : statut introuvable : %s." % [prefix, status_id])
 				if not _int_in(effect.get("duration", 1), 1, 20):
 					errors.append("%s : la durée du statut doit être un entier entre 1 et 20." % prefix)
 				if not _int_in(effect.get("chance", 100), 0, 100):
@@ -167,12 +204,11 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 			"shield":
 				if not _int_in(effect.get("power", 0), 1, 9999):
 					errors.append("%s : la puissance du bouclier doit être un entier entre 1 et 9999." % prefix)
-				if not D.is_choice(D.SCALING_STAT_CHOICES, effect.get("scaling_stat", "defense")):
-					errors.append("%s : statistique d'échelle invalide : %s." % [prefix, str(effect.get("scaling_stat", ""))])
+				_validate_ratios(effect.get("ratios", null), prefix, errors)
 				if not _int_in(effect.get("duration", 2), 1, 20):
 					errors.append("%s : la durée du bouclier doit être un entier entre 1 et 20." % prefix)
 			"buff", "debuff":
-				if not D.is_choice(D.FEAT_STAT_CHOICES, effect.get("stat", "")):
+				if not D.is_choice(D.STAT_CHOICES, effect.get("stat", "")):
 					errors.append("%s : statistique invalide : %s." % [prefix, str(effect.get("stat", ""))])
 				if not _is_number(effect.get("modifier", 0.0)) or is_zero_approx(float(effect.get("modifier", 0.0))):
 					errors.append("%s : le modificateur doit être un nombre non nul." % prefix)
@@ -194,8 +230,6 @@ static func validate_ability(data: Dictionary, pack: VoxelContentPack, _id: Stri
 	var errors: Array = []
 	if _text(data.get("name", "")) == "":
 		errors.append("Le nom est obligatoire.")
-	if not D.is_choice(D.ELEMENT_CHOICES, data.get("element", "")):
-		errors.append("Élément invalide : %s." % str(data.get("element", "")))
 	if not D.is_choice(D.TARGET_TYPE_CHOICES, data.get("target_type", "")):
 		errors.append("Type de ciblage invalide : %s." % str(data.get("target_type", "")))
 	var range_shape := _text(data.get("range_shape", data.get("pattern", "single")))
@@ -219,7 +253,7 @@ static func validate_ability(data: Dictionary, pack: VoxelContentPack, _id: Stri
 		errors.append("La zone d'effet requiert un rayon/taille d'au moins 1.")
 	if not _int_in(data.get("cooldown", 0), 0, 20):
 		errors.append("Le cooldown doit être un entier entre 0 et 20.")
-	_validate_effects(_ability_effects(data), errors, true)
+	_validate_effects(_ability_effects(data), errors, true, false, D.EFFECT_TIMING_CHOICES, pack)
 	return errors
 
 
@@ -229,7 +263,57 @@ static func validate_passive(data: Dictionary, pack: VoxelContentPack, _id: Stri
 		errors.append("Le nom est obligatoire.")
 	if not _int_in(data.get("cooldown", 0), 0, 20):
 		errors.append("Le cooldown doit être un entier entre 0 et 20.")
-	_validate_effects(data.get("effects", []), errors, true, true)
+	_validate_effects(data.get("effects", []), errors, true, true, D.EFFECT_TIMING_CHOICES, pack)
+	return errors
+
+
+# ---------------------------------------------------------------------------
+# Status (new editable content type)
+# ---------------------------------------------------------------------------
+
+static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
+	var errors: Array = []
+	var names = data.get("names", null)
+	if not (names is Dictionary):
+		errors.append("Le champ names doit être un objet {fr, en}.")
+	else:
+		if _text((names as Dictionary).get("fr", "")) == "":
+			errors.append("Le nom FR est obligatoire.")
+		if _text((names as Dictionary).get("en", "")) == "":
+			errors.append("Le nom EN est obligatoire.")
+	var descriptions = data.get("descriptions", {})
+	if descriptions != null and not (descriptions is Dictionary):
+		errors.append("Le champ descriptions doit être un objet {fr, en}.")
+	elif descriptions is Dictionary:
+		for locale in ["fr", "en"]:
+			if (descriptions as Dictionary).has(locale) and not ((descriptions as Dictionary).get(locale) is String):
+				errors.append("La description %s doit être un texte." % locale.to_upper())
+	if not _int_in(data.get("default_duration", 2), 1, 20):
+		errors.append("La durée par défaut doit être un entier entre 1 et 20.")
+	if not D.is_choice(D.STATUS_STACKING_CHOICES, data.get("stacking", "")):
+		errors.append("Mode d'empilement invalide : %s." % str(data.get("stacking", "")))
+	if not _int_in(data.get("max_stacks", 1), 1, 10):
+		errors.append("Le nombre maximal d'empilements doit être un entier entre 1 et 10.")
+	if not D.is_choice(D.STATUS_TICK_PHASE_CHOICES, data.get("tick_phase", "")):
+		errors.append("Phase de tick invalide : %s." % str(data.get("tick_phase", "")))
+	if not _is_bool(data.get("cleansable", true)):
+		errors.append("Le champ cleansable doit être un booléen.")
+	if data.has("color") and not _is_color(data.get("color", [])):
+		errors.append("La couleur doit être une couleur RGBA.")
+	if data.has("icon") and not (data.get("icon") is String):
+		errors.append("L'icône doit être un texte.")
+	var restrictions = data.get("restrictions", {})
+	if not (restrictions is Dictionary):
+		errors.append("Le champ restrictions doit être un objet de drapeaux booléens.")
+	else:
+		var known_flags := D.choice_ids(D.STATUS_RESTRICTION_CHOICES)
+		for flag_variant in (restrictions as Dictionary).keys():
+			var flag := str(flag_variant)
+			if not known_flags.has(flag):
+				errors.append("Restriction inconnue : %s." % flag)
+			elif not _is_bool((restrictions as Dictionary).get(flag_variant, false)):
+				errors.append("La restriction %s doit être un booléen." % flag)
+	_validate_effects(data.get("effects", []), errors, false, false, D.STATUS_EFFECT_TIMING_CHOICES, pack)
 	return errors
 
 
@@ -325,6 +409,8 @@ static func _validate_capture_conditions(conditions, pack: VoxelContentPack, err
 			"has_status":
 				if value == "":
 					errors.append("Condition de capture %d : identifiant de statut obligatoire." % (index + 1))
+				elif pack != null and not pack.has_content(D.TYPE_STATUS, value):
+					errors.append("Condition de capture %d : statut introuvable : %s." % [index + 1, value])
 			"survived_turns":
 				var turns := _int_text(value)
 				if turns < 1 or turns > 20:
@@ -333,9 +419,9 @@ static func _validate_capture_conditions(conditions, pack: VoxelContentPack, err
 				var count := _int_text(value)
 				if count < 0 or count > 8:
 					errors.append("Condition de capture %d : nombre attendu entre 0 et 8." % (index + 1))
-			"damaged_by_element":
-				if not D.is_choice(D.ELEMENT_CHOICES, value):
-					errors.append("Condition de capture %d : élément invalide « %s »." % [index + 1, value])
+			"damaged_by_damage_type":
+				if not D.is_choice(D.DAMAGE_TYPE_CHOICES, value):
+					errors.append("Condition de capture %d : type de dégâts invalide « %s »." % [index + 1, value])
 			"used_ability":
 				if value == "" or not pack.has_content(D.TYPE_ABILITY, value):
 					errors.append("Condition de capture %d : attaque introuvable : %s." % [index + 1, value])
@@ -423,7 +509,7 @@ static func _validate_feat_rewards(rewards, pack: VoxelContentPack, species_id: 
 				seen_passives[passive_id] = true
 			"stat":
 				var stat_id := _text(reward.get("stat", ""))
-				if not D.is_choice(D.FEAT_STAT_CHOICES, stat_id):
+				if not D.is_choice(D.STAT_CHOICES, stat_id):
 					errors.append("%s : statistique invalide : %s." % [reward_prefix, stat_id])
 				elif seen_stats.has(stat_id):
 					errors.append("%s : statistique en double : %s." % [reward_prefix, stat_id])
@@ -562,8 +648,6 @@ static func validate_species(data: Dictionary, pack: VoxelContentPack, id: Strin
 		errors.append("Le nom est obligatoire.")
 	if _text(data.get("base_form", "")) == "":
 		errors.append("Le nom de la forme de base est obligatoire.")
-	if not D.is_choice(D.ELEMENT_CHOICES, data.get("element", "")):
-		errors.append("Élément invalide : %s." % str(data.get("element", "")))
 	if not D.is_choice(D.ROLE_CHOICES, data.get("role", "")):
 		errors.append("Rôle invalide : %s." % str(data.get("role", "")))
 	if not _int_in(data.get("rarity", 1), 1, 5):
@@ -584,12 +668,16 @@ static func validate_species(data: Dictionary, pack: VoxelContentPack, id: Strin
 		errors.append("Les MP de base doivent être un entier entre 0 et 20.")
 	if not _float_in(data.get("readiness_seconds", 1.0), 0.5, 999.0):
 		errors.append("Le temps de readiness doit être entre 0.5 et 999 secondes.")
-	if not _int_in(data.get("attack", 0), 0, 999):
-		errors.append("L'attaque de base doit être un entier entre 0 et 999.")
+	if not _int_in(data.get("force", 0), 0, 999):
+		errors.append("La Force de base doit être un entier entre 0 et 999.")
+	if not _int_in(data.get("puissance", 0), 0, 999):
+		errors.append("La Puissance de base doit être un entier entre 0 et 999.")
 	if not _int_in(data.get("defense", 0), 0, 999):
-		errors.append("La défense de base doit être un entier entre 0 et 999.")
-	if not _float_in(data.get("crit_chance", 0.0), 0.0, 1.0):
-		errors.append("La chance de critique doit être entre 0 et 1.")
+		errors.append("La Défense de base doit être un entier entre 0 et 999.")
+	if not _int_in(data.get("resistance", 0), 0, 999):
+		errors.append("La Résistance de base doit être un entier entre 0 et 999.")
+	if not _float_in(data.get("crit_chance", 0.0), 0.0, 100.0):
+		errors.append("La chance de critique doit être entre 0 et 100 %.")
 	var base_ability := _text(data.get("base_ability", ""))
 	if base_ability == "":
 		errors.append("L'attaque de base est obligatoire.")
@@ -649,9 +737,11 @@ static func validate_creature(data: Dictionary, pack: VoxelContentPack, _id: Str
 					else:
 						selected_form_tiers[tier] = node_id
 			seen[node_id] = true
-	for field in ["mod_hp", "mod_attack", "mod_defense"]:
+	for field in ["mod_hp", "mod_force", "mod_puissance", "mod_defense", "mod_resistance"]:
 		if not _int_in(data.get(field, 0), -999, 999):
 			errors.append("%s doit être un entier entre -999 et 999." % field)
+	if not _float_in(data.get("mod_crit_chance", 0.0), -100.0, 100.0):
+		errors.append("mod_crit_chance doit être entre -100 et 100.")
 	if not _int_in(data.get("mod_ap", 0), -5, 5):
 		errors.append("mod_ap doit être un entier entre -5 et 5.")
 	if not _int_in(data.get("mod_mp", 0), -10, 10):

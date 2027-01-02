@@ -2,6 +2,42 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.2.0] — 2027-01-02
+
+- **Content model refonte (spec chapter 4 / 9.2)** — starting page-by-page creator review with
+  the **Attaques** page:
+  - **Elements removed** everywhere (`ability.element`, `species.element`, element choices,
+    capture `damaged_by_element` → **`damaged_by_damage_type`** `physical`/`magical`, element
+    labels in descriptions, seeds, previews, tests).
+  - **New stats**: `force` (Force, physical offense), `puissance` (Puissance, magical
+    offense), `defense` (Défense, physical mitigation), `resistance` (Résistance, magical
+    mitigation); `crit_chance` stored as 0–100 %. Applied to species, creature modifiers
+    (`mod_force`, `mod_puissance`, `mod_defense`, `mod_resistance`, `mod_crit_chance`),
+    Feat Board stat rewards, buff/debuff stats, generated descriptions, previews, seeds,
+    validators and builders.
+  - **Damage/heal/shield effects**: `damage_type` is `physical` or `magical` only; base
+    `power` + multiple **`ratios`** `{stat, ratio %}` on Force/Puissance replace the single
+    `scaling_stat`; damage keeps `crit_allowed` and `hits` (1–10). The effects editor exposes
+    a Physique/Magique dropdown, base power labels, and a multi-row Ratios editor
+    (add stat/value/remove, max one ratio per stat, 0–999 %). Legacy single-kind ability
+    fields migrate automatically (attack scaling → 100 % Force, elemental/true → magical).
+  - **Statuts content type & page** (`status` / `statuses/`, Combat group): FR/EN
+    `names`/`descriptions` (new `localized` field type), default duration, stacking
+    (refresh/stack/independent), max stacks, tick phase, cleansable, optional color/icon,
+    declarative effects with status timings (`on_apply`, turn/damage/attack/heal/KO…) and
+    `restrictions` boolean flags (`prevents_move`, `prevents_action`, new `flags` field
+    type). Status effects and capture `has_status` reference existing statuses; generated
+    descriptions use authored FR/EN status labels. The 4 existing statuses (`burn`, `guard`,
+    `rooted`, `chilled`) are seeded as editable content.
+  - **Attaques page**: no element/identity section (Ciblage in Général), status effect uses a
+    dropdown of existing statuses, automatic FR/EN descriptions cover ratios, physical/magical
+    types and status names.
+  - **Species/Créatures pages & previews** updated to the new stats, percent crit chance,
+    `damaged_by_damage_type` and status labels.
+- Tests: content **138**, creator **354** → **492 assertions** green. Starter pack manifest
+  **1.3.0**. Fresh v12 screenshots (`docs/screenshots/vaylora_creator_v12/`, incl. Attaques
+  ratios and Statuts page).
+
 ## [0.1.9] — 2027-01-02
 
 - **Simplified content creation menus (private authoring tool)**:

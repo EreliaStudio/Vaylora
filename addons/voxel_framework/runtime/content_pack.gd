@@ -1456,8 +1456,8 @@ func _validate_voxel_slots(def: Dictionary) -> Array:
 			errors.append("slot %s : animation doit être un objet." % str(slot_name))
 			continue
 		var frame_count := _as_int(anim.get("frame_count", 0))
-		if frame_count < 2:
-			errors.append("slot %s : animation.frame_count doit être un entier >= 2." % str(slot_name))
+		if frame_count < 1:
+			errors.append("slot %s : animation.frame_count doit être un entier >= 1." % str(slot_name))
 			continue
 		var has_ms: bool = anim.has("duration_ms")
 		var has_sec: bool = anim.has("duration")

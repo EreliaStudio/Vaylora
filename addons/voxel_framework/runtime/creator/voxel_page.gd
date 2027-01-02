@@ -70,7 +70,6 @@ var _slots_box: VBoxContainer
 var _atlas_grid: AtlasGrid
 var _atlas_info: Label
 var _slot_tile_spin: SpinBox
-var _slot_anim_check: CheckBox
 var _slot_frame_count_spin: SpinBox
 var _slot_duration_spin: SpinBox
 var _slot_stride_spin: SpinBox
@@ -267,16 +266,11 @@ func _build() -> void:
 	tile_row.add_child(_slot_tile_spin)
 	props.add_child(tile_row)
 	_slot_controls.append(_slot_tile_spin)
-	_slot_anim_check = CheckBox.new()
-	_slot_anim_check.text = "Animation flipbook"
-	_slot_anim_check.toggled.connect(_on_slot_animation_toggled)
-	props.add_child(_slot_anim_check)
-	_slot_controls.append(_slot_anim_check)
 	var frames_row := Ui.hbox(6)
 	var frames_lbl := Ui.muted("Frames")
 	frames_lbl.custom_minimum_size.x = 88
 	frames_row.add_child(frames_lbl)
-	_slot_frame_count_spin = Ui.spin(2, 1024, 1, 2, 0)
+	_slot_frame_count_spin = _positive_spin(Ui.spin(1, 1024, 1, 1, 0))
 	_slot_frame_count_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slot_frame_count_spin.value_changed.connect(func(_v): _on_slot_animation_changed())
 	frames_row.add_child(_slot_frame_count_spin)
@@ -284,7 +278,7 @@ func _build() -> void:
 	var stride_lbl := Ui.muted("Pas")
 	stride_lbl.custom_minimum_size.x = 36
 	frames_row.add_child(stride_lbl)
-	_slot_stride_spin = Ui.spin(1, 256, 1, 1, 0)
+	_slot_stride_spin = _positive_spin(Ui.spin(1, 256, 1, 1, 0))
 	_slot_stride_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slot_stride_spin.value_changed.connect(func(_v): _on_slot_animation_changed())
 	frames_row.add_child(_slot_stride_spin)
@@ -294,7 +288,7 @@ func _build() -> void:
 	var dur_lbl := Ui.muted("Durée (ms)")
 	dur_lbl.custom_minimum_size.x = 88
 	duration_row.add_child(dur_lbl)
-	_slot_duration_spin = Ui.spin(1.0, 600000.0, 1.0, 800.0, 1)
+	_slot_duration_spin = _positive_spin(Ui.spin(1.0, 600000.0, 1.0, 800.0, 1))
 	_slot_duration_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slot_duration_spin.value_changed.connect(func(_v): _on_slot_animation_changed())
 	duration_row.add_child(_slot_duration_spin)
@@ -568,12 +562,27 @@ func _selected_slot_config() -> Dictionary:
 	return slots[_selected_slot]
 
 
-func _set_slot_controls_enabled(enabled: bool, has_animation: bool = false) -> void:
+func _positive_spin(spin: SpinBox) -> SpinBox:
+	var edit := spin.get_line_edit()
+	edit.text_changed.connect(func(text: String) -> void:
+		var clean := text.strip_edges()
+		if clean == "" or clean == "." or clean == ",":
+			return
+		if not clean.begins_with("-") and not clean.is_valid_float():
+			return
+		if clean.begins_with("-") or clean.to_float() < spin.min_value:
+			var replacement := str(int(spin.min_value))
+			edit.text = replacement
+			edit.caret_column = replacement.length()
+	)
+	return spin
+
+
+func _set_slot_controls_enabled(enabled: bool) -> void:
 	_slot_tile_spin.editable = enabled
-	_slot_anim_check.disabled = not enabled
-	_slot_frame_count_spin.editable = enabled and has_animation
-	_slot_duration_spin.editable = enabled and has_animation
-	_slot_stride_spin.editable = enabled and has_animation
+	_slot_frame_count_spin.editable = enabled
+	_slot_duration_spin.editable = enabled
+	_slot_stride_spin.editable = enabled
 
 
 func _sync_slot_controls() -> void:
@@ -587,18 +596,17 @@ func _sync_slot_controls() -> void:
 	_atlas_grid.selected_index = tile
 	_slot_tile_spin.set_value_no_signal(float(tile))
 	var anim = cfg.get("animation", null)
-	var has_anim := anim is Dictionary
-	_slot_anim_check.set_pressed_no_signal(has_anim)
-	_set_slot_controls_enabled(true, has_anim)
-	if has_anim:
-		var animation: Dictionary = anim
-		_slot_frame_count_spin.set_value_no_signal(float(int(animation.get("frame_count", 2))))
-		var duration_ms := float(animation.get("duration_ms", 0.0))
-		if duration_ms <= 0.0:
-			duration_ms = float(animation.get("duration", 0.8)) * 1000.0
-		_slot_duration_spin.set_value_no_signal(maxf(1.0, duration_ms))
-		var stride := int(animation.get("frame_stride", 1))
-		_slot_stride_spin.set_value_no_signal(float(maxi(1, stride)))
+	var animation: Dictionary = anim if anim is Dictionary else {}
+	_set_slot_controls_enabled(true)
+	_slot_frame_count_spin.set_value_no_signal(float(maxi(1, int(animation.get("frame_count", 1)))))
+	var duration_ms := float(animation.get("duration_ms", 0.0))
+	if duration_ms <= 0.0 and animation.has("duration"):
+		duration_ms = float(animation.get("duration", 0.8)) * 1000.0
+	if duration_ms <= 0.0:
+		duration_ms = 800.0
+	_slot_duration_spin.set_value_no_signal(maxf(1.0, duration_ms))
+	var stride := int(animation.get("frame_stride", 1))
+	_slot_stride_spin.set_value_no_signal(float(maxi(1, stride)))
 	_updating = false
 
 
@@ -616,7 +624,11 @@ func _rebuild_slots() -> void:
 		var cfg: Dictionary = slots[slot]
 		var suffix := ""
 		if cfg.has("animation") and cfg["animation"] is Dictionary:
-			suffix = " · anim %d×%dms" % [int((cfg["animation"] as Dictionary).get("frame_count", 2)), int((cfg["animation"] as Dictionary).get("duration_ms", 800))]
+			var animation: Dictionary = cfg["animation"]
+			var duration_ms := float(animation.get("duration_ms", 0.0))
+			if duration_ms <= 0.0:
+				duration_ms = float(animation.get("duration", 0.8)) * 1000.0
+			suffix = " · anim %d×%dms" % [maxi(1, int(animation.get("frame_count", 1))), int(duration_ms)]
 		var text := "%s  →  tuile %d%s" % [slot, int(cfg.get("tile", 0)), suffix]
 		var btn := Ui.list_button(text, slot == _selected_slot, func():
 			_selected_slot = slot
@@ -652,29 +664,18 @@ func _on_slot_tile_changed(value: int) -> void:
 	_commit_slot()
 
 
-func _on_slot_animation_toggled(pressed: bool) -> void:
+func _on_slot_animation_changed() -> void:
 	if _updating:
 		return
 	var cfg := _selected_slot_config()
 	if cfg.is_empty():
 		return
-	if pressed:
-		cfg["animation"] = {"frame_count": maxi(2, int(_slot_frame_count_spin.value)), "duration_ms": maxf(1.0, float(_slot_duration_spin.value)), "frame_stride": 1}
-	else:
-		cfg.erase("animation")
-	_commit_slot()
-
-
-func _on_slot_animation_changed() -> void:
-	if _updating:
-		return
-	var cfg := _selected_slot_config()
-	if cfg.is_empty() or not cfg.has("animation"):
-		return
-	var animation: Dictionary = cfg["animation"]
-	animation["frame_count"] = maxi(2, int(_slot_frame_count_spin.value))
+	var animation: Dictionary = cfg.get("animation", {}) if cfg.get("animation", {}) is Dictionary else {}
+	animation["frame_count"] = maxi(1, int(_slot_frame_count_spin.value))
 	animation["duration_ms"] = maxf(1.0, float(_slot_duration_spin.value))
 	animation["frame_stride"] = maxi(1, int(_slot_stride_spin.value))
+	animation.erase("duration")
+	cfg["animation"] = animation
 	_commit_slot()
 
 

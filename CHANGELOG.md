@@ -2,6 +2,16 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.3] — 2027-01-02
+
+- **Voxel slots**: removed the **Animation flipbook** checkbox; **Frames** (default 1),
+  **Pas** and **Durée (ms)** are always visible and editable, single-frame slots are valid
+  animations, and numeric input <= 0 is rejected/clamped to 1. Synced from GVF **v0.52.4**
+  (commit `b34783f`).
+- Tests: content **160**, creator **391** → **551 assertions** green. Captures:
+  `docs/screenshots/vaylora_creator_v33/` (`01_voxel_animation.png`,
+  `01b_voxel_animation_reglages.png`).
+
 ## [0.11.2] — 2027-01-02
 
 - **Creator cleanup**:

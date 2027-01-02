@@ -46,6 +46,19 @@ static func _int_text(value: String) -> int:
 	return clean.to_int()
 
 
+static func _valid_translation_key(value) -> bool:
+	return value is String and VayloraTranslations.looks_like_key(value)
+
+
+static func _validate_optional_key(value, label: String, errors: Array) -> void:
+	if value == null or not (value is String):
+		errors.append("%s invalide." % label)
+		return
+	var text := (value as String).strip_edges()
+	if text != "" and not VayloraTranslations.looks_like_key(text):
+		errors.append("%s invalide : %s (minuscules, chiffres, points et _ attendus)." % [label, text])
+
+
 static func _validate_effect_duration(effect: Dictionary, prefix: String, label: String, fallback: float, errors: Array) -> void:
 	var unit_raw = effect.get("duration_unit", "turns")
 	if not D.is_choice(D.STATUS_DURATION_UNIT_CHOICES, unit_raw):
@@ -237,8 +250,8 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 
 static func validate_ability(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
 	if not D.is_choice(D.TARGET_TYPE_CHOICES, data.get("target_type", "")):
 		errors.append("Type de ciblage invalide : %s." % str(data.get("target_type", "")))
 	if not _int_in(data.get("precision", 10), 0, 999):
@@ -276,22 +289,10 @@ static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: Strin
 	if not D.is_choice(D.TRAIT_KIND_CHOICES, kind_raw):
 		errors.append("Type invalide : %s." % str(kind_raw))
 	var kind := D.trait_kind(data)
-	var names = data.get("names", null)
-	if not (names is Dictionary):
-		errors.append("Le champ names doit être un objet {fr, en}.")
-	else:
-		if _text((names as Dictionary).get("fr", "")) == "":
-			errors.append("Le nom FR est obligatoire.")
-		if _text((names as Dictionary).get("en", "")) == "":
-			errors.append("Le nom EN est obligatoire.")
-	var descriptions = data.get("descriptions", {})
-	if descriptions != null and not (descriptions is Dictionary):
-		errors.append("Le champ descriptions doit être un objet {fr, en}.")
-	elif descriptions is Dictionary:
-		for locale in ["fr", "en"]:
-			if (descriptions as Dictionary).has(locale) and not ((descriptions as Dictionary).get(locale) is String):
-				errors.append("La description %s doit être un texte." % locale.to_upper())
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
 	if kind == D.TRAIT_KIND_STATUS:
+		_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 		var status_duration_unit = data.get("duration_unit", "turns")
 		if not D.is_choice(D.STATUS_DURATION_UNIT_CHOICES, status_duration_unit):
 			errors.append("Unité de durée invalide : %s." % str(status_duration_unit))
@@ -335,8 +336,9 @@ static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: Strin
 
 static func validate_ai_profile(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
+	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 	var option_fields := [
 		["archetype", D.AI_ARCHETYPE_CHOICES, "Archétype"],
 		["target_policy", D.AI_TARGET_CHOICES, "Politique de ciblage"],
@@ -476,7 +478,7 @@ static func _feat_rewards_from_node(node: Dictionary, kind: String) -> Array:
 			if ability_id != "":
 				legacy.append({"type": "ability", "ability": ability_id})
 		"passive":
-			var passive_text := _text(node.get("description", ""))
+			var passive_text := _text(node.get("description_key", ""))
 			if passive_text != "":
 				legacy.append({"type": "passive", "passive": passive_text})
 		"stat":
@@ -586,8 +588,9 @@ static func _validate_feat_nodes(nodes, pack: VoxelContentPack, species_id: Stri
 		var circle := int(node.get("circle", 0)) if circle_ok else 0
 		if circle_ok and circle == 0:
 			has_circle_zero = true
-		if _text(node.get("name", "")) == "":
-			errors.append("%s : nom obligatoire." % prefix)
+		if not _valid_translation_key(node.get("name_key", "")):
+			errors.append("%s : clé de nom obligatoire et valide." % prefix)
+		_validate_optional_key(node.get("description_key", ""), "%s : clé de description" % prefix, errors)
 		var kind := D.normalize_feat_kind(_text(node.get("kind", "")))
 		if not D.is_choice(D.FEAT_KIND_CHOICES, kind):
 			errors.append("%s : type de nœud invalide : %s." % [prefix, _text(node.get("kind", ""))])
@@ -661,10 +664,11 @@ static func _feat_cycle_visit(node_id: String, dependency_map: Dictionary, state
 
 static func validate_species(data: Dictionary, pack: VoxelContentPack, id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
-	if _text(data.get("base_form", "")) == "":
-		errors.append("Le nom de la forme de base est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
+	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
+	if not _valid_translation_key(data.get("base_form_key", "")):
+		errors.append("La clé de nom de la forme de base est obligatoire et valide.")
 	if not D.is_choice(D.ROLE_CHOICES, data.get("role", "")):
 		errors.append("Rôle invalide : %s." % str(data.get("role", "")))
 	if not _int_in(data.get("rarity", 1), 1, 5):
@@ -715,8 +719,9 @@ static func validate_species(data: Dictionary, pack: VoxelContentPack, id: Strin
 
 static func validate_creature(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
+	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 	var species_id := _text(data.get("species", ""))
 	if species_id == "":
 		errors.append("L'espèce est obligatoire.")
@@ -782,13 +787,16 @@ static func validate_creature(data: Dictionary, pack: VoxelContentPack, _id: Str
 
 static func validate_encounter(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
+	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
+	_validate_optional_key(data.get("trainer_name_key", ""), "La clé de nom du dresseur", errors)
+	_validate_optional_key(data.get("intro_text_key", ""), "La clé de texte d'introduction", errors)
 	var kind := _text(data.get("kind", ""))
 	if not D.is_choice(D.ENCOUNTER_KIND_CHOICES, kind):
 		errors.append("Type de combat invalide : %s." % kind)
-	if kind != "wild" and _text(data.get("trainer_name", "")) == "":
-		errors.append("Le nom du dresseur / champion est obligatoire pour ce type de combat.")
+	if kind != "wild" and not _valid_translation_key(data.get("trainer_name_key", "")):
+		errors.append("La clé de nom du dresseur / champion est obligatoire pour ce type de combat.")
 	var arena_id := _text(data.get("arena", ""))
 	if kind == "champion" and arena_id == "":
 		errors.append("Une arène est obligatoire pour un champion.")
@@ -866,8 +874,9 @@ static func _validate_prefab(ref: String, label: String, required: bool, errors:
 
 static func validate_arena(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
+	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 	var town_id := _text(data.get("town", ""))
 	if town_id != "" and not pack.has_content(D.TYPE_TOWN, town_id):
 		errors.append("Ville introuvable : %s." % town_id)
@@ -886,8 +895,8 @@ static func validate_arena(data: Dictionary, pack: VoxelContentPack, _id: String
 	_validate_prefab(_text(data.get("exterior_prefab", "")), "Prefab extérieur", false, errors)
 	if _text(data.get("badge_id", "")) == "":
 		errors.append("L'identifiant du badge est obligatoire.")
-	if _text(data.get("badge_name", "")) == "":
-		errors.append("Le nom du badge est obligatoire.")
+	if not _valid_translation_key(data.get("badge_name_key", "")):
+		errors.append("La clé de nom du badge est obligatoire et valide.")
 	if not _is_color(data.get("theme_color", [1, 1, 1, 1])):
 		errors.append("La couleur de thème doit être une couleur RGBA.")
 	if not _int_in(data.get("order_index", 0), 0, 999):
@@ -897,8 +906,9 @@ static func validate_arena(data: Dictionary, pack: VoxelContentPack, _id: String
 
 static func validate_town(data: Dictionary, pack: VoxelContentPack, id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
+	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 	var biome_id := _text(data.get("biome", ""))
 	if biome_id != "" and not pack.has_content(D.TYPE_BIOME, biome_id):
 		errors.append("Biome introuvable : %s." % biome_id)
@@ -951,8 +961,8 @@ static func _validate_strata(strata, pack: VoxelContentPack, errors: Array) -> v
 		if not (layer is Dictionary):
 			errors.append("%s : objet attendu." % prefix)
 			continue
-		if _text(layer.get("name", "")) == "":
-			errors.append("%s : nom obligatoire." % prefix)
+		if not _valid_translation_key(layer.get("name_key", "")):
+			errors.append("%s : clé de nom obligatoire et valide." % prefix)
 		var voxel_id := _text(layer.get("voxel", ""))
 		if voxel_id == "":
 			errors.append("%s : voxel obligatoire." % prefix)
@@ -1077,8 +1087,9 @@ static func _validate_sub_biome_prefabs(prefabs, pack: VoxelContentPack, prefix:
 
 static func validate_biome(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
+	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 	if not _float_in(data.get("temperature", 0.0), -1.0, 1.0):
 		errors.append("La température doit être entre -1 et 1.")
 	if not _float_in(data.get("humidity", 0.0), 0.0, 1.0):
@@ -1153,8 +1164,9 @@ static func validate_biome(data: Dictionary, pack: VoxelContentPack, _id: String
 		else:
 			seen_sub_ids[sub_id] = true
 			prefix = "Sous-biome %s" % sub_id
-		if _text(sub.get("name", "")) == "":
-			errors.append("%s : nom obligatoire." % prefix)
+		if not _valid_translation_key(sub.get("name_key", "")):
+			errors.append("%s : clé de nom obligatoire et valide." % prefix)
+		_validate_optional_key(sub.get("description_key", ""), "%s : clé de description" % prefix, errors)
 		if not _float_in(sub.get("weight", 1.0), 0.0001, 1000.0):
 			errors.append("%s : le poids doit être > 0 et <= 1000." % prefix)
 		var min_badges_ok := _int_in(sub.get("min_badges", 0), 0, D.MAX_BADGES)
@@ -1238,8 +1250,9 @@ static func _validate_ref_list(values, type_id: String, label: String, pack: Vox
 
 static func validate_region(data: Dictionary, pack: VoxelContentPack, id: String) -> Array:
 	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
+	if not _valid_translation_key(data.get("name_key", "")):
+		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
+	_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 	if not _int_in(data.get("seed", 0), -2147483647, 2147483647):
 		errors.append("La graine doit être un entier.")
 	if not _int_in(data.get("order_index", 0), 0, 999):

@@ -19,6 +19,7 @@ static func install(pack: VoxelContentPack, seed_demo: bool = true) -> bool:
 	ensure_seed_prefabs()
 	if seed_demo and is_content_empty(pack):
 		Seed.seed_demo(pack)
+	VayloraTranslations.prepare_pack(pack)
 	return true
 
 
@@ -32,6 +33,7 @@ static func ensure_types(pack: VoxelContentPack) -> void:
 	for type_id in D.ALL_TYPES:
 		if not pack.has_content_type(type_id):
 			pack.register_content_type(schemas[type_id])
+	VayloraTranslations.prepare_pack(pack)
 
 
 static func is_content_empty(pack: VoxelContentPack) -> bool:
@@ -189,7 +191,7 @@ static func def_name(pack: VoxelContentPack, type_id: String, id: String) -> Str
 	var def := pack.get_content_def(type_id, id) if pack != null else {}
 	if def.is_empty():
 		return id
-	return D.display_name(def, id)
+	return D.display_name(def, id, "fr", pack.translations)
 
 
 ## Wild encounter entries available for a biome at a given badge count, time and weather.

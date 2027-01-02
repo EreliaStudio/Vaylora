@@ -258,7 +258,7 @@ func _draw() -> void:
 		var glyph := str(KIND_GLYPHS.get(kind, "?"))
 		var glyph_size := font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 		draw_string(font, center + Vector2(-glyph_size.x * 0.5, 5.0), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color.lightened(0.35))
-		var node_name := str(node.get("name", node_id))
+		var node_name := VayloraTranslations.display(page.pack if page != null else null, node, node_id)
 		if node_name.length() > 22:
 			node_name = node_name.substr(0, 21) + "…"
 		var label_color := Color("#FFFFFF") if is_selected else Color("#CBD9EC")
@@ -270,7 +270,7 @@ func _draw() -> void:
 	if not selected_node.is_empty():
 		var selected_kind := D.normalize_feat_kind(str(selected_node.get("kind", "ability")))
 		var summary := "%s · %s · cercle %d%s" % [
-			str(selected_node.get("name", selected_id)),
+			VayloraTranslations.display(page.pack if page != null else null, selected_node, selected_id),
 			D.choice_label(D.FEAT_KIND_CHOICES, selected_kind),
 			int(selected_node.get("circle", 0)),
 			(" · tier %d" % int(selected_node.get("tier", 1))) if selected_kind == "form" else "",

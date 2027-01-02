@@ -7,7 +7,7 @@ extends VoxelCreatorSchemaPage
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
-const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description", "localized", "flags", "trait_kind"]
+const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description", "localized", "flags", "trait_kind", "translation_key"]
 
 var _feat_selected_node_id := ""
 var _active_feat_graph = null
@@ -48,6 +48,7 @@ var _entry_duplicate_button: Button = null
 var _entry_delete_button: Button = null
 var _error_banner_panel: PanelContainer = null
 var _error_banner: Label = null
+var _new_key_serial := 0
 
 
 func prepare_pack(p_pack: VoxelContentPack) -> void:
@@ -55,10 +56,24 @@ func prepare_pack(p_pack: VoxelContentPack) -> void:
 	super.prepare_pack(p_pack)
 
 
+func _resolve_config() -> void:
+	super._resolve_config()
+	var has_name_key := false
+	for field_variant in _fields:
+		if field_variant is Dictionary and str((field_variant as Dictionary).get("key", "")) == "name_key":
+			has_name_key = true
+			break
+	if not has_name_key:
+		_fields.push_front({"key": "name_key", "label": "Clé du nom", "type": "translation_key", "default": "", "section": "Général"})
+
+
 func _build_new_defaults() -> Dictionary:
 	var defaults: Dictionary = super._build_new_defaults()
 	if bool(page_config.get("hide_name", false)):
 		defaults.erase("name")
+	for field_variant in _fields:
+		if field_variant is Dictionary and bool((field_variant as Dictionary).get("transient", false)):
+			defaults.erase(str((field_variant as Dictionary).get("key", "")))
 	return defaults
 
 
@@ -589,49 +604,14 @@ func _inspector_scroll() -> ScrollContainer:
 	return null
 
 
-func _auto_description_fallback() -> String:
-	var field := _find_field("description")
-	return str(field.get("default_timing", "on_turn_start" if content_type == D.TYPE_STATUS else "on_hit"))
-
-
-func _auto_description_data_for(data: Dictionary) -> Dictionary:
-	return D.description_data(data.get("effects", []), _auto_description_fallback(), D.localized_status_labels(pack))
-
-
-func _auto_descriptions_for(data: Dictionary) -> Dictionary:
-	return _auto_description_data_for(data).get("descriptions", {})
-
-
 func _auto_description_for(data: Dictionary, locale: String = "") -> String:
 	var code := locale if locale != "" else _description_locale
-	var descriptions := _auto_descriptions_for(data)
-	return str(descriptions.get(code, descriptions.get(D.I18n.DEFAULT_LOCALE, "")))
+	var status_labels: Dictionary = D.localized_status_labels(pack) if pack != null else {}
+	return D.render_description(data, code, true, {}, pack.translations if pack != null else null, status_labels)
 
 
-func _sync_auto_description_data() -> void:
-	if pack == null or _selected_id == "":
-		return
-	var data := pack.get_content_def(content_type, _selected_id)
-	if data.is_empty():
-		return
-	if content_type != D.TYPE_ABILITY and not (content_type == D.TYPE_STATUS and D.trait_kind(data) == D.TRAIT_KIND_PASSIVE):
-		return
-	var description_data := _auto_description_data_for(data)
-	var descriptions: Dictionary = description_data.get("descriptions", {})
-	var formats: Dictionary = description_data.get("formats", {})
-	var params: Dictionary = description_data.get("params", {})
-	var changed := false
-	for key_and_value in [["descriptions", descriptions], ["description_formats", formats], ["description_params", params]]:
-		var existing = data.get(key_and_value[0], null)
-		if not (existing is Dictionary) or existing != key_and_value[1]:
-			data[key_and_value[0]] = key_and_value[1]
-			changed = true
-	var default_text := str(descriptions.get(D.I18n.DEFAULT_LOCALE, ""))
-	if str(data.get("description", "")) != default_text:
-		data["description"] = default_text
-		changed = true
-	if changed:
-		pack.invalidate()
+func _refresh_auto_description_all_entries() -> void:
+	_refresh_all_auto_descriptions()
 
 
 func _refresh_auto_description(entry: Dictionary) -> void:
@@ -665,11 +645,11 @@ func set_auto_description_locale(locale: String) -> bool:
 
 
 func _refresh_props() -> void:
-	_sync_auto_description_data()
 	super._refresh_props()
 	if content_type == D.TYPE_STATUS:
 		_refresh_trait_kind_controls(_field_nodes.get("kind", {}))
 		_apply_hidden_when_rules()
+	_refresh_all_auto_descriptions()
 	_sync_feat_inspector_mode()
 	_refresh_entry_header()
 
@@ -888,7 +868,7 @@ func _build_content_browser() -> PanelContainer:
 
 
 func _display_name(id: String, data: Dictionary) -> String:
-	return D.display_name(data, id)
+	return D.display_name(data, id, "fr", pack.translations if pack != null else null)
 
 
 func _browser_visible_ids() -> Array:
@@ -1106,19 +1086,115 @@ func _reset_browser_filter() -> void:
 		_browser_search.text = ""
 
 
+func _commit_translation_key(key: String, text: String) -> void:
+	if _updating:
+		return
+	var clean := text.strip_edges()
+	_store_field_value(key, clean, false)
+	VayloraTranslations.ensure_key(pack, clean)
+	var entry: Dictionary = _field_nodes.get(key, {})
+	var edit: LineEdit = (entry.get("custom", {}) as Dictionary).get("edit")
+	if edit != null and edit.text != clean:
+		_updating = true
+		edit.text = clean
+		_updating = false
+	_refresh_validation()
+
+
+func _auto_assign_entry_keys(id: String, previous_id: String = "") -> void:
+	if pack == null or id == "":
+		return
+	var data := pack.get_content_def(content_type, id)
+	if data.is_empty():
+		return
+	var new_name_key := VayloraTranslations.auto_key(content_type, id, "name")
+	var old_data: Dictionary = pack.get_content_def(content_type, previous_id) if previous_id != "" and previous_id != id else {}
+	var keys_to_ensure: Array = []
+	if previous_id != "" and previous_id != id:
+		_copy_translation(str(old_data.get("name_key", "")), new_name_key)
+	data.erase("name")
+	data["name_key"] = new_name_key
+	keys_to_ensure.append(new_name_key)
+	var has_description_field := false
+	for field_variant in _fields:
+		if field_variant is Dictionary and str((field_variant as Dictionary).get("key", "")) == "description_key":
+			has_description_field = true
+			break
+	if has_description_field:
+		var new_desc_key := VayloraTranslations.auto_key(content_type, id, "description")
+		if previous_id != "" and previous_id != id:
+			_copy_translation(str(old_data.get("description_key", "")), new_desc_key)
+		data["description_key"] = new_desc_key
+		keys_to_ensure.append(new_desc_key)
+	# Kind-specific default translation keys for new/duplicated entries.
+	if content_type == D.TYPE_SPECIES:
+		if not VayloraTranslations.looks_like_key(str(data.get("base_form_key", ""))):
+			data["base_form_key"] = "content.species.%s.base_form" % id
+			keys_to_ensure.append(str(data["base_form_key"]))
+		for node_variant in data.get("feat_nodes", []):
+			if not (node_variant is Dictionary):
+				continue
+			var node: Dictionary = node_variant
+			var nid := str(node.get("id", ""))
+			if nid == "":
+				continue
+			if not VayloraTranslations.looks_like_key(str(node.get("name_key", ""))):
+				node["name_key"] = "content.species.%s.feat.%s.name" % [id, nid]
+				keys_to_ensure.append(str(node["name_key"]))
+			if not VayloraTranslations.looks_like_key(str(node.get("description_key", ""))):
+				node["description_key"] = "content.species.%s.feat.%s.description" % [id, nid]
+				keys_to_ensure.append(str(node["description_key"]))
+	if content_type == D.TYPE_BIOME:
+		for i in (data.get("strata", []) as Array).size():
+			var layer = data["strata"][i]
+			if layer is Dictionary and not VayloraTranslations.looks_like_key(str((layer as Dictionary).get("name_key", ""))):
+				(layer as Dictionary)["name_key"] = "content.biome.%s.stratum.%d.name" % [id, i]
+				keys_to_ensure.append(str((layer as Dictionary)["name_key"]))
+		for sub_variant in data.get("sub_biomes", []):
+			if not (sub_variant is Dictionary):
+				continue
+			var sub: Dictionary = sub_variant
+			var sid := str(sub.get("id", "sub_biome"))
+			if not VayloraTranslations.looks_like_key(str(sub.get("name_key", ""))):
+				sub["name_key"] = "content.biome.%s.sub_biome.%s.name" % [id, sid]
+				keys_to_ensure.append(str(sub["name_key"]))
+			if not VayloraTranslations.looks_like_key(str(sub.get("description_key", ""))):
+				sub["description_key"] = "content.biome.%s.sub_biome.%s.description" % [id, sid]
+				keys_to_ensure.append(str(sub["description_key"]))
+	if content_type == D.TYPE_ARENA and not VayloraTranslations.looks_like_key(str(data.get("badge_name_key", ""))):
+		data["badge_name_key"] = "content.arena.%s.badge_name" % id
+		keys_to_ensure.append(str(data["badge_name_key"]))
+	if content_type == D.TYPE_ENCOUNTER and str(data.get("kind", "wild")) != "wild" and not VayloraTranslations.looks_like_key(str(data.get("trainer_name_key", ""))):
+		data["trainer_name_key"] = "content.encounter.%s.trainer_name" % id
+		keys_to_ensure.append(str(data["trainer_name_key"]))
+	VayloraTranslations.ensure_keys(pack, keys_to_ensure)
+	pack.invalidate()
+
+
+func _copy_translation(old_key: String, new_key: String) -> void:
+	if pack == null or pack.translations == null or old_key == "" or new_key == "" or old_key == new_key:
+		return
+	for locale in pack.translations.locale_ids():
+		var text := pack.translations.get_text(old_key, str(locale))
+		if text.strip_edges() != "":
+			pack.translations.set_translation(new_key, str(locale), text)
+
+
 func _on_new() -> void:
 	_reset_browser_filter()
 	super._on_new()
-	if bool(page_config.get("hide_name", false)) and pack != null and _selected_id != "":
-		var created := pack.get_content_def(content_type, _selected_id)
-		if created.has("name"):
-			created.erase("name")
-			pack.invalidate()
+	if pack != null and _selected_id != "":
+		_auto_assign_entry_keys(_selected_id)
+		refresh()
 
 
 func _on_duplicate() -> void:
 	_reset_browser_filter()
+	var previous_id := _selected_id
 	super._on_duplicate()
+	if pack != null and _selected_id != "" and _selected_id != previous_id:
+		_auto_assign_entry_keys(_selected_id, previous_id)
+		refresh()
 
 
 func _browser_step(delta: int) -> void:
@@ -1172,6 +1248,8 @@ func _default_for_field(field: Dictionary) -> Variant:
 			return flags
 		"trait_kind":
 			return D.normalize_trait_kind(field.get("default", D.TRAIT_KIND_STATUS))
+		"translation_key":
+			return str(field.get("default", ""))
 	return super._default_for_field(field)
 
 
@@ -1225,6 +1303,28 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 				"locale_option": locale_option,
 			}
 			return auto_box
+		"translation_key":
+			var key_row := Ui.hbox(4)
+			key_row.name = "TranslationKeyRow_%s" % key
+			key_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var key_edit := Ui.line_edit("", str(field.get("placeholder", "ex. content.ability.ember_spit.name")))
+			key_edit.name = "TranslationKey_%s" % key
+			key_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			key_edit.tooltip_text = "Clé de traduction (ajoutée automatiquement dans locales/fr.json et en.json)"
+			key_edit.text_changed.connect(func(text: String) -> void:
+				if _updating:
+					return
+				_store_field_value(key, text, false)
+			)
+			key_edit.text_submitted.connect(func(text: String) -> void:
+				_commit_translation_key(key, text)
+			)
+			key_edit.focus_exited.connect(func() -> void:
+				_commit_translation_key(key, key_edit.text)
+			)
+			key_row.add_child(key_edit)
+			entry["custom"] = {"type": "translation_key", "root": key_row, "edit": key_edit}
+			return key_row
 		"trait_kind":
 			var kind_row := Ui.hbox(6)
 			kind_row.name = "TraitKindRow"
@@ -1338,6 +1438,11 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 		_refresh_trait_kind_controls(entry)
 		_apply_hidden_when_rules()
 		return
+	if field_type == "translation_key":
+		var key_edit: LineEdit = (entry.get("custom", {}) as Dictionary).get("edit")
+		if key_edit != null:
+			key_edit.text = str(value) if value != null else ""
+		return
 	if field_type == "localized" or field_type == "flags":
 		entry["custom"]["state"] = _coerce_value(entry, value)
 		_rebuild_custom(entry)
@@ -1388,6 +1493,8 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 			return str(value) if value != null else ""
 		"trait_kind":
 			return D.normalize_trait_kind(value)
+		"translation_key":
+			return str(value).strip_edges() if value != null else ""
 		"localized":
 			var localized: Dictionary = {}
 			for locale in D.I18n.LOCALES:
@@ -1453,12 +1560,10 @@ func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool
 			data["default_duration"] = 2
 		pack.invalidate()
 		notify_changed("", true)
-		if new_kind == D.TRAIT_KIND_PASSIVE:
-			_sync_auto_description_data()
-		var descriptions_entry: Dictionary = _field_nodes.get("descriptions", {})
-		if not descriptions_entry.is_empty():
+		var description_entry: Dictionary = _field_nodes.get("description_key", {})
+		if not description_entry.is_empty():
 			_updating = true
-			_write_control(descriptions_entry, data.get("descriptions", {"fr": "", "en": ""}))
+			_write_control(description_entry, data.get("description_key", ""))
 			_updating = false
 		_refresh_trait_kind_controls(_field_nodes.get("kind", {}))
 		_refresh_all_auto_descriptions()
@@ -1484,14 +1589,37 @@ func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool
 		_refresh_validation()
 		data_changed.emit(_selected_id, data)
 		return true
+	var entry_for_key: Dictionary = _field_nodes.get(key, {})
+	var is_translation_key := str(entry_for_key.get("field", {}).get("type", "")) == "translation_key"
 	var stored := super._store_field_value(key, value, sync_control)
 	if stored:
 		var data := get_selected_data()
-		var passive_auto := content_type == D.TYPE_ABILITY or (content_type == D.TYPE_STATUS and D.trait_kind(data) == D.TRAIT_KIND_PASSIVE)
-		if key == "effects" and passive_auto:
-			_sync_auto_description_data()
+		if is_translation_key and sync_control:
+			VayloraTranslations.ensure_key(pack, str(data.get(key, "")))
+		if sync_control and not is_translation_key:
+			var keys: Array = []
+			_collect_translation_keys(data, keys)
+			VayloraTranslations.ensure_keys(pack, keys)
+		if key == "effects":
 			_refresh_all_auto_descriptions()
 	return stored
+
+
+func _collect_translation_keys(value, keys: Array) -> void:
+	if value is Dictionary:
+		for key_variant in (value as Dictionary):
+			var k := str(key_variant)
+			var item = (value as Dictionary)[key_variant]
+			if (k.ends_with("_key")) and item is String:
+				var text := (item as String).strip_edges()
+				if text != "" and VayloraTranslations.looks_like_key(text) and not keys.has(text):
+					keys.append(text)
+			elif item is Dictionary or item is Array:
+				_collect_translation_keys(item, keys)
+	elif value is Array:
+		for item in value:
+			if item is Dictionary or item is Array:
+				_collect_translation_keys(item, keys)
 
 
 func _rebuild_custom(entry: Dictionary) -> void:
@@ -2143,14 +2271,19 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 # Feat Board graph field (embedded in species definitions) + node-mode inspector
 # ---------------------------------------------------------------------------
 
-func _default_feat_node(node_id: String, node_name: String, circle: int, kind: String, requires: Array = [], description: String = "") -> Dictionary:
+func _default_feat_node(node_id: String, circle: int, kind: String, requires: Array = [], description_key: String = "") -> Dictionary:
+	var name_key := "content.species.%s.feat.%s.name" % [_selected_id, node_id]
+	var desc_key := description_key
+	if desc_key == "":
+		desc_key = "content.species.%s.feat.%s.description" % [_selected_id, node_id]
+	VayloraTranslations.ensure_keys(pack, [name_key, desc_key])
 	return {
 		"id": node_id,
-		"name": node_name,
+		"name_key": name_key,
 		"circle": circle,
 		"kind": D.normalize_feat_kind(kind),
 		"tier": 1,
-		"description": description,
+		"description_key": desc_key,
 		"requires": requires.duplicate(),
 		"feat_conditions": [],
 		"rewards": [],
@@ -2199,7 +2332,7 @@ func _feat_node_children(nodes: Array, node_id: String) -> Array:
 
 func _feat_node_choice_label(node: Dictionary) -> String:
 	var node_id := str(node.get("id", ""))
-	var node_name := str(node.get("name", node_id))
+	var node_name := VayloraTranslations.display(pack, node, node_id)
 	var kind := D.normalize_feat_kind(str(node.get("kind", "ability")))
 	return "%s (%s) · %s · cercle %d" % [
 		node_name if node_name != "" else "(sans nom)",
@@ -2350,7 +2483,7 @@ func _populate_feat_node_mode() -> void:
 	for field_variant in _find_field("feat_nodes").get("item_fields", []):
 		if field_variant is Dictionary and str((field_variant as Dictionary).get("key", "")) != "":
 			fields_by_key[str((field_variant as Dictionary)["key"])] = field_variant
-	var order := ["name", "kind", "tier", "__requires__", "feat_conditions", "rewards", "id", "circle", "description"]
+	var order := ["name_key", "kind", "tier", "__requires__", "feat_conditions", "rewards", "id", "circle", "description_key"]
 	for key in order:
 		if key == "__requires__":
 			_build_feat_requires_editor(_feat_node_mode_box, selected_node, state, entry)
@@ -2396,7 +2529,7 @@ func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes:
 				continue
 			if _feat_would_create_cycle(nodes, node_id, candidate_id) and candidate_id != parent_id:
 				continue
-			option.add_item("%s (%s)" % [str(candidate.get("name", candidate_id)), candidate_id])
+			option.add_item("%s (%s)" % [VayloraTranslations.display(pack, candidate, candidate_id), candidate_id])
 			option.set_item_metadata(option.item_count - 1, candidate_id)
 			if candidate_id == parent_id:
 				current_valid = true
@@ -2463,7 +2596,7 @@ func _build_feat_requires_editor(parent: VBoxContainer, node: Dictionary, nodes:
 		var names: Array = []
 		for child_id in children:
 			var child := _feat_find_node(nodes, str(child_id))
-			names.append(str(child.get("name", child_id)))
+			names.append(VayloraTranslations.display(pack, child, child_id))
 		wrapper.add_child(Ui.wrapped_muted("Débloque : %s" % ", ".join(PackedStringArray(names))))
 
 
@@ -2740,7 +2873,7 @@ func feat_add_node(parent_id: String = "") -> String:
 		parent_node = nodes[0]
 	var new_node: Dictionary
 	if nodes.is_empty():
-		new_node = _default_feat_node("root", "Forme de base", 0, "ability", [], "Forme de base et attaque de base.")
+		new_node = _default_feat_node("root", 0, "ability", [], "content.species.%s.feat.root.description" % _selected_id)
 	else:
 		var used_ids: Dictionary = {}
 		for node_variant in nodes:
@@ -2752,7 +2885,7 @@ func feat_add_node(parent_id: String = "") -> String:
 		var new_id := "feat_%d" % suffix
 		var parent_value := str(parent_node.get("id", ""))
 		var parent_circle := int(parent_node.get("circle", 0))
-		new_node = _default_feat_node(new_id, "Nouveau feat", clampi(parent_circle + 1, 1, 8), "stat", [parent_value] if parent_value != "" else [])
+		new_node = _default_feat_node(new_id, clampi(parent_circle + 1, 1, 8), "stat", [parent_value] if parent_value != "" else [])
 		new_node["rewards"] = [{"type": "stat", "stat": "hp", "modifier": 5.0}]
 		new_node["feat_conditions"] = [{"event": "damage_dealt", "count": 10, "scope": "cumulative", "target": "any", "optional": false}]
 	nodes.append(new_node)
@@ -3027,7 +3160,7 @@ func _make_option_button(target_type: String, current_value: String, field: Dict
 			var def: Dictionary = defs[id] if defs[id] is Dictionary else {}
 			if kind_filter != "" and D.trait_kind(def) != kind_filter:
 				continue
-			var label := D.display_name(def, id)
+			var label := D.display_name(def, id, "fr", pack.translations if pack != null else null)
 			option.add_item("%s (%s)" % [label, id] if label != id else id)
 			option.set_item_metadata(option.item_count - 1, id)
 	var wanted := current_value.strip_edges()
@@ -3165,6 +3298,13 @@ func _default_item(item_fields: Array) -> Dictionary:
 						item[key] = str(first.get("id", "")) if first is Dictionary else str(first)
 			"content_ref":
 				item[key] = str(field.get("default", "")) if field.has("default") else ""
+			"translation_key":
+				var default_key := str(field.get("default", "")) if field.has("default") else ""
+				if default_key == "":
+					_new_key_serial += 1
+					default_key = "content.new.%s_%d" % [key, _new_key_serial]
+					VayloraTranslations.ensure_key(pack, default_key)
+				item[key] = default_key
 			"list":
 				var raw_list = field.get("default", [])
 				item[key] = (raw_list as Array).duplicate(true) if raw_list is Array else []
@@ -3214,6 +3354,22 @@ func _build_record_fields(parent: VBoxContainer, item_fields: Array, item: Dicti
 func _build_bound_control(field: Dictionary, get_value: Callable, set_value: Callable, on_change: Callable) -> Control:
 	var field_type := str(field.get("type", "string"))
 	match field_type:
+		"translation_key":
+			var key_line := Ui.line_edit(str(get_value.call()), str(field.get("placeholder", "ex. content.ability.ember_spit.name")))
+			key_line.name = "TranslationKey_%s" % str(field.get("key", ""))
+			key_line.text_changed.connect(func(text: String) -> void:
+				set_value.call(text.strip_edges())
+			)
+			key_line.text_submitted.connect(func(text: String) -> void:
+				set_value.call(text.strip_edges())
+				VayloraTranslations.ensure_key(pack, text.strip_edges())
+			)
+			key_line.focus_exited.connect(func() -> void:
+				var current := str(get_value.call()).strip_edges()
+				set_value.call(current)
+				VayloraTranslations.ensure_key(pack, current)
+			)
+			return key_line
 		"text":
 			var edit := TextEdit.new()
 			edit.custom_minimum_size = Vector2(0, 68)

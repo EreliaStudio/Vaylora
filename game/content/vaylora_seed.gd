@@ -273,7 +273,116 @@ static func seed_demo(pack: VoxelContentPack) -> void:
 	_seed_town(pack)
 	_seed_biomes(pack)
 	_seed_region(pack)
+	_convert_seed_texts_to_keys(pack)
 	pack.invalidate()
+
+
+## Seed definitions are authored with readable text for convenience; before being stored in
+## the pack they are converted to translation keys (`name_key`, `description_key`, ...).
+## The actual translations live in `res://game/locales/*.json` / `<pack>/locales/*.json`.
+static func _convert_seed_texts_to_keys(pack: VoxelContentPack) -> void:
+	for id_variant in pack.get_content_defs(D.TYPE_ABILITY):
+		var id := str(id_variant)
+		var def: Dictionary = pack.get_content_def("ability", id)
+		def.erase("name")
+		def.erase("description")
+		def.erase("descriptions")
+		def.erase("description_formats")
+		def.erase("description_params")
+		def["name_key"] = "content.ability.%s.name" % id
+	for id_variant in pack.get_content_defs(D.TYPE_STATUS):
+		var id := str(id_variant)
+		var def: Dictionary = pack.get_content_def("status", id)
+		var kind := D.trait_kind(def)
+		def.erase("name")
+		def.erase("names")
+		def.erase("description")
+		def.erase("descriptions")
+		def.erase("description_formats")
+		def.erase("description_params")
+		def["name_key"] = "content.status.%s.name" % id
+		if kind == D.TRAIT_KIND_STATUS:
+			def["description_key"] = "content.status.%s.description" % id
+	for type_id in ["creature", "ai_profile", "town", "region"]:
+		for id_variant in pack.get_content_defs(type_id):
+			var id := str(id_variant)
+			var def: Dictionary = pack.get_content_def(type_id, id)
+			var base := "content.%s.%s" % [type_id, id]
+			def.erase("name")
+			def.erase("description")
+			def["name_key"] = base + ".name"
+			def["description_key"] = base + ".description"
+	for id_variant in pack.get_content_defs("species"):
+		var id := str(id_variant)
+		var def: Dictionary = pack.get_content_def("species", id)
+		var base := "content.species.%s" % id
+		def.erase("name")
+		def.erase("description")
+		def.erase("base_form")
+		def["name_key"] = base + ".name"
+		def["description_key"] = base + ".description"
+		def["base_form_key"] = base + ".base_form"
+		for node_variant in def.get("feat_nodes", []):
+			if not (node_variant is Dictionary):
+				continue
+			var node: Dictionary = node_variant
+			var nid := str(node.get("id", ""))
+			var nbase := "%s.feat.%s" % [base, nid]
+			node.erase("name")
+			node.erase("description")
+			node["name_key"] = nbase + ".name"
+			node["description_key"] = nbase + ".description"
+		for i in (def.get("capture_conditions", []) as Array).size():
+			var cond = def["capture_conditions"][i]
+			if cond is Dictionary and str((cond as Dictionary).get("description", "")).strip_edges() != "":
+				var desc := str((cond as Dictionary).get("description", ""))
+				(cond as Dictionary).erase("description")
+				(cond as Dictionary)["description_key"] = "%s.capture.%d.description" % [base, i]
+	for id_variant in pack.get_content_defs("encounter"):
+		var id := str(id_variant)
+		var def: Dictionary = pack.get_content_def("encounter", id)
+		var base := "content.encounter.%s" % id
+		def.erase("name")
+		def.erase("description")
+		def["name_key"] = base + ".name"
+		def["description_key"] = base + ".description"
+		for field in ["trainer_name", "intro_text"]:
+			var raw := str(def.get(field, "")).strip_edges()
+			def.erase(field)
+			def[field + "_key"] = base + "." + field if raw != "" else ""
+	for id_variant in pack.get_content_defs("arena"):
+		var id := str(id_variant)
+		var def: Dictionary = pack.get_content_def("arena", id)
+		var base := "content.arena.%s" % id
+		def.erase("name")
+		def.erase("description")
+		def.erase("badge_name")
+		def["name_key"] = base + ".name"
+		def["description_key"] = base + ".description"
+		def["badge_name_key"] = base + ".badge_name"
+	for id_variant in pack.get_content_defs("biome"):
+		var id := str(id_variant)
+		var def: Dictionary = pack.get_content_def("biome", id)
+		var base := "content.biome.%s" % id
+		def.erase("name")
+		def.erase("description")
+		def["name_key"] = base + ".name"
+		def["description_key"] = base + ".description"
+		for i in (def.get("strata", []) as Array).size():
+			var layer = def["strata"][i]
+			if layer is Dictionary:
+				(layer as Dictionary).erase("name")
+				(layer as Dictionary)["name_key"] = "%s.stratum.%d.name" % [base, i]
+		for sub_variant in def.get("sub_biomes", []):
+			if not (sub_variant is Dictionary):
+				continue
+			var sub: Dictionary = sub_variant
+			var sid := str(sub.get("id", ""))
+			var sbase := "%s.sub_biome.%s" % [base, sid]
+			sub.erase("name")
+			sub.erase("description")
+			sub["name_key"] = sbase + ".name"
+			sub["description_key"] = sbase + ".description"
 
 
 static func _seed_visual_entities(pack: VoxelContentPack) -> void:

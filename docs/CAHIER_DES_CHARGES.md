@@ -706,6 +706,17 @@ page unique « Passifs & Statuts »), distingué par un champ `kind` :
 
 ### 9.1 Principes
 
+- **Clés de traduction** : tout texte affiché au joueur est une **clé** stockée dans le
+  contenu (`name_key`, `description_key`, clés imbriquées…), jamais une chaîne FR/EN en
+  double. Les traductions vivent dans `<pack>/locales/<locale>.json` (`fr.json`, `en.json`,
+  seed `game/locales/`) ; la clé est **ajoutée automatiquement** (valeur vide) dans chaque
+  fichier de langue. Le créateur ne traduit pas : il saisit uniquement des clés (clé
+  suggérée automatiquement `content.<type>.<id>.name/.description`, modifiable). Les
+  descriptions d'attaque/passif sont composées depuis les effets et les clés de traduction
+  avec des paramètres positionnels façon `std::format` (`{0}`, `{1}`, `{{`/`}}`). Les noms
+  affichés des contenus génériques du framework (voxels, matériaux, formes, collision,
+  parties, modèles, animations, entités) sont également migrés en clés
+  `content.<type>.<id>.name`.
 - `addons/voxel_framework/` reste **strictement générique** ; Vaylora vit dans
   `game/content/` et `game/creator/` (et `game/runtime/` pour le runtime à venir).
 - Contenu **data-only JSON** dans le pack (`user://pack/`), sauvegarde/hash/zip via le flux
@@ -1084,3 +1095,4 @@ position. **Aucun combat n'est encore jouable.**
 | 62 | Passifs | **Permanents** : actifs dans tous les combats, non dissipables (sauf cas particulier), sans cooldown ni durée propre ; les effets déclenchés gardent leur propre durée |
 | 63 | Durée des statuts | **Temporaire** : en **tours** (1–20) ou en **secondes** (0,1–999), les deux unités possibles pour le statut et pour chaque effet à durée ; un statut se distingue d'un passif permanent |
 | 64 | Type unifié Passifs & Statuts | **Même contenu** (`status` / `statuses/`, page « Passifs & Statuts ») avec `kind` : ligne **Type** `Passif`/`Statut` après le nom ; si `Statut`, la même ligne affiche `Durée : [valeur] [Tours/Secondes]` (tours = entiers uniquement, secondes = décimaux autorisés) ; si `Passif`, durée **infinie** et contrôle masqué |
+| 65 | Clés de traduction | **Tout texte affiché est une clé** (`name_key`, `description_key`, clés imbriquées) ; traductions dans `<pack>/locales/{fr,en}.json` seedés depuis `game/locales/` ; clé auto-ajoutée (vide) si absente, clé suggérée automatiquement et modifiable ; le créateur ne traduit pas ; descriptions d'attaque/passif composées avec des paramètres positionnels `{0}`, `{1}` façon `std::format` ; noms des contenus génériques du framework (voxels, matériaux, etc.) aussi en clés |

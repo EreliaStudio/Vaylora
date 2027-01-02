@@ -255,10 +255,10 @@ func _run() -> void:
 	_find_button(nav_page, "EntryToggleList").pressed.emit()
 	_check(nav_page._browser_panel.visible, "entry header toggle shows the content browser again")
 	nav_page.select_entry("ember_spit")
-	nav_page.set_field_value("name", "")
-	_check(nav_page._validation_label.text.begins_with("⚠") and nav_page._error_banner_panel.visible and nav_page._error_banner.text.contains("nom") and nav_page._entry_rows["ember_spit"]["badge"].text == "⚠", "invalid entry shows a header badge, an error banner and a warning badge in the list")
-	nav_page.set_field_value("name", "Crachat de braise")
-	_check(nav_page._validation_label.text == "✓ Valide" and not nav_page._error_banner_panel.visible and nav_page._entry_rows["ember_spit"]["badge"].text == "✓" and nav_page._entry_title_label.text == "Crachat de braise", "fixing the entry clears the validation chrome and refreshes the entry title in the list")
+	nav_page.set_field_value("name_key", "Bad Key")
+	_check(nav_page._validation_label.text.begins_with("⚠") and nav_page._error_banner_panel.visible and nav_page._error_banner.text.contains("nom") and nav_page._entry_rows["ember_spit"]["badge"].text == "⚠", "invalid translation key shows a header badge, an error banner and a warning badge in the list")
+	nav_page.set_field_value("name_key", "content.ability.ember_spit.name")
+	_check(nav_page._validation_label.text == "✓ Valide" and not nav_page._error_banner_panel.visible and nav_page._entry_rows["ember_spit"]["badge"].text == "✓" and nav_page._entry_title_label.text == "Crachat de braise" and VayloraTranslations.translate(pack, "content.ability.ember_spit.name", "fr") == "Crachat de braise", "fixing the translation key clears validation and the header/list resolve the translation from locale files")
 
 	# ------------------------------------------------------------------
 	# 1b. Attacks + Passifs: targeting, area, effects list (timing + values).
@@ -279,17 +279,17 @@ func _run() -> void:
 	_check(not attack_page._field_nodes.has("visual_casting") and not attack_page._field_nodes.has("visual_cast") and not attack_page._field_nodes.has("visual_projectile") and not attack_page._field_nodes.has("visual_target_hit") and not attack_page._field_nodes.has("visual_target_instant"), "attack page exposes no work-in-progress visual effect slots")
 	_check(attack_page._field_nodes.has("description") and str(attack_page._field_nodes["description"]["type"]) == "auto_description", "attack page replaces the manual description with an automatic description field")
 	var attack_desc_label := _find_control(attack_page, "AutoDescription_description") as Label
-	_check(not attack_page._field_nodes.has("element") and attack_page._field_nodes.has("target_type") and attack_desc_label != null and attack_desc_label.text == "À l'impact : inflige (30 + 1 × Puissance) dégâts magiques, puis applique Brûlure pendant 2 tours." and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("fr", "")) == attack_desc_label.text, "attack page has no element field and its automatic decimal-multiplier formula description uses physical/magical types, ratios, authored status names and no RNG chance")
+	_check(not attack_page._field_nodes.has("element") and attack_page._field_nodes.has("target_type") and attack_desc_label != null and attack_desc_label.text == "À l'impact : inflige (30 + 1 × Puissance) dégâts magiques, puis applique Brûlure pendant 2 tours." and not pack.get_content_def("ability", "ember_spit").has("descriptions") and not pack.get_content_def("ability", "ember_spit").has("description"), "attack page has no element field and its automatic decimal-multiplier formula description renders from effects + translation catalog without stored localized text or RNG chance")
 	var ember_stored: Dictionary = pack.get_content_def("ability", "ember_spit")
-	_check(str(ember_stored.get("description_formats", {}).get("fr", "")) == "À l'impact : inflige {damage_0} dégâts magiques, puis applique Brûlure pendant {duration_1} tours." and str(ember_stored.get("description_params", {}).get("damage_0", {}).get("formula_fr", "")) == "(30 + 1 × Puissance)" and str(ember_stored.get("description_params", {}).get("damage_0", {}).get("formula_en", "")) == "(30 + 1 × Power)" and not ember_stored.get("description_params", {}).has("chance_1") and not attack_page._field_nodes.has("caster_reference"), "attack page stores parameterizable description templates/params without chance and displays the formula only in the creator")
+	_check(not ember_stored.has("description_formats") and not ember_stored.has("description_params") and str(ember_stored.get("name_key", "")) == "content.ability.ember_spit.name" and pack.translations.get_text("effect.damage", "fr") == "inflige {0} dégâts {1}" and pack.translations.get_text("description.sentence", "fr") == "{0} : {1}." and not attack_page._field_nodes.has("caster_reference"), "attack content stores only the name key and effects; parameterized description templates live in locales/fr.json and en.json")
 	var locale_option := _find_control(attack_page, "AutoDescriptionLocale") as OptionButton
 	_check(locale_option != null and locale_option.item_count == 2 and _select_option(locale_option, "en"), "automatic description exposes a FR/EN language selector")
 	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
-	_check(attack_desc_label != null and attack_desc_label.text == "On hit: deals (30 + 1 × Power) magical damage, then applies Burn for 2 turns." and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("en", "")) == attack_desc_label.text, "switching the description language shows the natural English translation")
+	_check(attack_desc_label != null and attack_desc_label.text == "On hit: deals (30 + 1 × Power) magical damage, then applies Burn for 2 turns." and VayloraDefs.render_description(ember_stored, "en", true, {}, pack.translations) == attack_desc_label.text, "switching the description language resolves the English translation from locales/en.json")
 	_check(attack_page.set_auto_description_locale("fr") and _select_option(_find_control(attack_page, "AutoDescriptionLocale") as OptionButton, "fr"), "description language can be switched back to French")
 	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
 	_check(attack_desc_label != null and attack_desc_label.text.begins_with("À l'impact :"), "French description is restored after locale switch")
-	_check(not attack_page.set_field_value("description", "Description manuelle interdite") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige (30 + 1 × Puissance) dégâts"), "attack auto description cannot be overwritten manually")
+	_check(not attack_page.set_field_value("description", "Description manuelle interdite") and not pack.get_content_def("ability", "ember_spit").has("description") and (_find_control(attack_page, "AutoDescription_description") as Label).text.contains("inflige (30 + 1 × Puissance) dégâts"), "attack auto description cannot be overwritten manually and stores no description text")
 	_check(attack_page._section_order == ["GÉNÉRAL", "PORTÉE ET ZONE", "EFFETS", "DESCRIPTION"] and attack_page._field_nodes["range_shape"]["wrapper"].get_child(0) is HBoxContainer and attack_page._field_nodes["range_shape"].has("label_node"), "attack page uses compact label-left rows grouped into named section cards without empty identity section")
 	_check(attack_page._field_nodes["description"]["label_node"].tooltip_text.contains("automatiquement") and _find_button(attack_page, "SectionHeader_description") != null, "field hints moved to tooltip indicators and section cards expose collapse headers")
 	var range_row: HBoxContainer = attack_page._field_nodes["range_shape"]["wrapper"].get_child(0)
@@ -379,7 +379,7 @@ func _run() -> void:
 	power_spin.value_changed.emit(50.0)
 	_check(int(pack.get_content_def("ability", "ember_spit")["effects"][0].get("power", 0)) == 50 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "editing an effect value updates the attack definition")
 	attack_desc_label = _find_control(attack_page, "AutoDescription_description") as Label
-	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige (50 + 1 × Puissance) dégâts magiques") and str(pack.get_content_def("ability", "ember_spit").get("description", "")).contains("inflige (50 + 1 × Puissance) dégâts") and str(pack.get_content_def("ability", "ember_spit").get("descriptions", {}).get("en", "")).contains("(50 + 1 × Power) magical damage") and str(pack.get_content_def("ability", "ember_spit").get("description_params", {}).get("damage_0", {}).get("formula_fr", "")).contains("50 + 1 × Puissance"), "editing an attack effect regenerates fr/en automatic descriptions, templates and params live")
+	_check(attack_desc_label != null and attack_desc_label.text.contains("inflige (50 + 1 × Puissance) dégâts magiques") and VayloraDefs.render_description(pack.get_content_def("ability", "ember_spit"), "en", true, {}, pack.translations).contains("(50 + 1 × Power) magical damage") and not pack.get_content_def("ability", "ember_spit").has("description") and not pack.get_content_def("ability", "ember_spit").has("descriptions"), "editing an attack effect regenerates fr/en descriptions live from effects + catalog without storing text")
 	power_spin = _find_control(attack_page._field_nodes["effects"]["custom"]["root"], "EffectPower_0") as SpinBox
 	power_spin.set_value_no_signal(30.0)
 	power_spin.value_changed.emit(30.0)
@@ -418,7 +418,7 @@ func _run() -> void:
 	await process_frame
 	var trait_page: VayloraFormPage = editor.get_page("statuses")
 	trait_page.select_entry("ember_instinct")
-	_check(trait_page._field_nodes.has("names") and trait_page._field_nodes.has("kind") and str(trait_page._field_nodes["kind"]["type"]) == "trait_kind" and trait_page._field_nodes.has("descriptions") and trait_page._field_nodes.has("description") and trait_page._field_nodes.has("stacking") and trait_page._field_nodes.has("max_stacks") and trait_page._field_nodes.has("tick_phase") and trait_page._field_nodes.has("cleansable") and trait_page._field_nodes.has("effects") and trait_page._field_nodes.has("restrictions") and not trait_page._field_nodes.has("name") and not trait_page._field_nodes.has("cooldown") and not trait_page._field_nodes.has("duration_unit") and not trait_page._field_nodes.has("default_duration") and not trait_page._field_nodes.has("visual_caster") and trait_page._section_order == ["GÉNÉRAL", "DESCRIPTION", "COMPORTEMENT", "APPARENCE", "EFFETS", "RESTRICTIONS"], "Passifs & Statuts page exposes unified names/kind/descriptions/behaviour/effects/restrictions without separate cooldown or duration rows")
+	_check(trait_page._field_nodes.has("name_key") and str(trait_page._field_nodes["name_key"]["type"]) == "translation_key" and trait_page._field_nodes.has("kind") and str(trait_page._field_nodes["kind"]["type"]) == "trait_kind" and trait_page._field_nodes.has("description_key") and str(trait_page._field_nodes["description_key"]["type"]) == "translation_key" and trait_page._field_nodes.has("description") and trait_page._field_nodes.has("stacking") and trait_page._field_nodes.has("max_stacks") and trait_page._field_nodes.has("tick_phase") and trait_page._field_nodes.has("cleansable") and trait_page._field_nodes.has("effects") and trait_page._field_nodes.has("restrictions") and not trait_page._field_nodes.has("name") and not trait_page._field_nodes.has("names") and not trait_page._field_nodes.has("descriptions") and not trait_page._field_nodes.has("cooldown") and not trait_page._field_nodes.has("duration_unit") and not trait_page._field_nodes.has("default_duration") and not trait_page._field_nodes.has("visual_caster") and trait_page._section_order == ["GÉNÉRAL", "DESCRIPTION", "COMPORTEMENT", "APPARENCE", "EFFETS", "RESTRICTIONS"], "Passifs & Statuts page exposes single translation key fields (name_key/description_key), kind, behaviour, effects and restrictions without separate cooldown/duration rows or FR/EN duplicates")
 	var trait_tag := _find_control(trait_page, "EntryTag") as Label
 	var trait_kind_option := _find_option(trait_page, "TraitKindOption")
 	var duration_box := trait_page._field_nodes["kind"]["custom"]["duration_box"] as Control
@@ -426,9 +426,9 @@ func _run() -> void:
 	var duration_unit_option := _find_option(trait_page, "TraitDurationUnit")
 	_check(trait_kind_option != null and trait_kind_option.item_count == 2 and trait_kind_option.get_item_text(0) == "Passif" and trait_kind_option.get_item_text(1) == "Statut" and VoxelCreatorUi.option_value(trait_kind_option) == "passive" and trait_tag != null and trait_tag.visible and trait_tag.text == "Passif" and duration_box != null and not duration_box.visible and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "infinite" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", -1)) == 0 and bool(pack.build_content("status", "ember_instinct").get("permanent", false)), "Type combo offers Passif/Statut; selected Passif shows the Passif header tag, hides duration controls and stores infinite duration")
 	_check(trait_kind_option.get_parent() == duration_spin.get_parent().get_parent() and duration_spin.get_parent() == duration_box and duration_unit_option != null and duration_unit_option.get_parent() == duration_box and duration_unit_option.item_count == 2 and duration_unit_option.get_item_text(0) == "Tours" and duration_unit_option.get_item_text(1) == "Secondes", "Durée label, spinbox and Tours/Secondes combo live on the same row as the Type combo")
-	_check(not trait_page._field_nodes["descriptions"]["wrapper"].visible and trait_page._field_nodes["description"]["wrapper"].visible and not trait_page._section_cards["COMPORTEMENT"]["panel"].visible, "passive hides manual descriptions and the Comportement section and shows the automatic description")
+	_check(not trait_page._field_nodes["description_key"]["wrapper"].visible and trait_page._field_nodes["description"]["wrapper"].visible and not trait_page._section_cards["COMPORTEMENT"]["panel"].visible, "passive hides the manual description key and the Comportement section and shows the automatic description")
 	var passive_desc_label := _find_control(trait_page, "AutoDescription_description") as Label
-	_check(passive_desc_label != null and passive_desc_label.text == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and str(pack.get_content_def("status", "ember_instinct").get("descriptions", {}).get("en", "")) == "After dealing damage: grants +1 MP for 1 turn.", "automatic passive description is rendered with natural French and English text")
+	_check(passive_desc_label != null and passive_desc_label.text == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and VayloraDefs.render_description(pack.get_content_def("status", "ember_instinct"), "en", true, {}, pack.translations) == "After dealing damage: grants +1 MP for 1 turn." and not pack.get_content_def("status", "ember_instinct").has("descriptions") and not pack.get_content_def("status", "ember_instinct").has("description"), "automatic passive description renders in French and English from effects + catalog keys without stored localized text")
 	var passive_locale := _find_control(trait_page, "AutoDescriptionLocale") as OptionButton
 	_check(passive_locale != null and _select_option(passive_locale, "en") and (_find_control(trait_page, "AutoDescription_description") as Label).text == "After dealing damage: grants +1 MP for 1 turn.", "passive description language selector switches to English")
 	_select_option(_find_control(trait_page, "AutoDescriptionLocale") as OptionButton, "fr")
@@ -443,11 +443,11 @@ func _run() -> void:
 	var trait_timing := _find_option(trait_effects_root, "EffectTiming_0")
 	_check(trait_timing != null and _select_option(trait_timing, "on_turn_end") and str(pack.get_content_def("status", "ember_instinct")["effects"][0].get("timing", "")) == "on_turn_end" and pack.validate_content_entry("status", "ember_instinct").is_empty(), "unified timing dropdown edits the application moment of an effect")
 	passive_desc_label = _find_control(trait_page, "AutoDescription_description") as Label
-	_check(passive_desc_label != null and passive_desc_label.text.begins_with("À la fin du tour :") and str(pack.get_content_def("status", "ember_instinct").get("description", "")).begins_with("À la fin du tour :"), "editing a passive timing regenerates its automatic description live")
+	_check(passive_desc_label != null and passive_desc_label.text.begins_with("À la fin du tour :") and VayloraDefs.render_description(pack.get_content_def("status", "ember_instinct"), "fr", true, {}, pack.translations).begins_with("À la fin du tour :"), "editing a passive timing regenerates its automatic description live")
 	trait_timing = _find_option(trait_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_0")
 	_select_option(trait_timing, "on_damage_dealt")
 	# Switch Type to Statut: inline duration appears and status fields/sections become visible.
-	_check(_select_option(trait_kind_option, "status") and str(pack.get_content_def("status", "ember_instinct").get("kind", "")) == "status" and duration_box.visible and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "turns" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", 0)) == 2 and trait_tag.text == "Statut" and trait_page._field_nodes["descriptions"]["wrapper"].visible and not trait_page._field_nodes["description"]["wrapper"].visible and trait_page._section_cards["COMPORTEMENT"]["panel"].visible and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching Type to Statut reveals inline Durée controls, manual descriptions and Comportement; header tag becomes Statut")
+	_check(_select_option(trait_kind_option, "status") and str(pack.get_content_def("status", "ember_instinct").get("kind", "")) == "status" and duration_box.visible and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "turns" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", 0)) == 2 and trait_tag.text == "Statut" and trait_page._field_nodes["description_key"]["wrapper"].visible and not trait_page._field_nodes["description"]["wrapper"].visible and trait_page._section_cards["COMPORTEMENT"]["panel"].visible and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching Type to Statut reveals inline Durée controls, manual description key and Comportement; header tag becomes Statut")
 	_check(duration_spin != null and is_equal_approx(duration_spin.value, 2.0) and is_equal_approx(duration_spin.min_value, 1.0) and is_equal_approx(duration_spin.max_value, 20.0) and is_equal_approx(duration_spin.step, 1.0) and VoxelCreatorUi.option_value(duration_unit_option) == "turns", "Statut turns mode starts at 2 with integer-only spin steps 1..20")
 	_check(trait_page.set_field_value("default_duration", 2.6) and int(pack.get_content_def("status", "ember_instinct").get("default_duration", 0)) == 3 and is_equal_approx(duration_spin.value, 3.0) and pack.validate_content_entry("status", "ember_instinct").is_empty(), "turns duration only stores integers (decimals are rounded)")
 	_check(_select_option(duration_unit_option, "seconds") and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "seconds" and is_equal_approx(duration_spin.max_value, 999.0) and is_equal_approx(duration_spin.step, 0.1) and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching the duration unit to Secondes updates spin bounds/step for decimals")
@@ -457,32 +457,25 @@ func _run() -> void:
 	_check(_select_option(duration_unit_option, "turns") and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "turns" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", 0)) == 13 and is_equal_approx(duration_spin.value, 13.0) and is_equal_approx(duration_spin.step, 1.0) and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching back to Tours rounds 12.5 to 13 and restores integer steps")
 	_check(_select_option(trait_kind_option, "passive") and not duration_box.visible and str(pack.get_content_def("status", "ember_instinct").get("kind", "")) == "passive" and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "infinite" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", -1)) == 0 and trait_tag.text == "Passif" and not trait_page._section_cards["COMPORTEMENT"]["panel"].visible and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching Type back to Passif hides Durée and restores infinite duration and permanent fields")
 
-	# Status entry: localized names/descriptions, inline duration, unified effects, restrictions.
+	# Status entry: single translation key inputs, inline duration, unified effects, restrictions.
 	trait_page.select_entry("burn")
-	_check(trait_page._entry_title_label.text == "Brûlure" and trait_page._entry_rows["burn"]["name_label"].text == "Brûlure" and not pack.get_content_def("status", "burn").has("name") and trait_tag.text == "Statut" and VoxelCreatorUi.option_value(trait_kind_option) == "status" and duration_box.visible and VoxelCreatorUi.option_value(duration_unit_option) == "turns" and is_equal_approx(duration_spin.value, 2.0) and trait_page._field_nodes["descriptions"]["wrapper"].visible and not trait_page._field_nodes["description"]["wrapper"].visible, "status entry uses localized names, Statut tag, inline turns duration 2 and manual descriptions")
-	var name_fr_edit := _find_control(trait_page, "Localized_names_fr") as LineEdit
-	var name_en_edit := _find_control(trait_page, "Localized_names_en") as LineEdit
-	_check(name_fr_edit != null and name_fr_edit.text == "Brûlure" and name_en_edit != null and name_en_edit.text == "Burn", "unified localized names expose FR and EN editors")
-	if name_en_edit != null:
-		name_en_edit.text = "Scald"
-		name_en_edit.text_changed.emit("Scald")
-	_check(str(pack.get_content_def("status", "burn")["names"].get("en", "")) == "Scald" and pack.validate_content_entry("status", "burn").is_empty() and str(pack.build_content("status", "burn").get("names", {}).get("en", "")) == "Scald", "editing a localized name updates the status definition and builder")
-	name_en_edit = _find_control(trait_page, "Localized_names_en") as LineEdit
-	if name_en_edit != null:
-		name_en_edit.text = "Burn"
-		name_en_edit.text_changed.emit("Burn")
-	var desc_fr_edit := _find_control(trait_page, "Localized_descriptions_fr") as TextEdit
-	var desc_en_edit := _find_control(trait_page, "Localized_descriptions_en") as TextEdit
-	_check(desc_fr_edit != null and desc_fr_edit.text.contains("dégâts magiques") and desc_en_edit != null and desc_en_edit.text.contains("magical"), "status localized descriptions expose FR and EN text editors")
-	var burn_desc_fr_original := desc_fr_edit.text if desc_fr_edit != null else ""
-	if desc_fr_edit != null:
-		desc_fr_edit.text = "Subit des dégâts magiques à la fin de chaque tour (test)."
-		desc_fr_edit.text_changed.emit()
-	_check(str(pack.get_content_def("status", "burn")["descriptions"].get("fr", "")).contains("(test)") and str(pack.build_content("status", "burn").get("description", "")).contains("(test)") and pack.validate_content_entry("status", "burn").is_empty(), "status manual descriptions are stored and kept by the unified builder")
-	desc_fr_edit = _find_control(trait_page, "Localized_descriptions_fr") as TextEdit
-	if desc_fr_edit != null:
-		desc_fr_edit.text = burn_desc_fr_original
-		desc_fr_edit.text_changed.emit()
+	_check(trait_page._entry_title_label.text == "Brûlure" and trait_page._entry_rows["burn"]["name_label"].text == "Brûlure" and not pack.get_content_def("status", "burn").has("name") and not pack.get_content_def("status", "burn").has("names") and not pack.get_content_def("status", "burn").has("descriptions") and trait_tag.text == "Statut" and VoxelCreatorUi.option_value(trait_kind_option) == "status" and duration_box.visible and VoxelCreatorUi.option_value(duration_unit_option) == "turns" and is_equal_approx(duration_spin.value, 2.0) and trait_page._field_nodes["description_key"]["wrapper"].visible and not trait_page._field_nodes["description"]["wrapper"].visible, "status entry uses key-based names/description, Statut tag, inline turns duration 2 and visible description key")
+	var name_key_edit := _find_control(trait_page, "TranslationKey_name_key") as LineEdit
+	var desc_key_edit := _find_control(trait_page, "TranslationKey_description_key") as LineEdit
+	_check(name_key_edit != null and name_key_edit.text == "content.status.burn.name" and desc_key_edit != null and desc_key_edit.text == "content.status.burn.description", "Passifs & Statuts entries expose single translation key editors instead of FR/EN duplicates")
+	name_key_edit.text = "content.status.burn.scald"
+	name_key_edit.text_changed.emit("content.status.burn.scald")
+	name_key_edit.focus_exited.emit()
+	_check(str(pack.get_content_def("status", "burn").get("name_key", "")) == "content.status.burn.scald" and pack.translations.has_key("content.status.burn.scald") and pack.translations.get_text("content.status.burn.scald", "fr") == "" and pack.translations.get_text("content.status.burn.scald", "en") == "" and pack.validate_content_entry("status", "burn").is_empty(), "editing a translation key stores the key and auto-adds it with an empty value to fr.json and en.json")
+	pack.translations.set_translation("content.status.burn.scald", "fr", "Brûlure test")
+	pack.translations.set_translation("content.status.burn.scald", "en", "Scald")
+	_check(VayloraContent.def_name(pack, "status", "burn") == "Brûlure test" and VayloraDefs.display_name(pack.get_content_def("status", "burn"), "burn", "en", pack.translations) == "Scald" and str(pack.build_content("status", "burn").get("name_key", "")) == "content.status.burn.scald", "translations resolved from locale files update display names while the builder keeps the key")
+	trait_page.set_field_value("name_key", "content.status.burn.name")
+	_check(str(pack.get_content_def("status", "burn").get("name_key", "")) == "content.status.burn.name" and trait_page._entry_title_label.text == "Brûlure", "restoring the name key resolves the original translation")
+	var burn_desc_original := pack.translations.get_text("content.status.burn.description", "fr")
+	pack.translations.set_translation("content.status.burn.description", "fr", "Subit des dégâts magiques à la fin de chaque tour (test).")
+	_check(VayloraDefs.render_description(pack.get_content_def("status", "burn"), "fr", true, {}, pack.translations).contains("(test)") and VayloraDefs.render_description(pack.build_content("status", "burn"), "fr", true, {}, pack.translations).contains("(test)") and pack.validate_content_entry("status", "burn").is_empty(), "status manual description resolves its translation key from locale files for both content and built entry")
+	pack.translations.set_translation("content.status.burn.description", "fr", burn_desc_original)
 	var status_effects_root: VBoxContainer = trait_page._field_nodes["effects"]["custom"]["root"]
 	var status_timing_option := _find_option(status_effects_root, "EffectTiming_0")
 	_check((pack.get_content_def("status", "burn")["effects"] as Array).size() == 1 and status_timing_option != null and status_timing_option.item_count == 18 and status_timing_option.get_item_text(0) == "À l'application" and VoxelCreatorUi.option_value(status_timing_option) == "on_turn_end" and _find_option(status_effects_root, "EffectDamageType_0") != null and _find_option(status_effects_root, "EffectTarget_0") != null and _find_option(status_effects_root, "EffectTarget_0").item_count == 5 and _find_option(status_effects_root, "EffectRatioStat_0_0") == null and VayloraDefs.is_choice(VayloraDefs.TRAIT_EFFECT_TIMING_CHOICES, "before_attack_received"), "unified effects editor uses the full timing list (incl. before_attack_received), per-effect targets and declarative damage fields")
@@ -514,7 +507,7 @@ func _run() -> void:
 	_check(not bool(pack.get_content_def("status", "guard")["restrictions"].get("prevents_action", true)) and not bool(pack.get_content_def("status", "guard")["restrictions"].get("guaranteed_evasion", true)) and pack.validate_content_entry("status", "guard").is_empty(), "restriction flags reset to false through set_field_value")
 	trait_page._on_new()
 	var new_trait_id := trait_page.get_selected_id()
-	_check(new_trait_id == "status" and not pack.get_content_def("status", new_trait_id).has("name") and str(pack.get_content_def("status", new_trait_id)["names"].get("fr", "")) == "Nouveau passif / statut" and str(pack.get_content_def("status", new_trait_id)["names"].get("en", "")) == "New passive / status" and str(pack.get_content_def("status", new_trait_id).get("kind", "")) == "status" and str(pack.get_content_def("status", new_trait_id).get("duration_unit", "")) == "turns" and is_equal_approx(float(pack.get_content_def("status", new_trait_id).get("default_duration", 0.0)), 2.0) and pack.get_content_def("status", new_trait_id).get("restrictions", {}) == {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false} and pack.validate_content_entry("status", new_trait_id).is_empty(), "new unified entry starts valid as a Statut with FR/EN names, turns duration 2, all restriction flags off and no legacy name key")
+	_check(new_trait_id == "status" and not pack.get_content_def("status", new_trait_id).has("name") and not pack.get_content_def("status", new_trait_id).has("names") and str(pack.get_content_def("status", new_trait_id).get("name_key", "")) == "content.status.status.name" and str(pack.get_content_def("status", new_trait_id).get("description_key", "")) == "content.status.status.description" and pack.translations.has_key("content.status.status.name") and pack.translations.has_key("content.status.status.description") and str(pack.get_content_def("status", new_trait_id).get("kind", "")) == "status" and str(pack.get_content_def("status", new_trait_id).get("duration_unit", "")) == "turns" and is_equal_approx(float(pack.get_content_def("status", new_trait_id).get("default_duration", 0.0)), 2.0) and pack.get_content_def("status", new_trait_id).get("restrictions", {}) == {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false} and pack.validate_content_entry("status", new_trait_id).is_empty(), "new unified entry auto-generates its name/description keys, auto-adds them to locale files and starts valid as a Statut")
 	_check(_select_option(trait_kind_option, "passive") and str(pack.get_content_def("status", new_trait_id).get("kind", "")) == "passive" and str(pack.get_content_def("status", new_trait_id).get("duration_unit", "")) == "infinite" and bool(pack.build_content("status", new_trait_id).get("permanent", false)) and pack.validate_content_entry("status", new_trait_id).is_empty(), "the new entry can be switched to Passif with infinite permanent duration")
 	trait_page._on_delete()
 	_check(pack.get_content_defs("status").size() == 7, "deleting the new entry restores the seeded passives and statuses")
@@ -546,14 +539,15 @@ func _run() -> void:
 	_check(str(added_node.get("id", "")) == "feat_1" and added_node.get("requires", []) == ["root"] and int(added_node.get("circle", 0)) == 1 and str(added_node.get("kind", "")) == "stat" and int(added_node.get("tier", 0)) == 1 and (added_node.get("rewards", []) as Array).size() == 1 and str(added_node["rewards"][0].get("stat", "")) == "hp", "new feat defaults to a circle parent+1 stat node with one valid stat reward")
 	_check(species_page._feat_node_mode and not species_page._fields_box.visible and species_page._feat_node_mode_box.visible, "selecting a node switches the right inspector to node mode")
 	var node_box: VBoxContainer = species_page._feat_node_mode_box
-	_check(_find_button(node_box, "FeatBackToSpecies") != null and _find_button(node_box, "FeatNodeDelete") != null and _find_control(node_box, "FeatNodeField_name") != null and _find_control(node_box, "FeatNodeField_kind") != null and _find_control(node_box, "FeatNodeField_rewards") != null and _find_control(node_box, "FeatNodeField_feat_conditions") != null, "node-mode inspector shows name, type combo, unlock conditions and rewards sections")
+	_check(_find_button(node_box, "FeatBackToSpecies") != null and _find_button(node_box, "FeatNodeDelete") != null and _find_control(node_box, "FeatNodeField_name_key") != null and _find_control(node_box, "FeatNodeField_kind") != null and _find_control(node_box, "FeatNodeField_rewards") != null and _find_control(node_box, "FeatNodeField_feat_conditions") != null, "node-mode inspector shows name key, type combo, unlock conditions and rewards sections")
 	var kind_option := _first_option_button(_find_control(node_box, "FeatNodeField_kind"))
 	_check(kind_option != null and kind_option.item_count == 4 and kind_option.get_item_text(0) == "Passif" and kind_option.get_item_text(1) == "Capacité" and kind_option.get_item_text(2) == "Statistique" and kind_option.get_item_text(3) == "Nouvelle forme", "node type combo box offers the 4 display types Passif / Capacité / Statistique / Nouvelle forme")
-	var node_name_edit := _first_line_edit(_find_control(node_box, "FeatNodeField_name"))
+	var node_name_edit := _first_line_edit(_find_control(node_box, "FeatNodeField_name_key"))
 	if node_name_edit != null:
-		node_name_edit.text = "Feat renommé"
-		node_name_edit.text_changed.emit("Feat renommé")
-	_check(str(pack.get_content_def("species", "flameling")["feat_nodes"][4].get("name", "")) == "Feat renommé" and pack.validate_content_entry("species", "flameling").is_empty(), "node name text input edits the selected feat directly")
+		node_name_edit.text = "content.species.flameling.feat.feat_1.title"
+		node_name_edit.text_changed.emit("content.species.flameling.feat.feat_1.title")
+		node_name_edit.focus_exited.emit()
+	_check(str(pack.get_content_def("species", "flameling")["feat_nodes"][4].get("name_key", "")) == "content.species.flameling.feat.feat_1.title" and pack.translations.has_key("content.species.flameling.feat.feat_1.title") and pack.validate_content_entry("species", "flameling").is_empty(), "node name key input edits the selected feat key and auto-adds the key to locale files")
 	var nested_add := _find_button(node_box, "NestedAddList_feat_conditions")
 	_check(nested_add != null, "selected Feat node embeds a nested unlock-conditions list editor")
 	nested_add.pressed.emit()
@@ -636,14 +630,14 @@ func _run() -> void:
 	remove_cap.pressed.emit()
 	_check((pack.get_content_def("species", "flameling").get("capture_conditions", []) as Array).size() == 1 and pack.validate_content_entry("species", "flameling").is_empty(), "remove capture condition restores validity")
 	_check(species_page.set_field_value("hp", 75) and int(pack.get_content_def("species", "flameling").get("hp", 0)) == 75, "set_field_value edits species stats")
-	_check(species_page.set_field_value("name", "") and species_page._error_banner.text.contains("nom") and species_page._validation_label.tooltip_text.contains("nom") and species_page._validation_label.text.begins_with("⚠"), "validation chrome reports empty species name in the banner and badge tooltip")
-	species_page.set_field_value("name", "Flamillon")
+	_check(species_page.set_field_value("name_key", "Bad Key") and species_page._error_banner.text.contains("nom") and species_page._validation_label.tooltip_text.contains("nom") and species_page._validation_label.text.begins_with("⚠"), "validation chrome reports invalid species name key in the banner and badge tooltip")
+	species_page.set_field_value("name_key", "content.species.flameling.name")
 	species_page.set_field_value("hp", 68)
 	_check(pack.validate_content_entry("species", "flameling").is_empty() and species_page._preview_host.get_child_count() == 1, "fixing species fields clears validation and refreshes preview")
 
 	species_page._on_new()
 	var new_species_id := species_page.get_selected_id()
-	_check(new_species_id == "species" and pack.get_content_def("species", new_species_id).get("name", "") == "Nouvelle espèce", "new species button creates a default entry")
+	_check(new_species_id == "species" and str(pack.get_content_def("species", new_species_id).get("name_key", "")) == "content.species.species.name" and pack.translations.has_key("content.species.species.name") and not pack.get_content_def("species", new_species_id).has("name"), "new species button creates a default entry with auto-generated translation key in locale files")
 	var new_species: Dictionary = pack.get_content_def("species", new_species_id)
 	_check((new_species.get("feat_nodes", []) as Array).size() == 1 and str(new_species["feat_nodes"][0].get("id", "")) == "root", "new species ships with a root Feat node")
 	_check((new_species.get("capture_conditions", []) as Array).size() == 1, "new species ships with a starter capture condition")
@@ -651,7 +645,7 @@ func _run() -> void:
 	_check(species_page.set_field_value("base_ability", "strike") and pack.validate_content_entry("species", new_species_id).is_empty(), "selecting a base ability makes the new species valid")
 	species_page._on_duplicate()
 	var species_copy_id := species_page.get_selected_id()
-	_check(species_copy_id == "species_copie" and str(pack.get_content_def("species", species_copy_id).get("name", "")).ends_with("(copie)"), "duplicate species deep-copies the entry")
+	_check(species_copy_id == "species_copie" and str(pack.get_content_def("species", species_copy_id).get("name_key", "")) == "content.species.species_copie.name" and pack.translations.has_key("content.species.species_copie.name") and not pack.get_content_def("species", species_copy_id).has("name"), "duplicate species deep-copies the entry with a new auto-generated translation key")
 	species_page.select_entry(new_species_id)
 	species_page._on_delete()
 	species_page.select_entry(species_copy_id)
@@ -723,7 +717,7 @@ func _run() -> void:
 	_check(encounter_page.team_add_member(0, "flameling_wild") and pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "wild encounter validates with team 1 composed and flee allowed")
 	encounter_page.set_field_value("kind", "trainer")
 	_check(not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "switching to trainer requires a trainer name")
-	encounter_page.set_field_value("trainer_name", "Test Dresseur")
+	encounter_page.set_field_value("trainer_name_key", "content.encounter.test_trainer.name")
 	_check(pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "trainer encounter validates with only team 1 composed")
 	encounter_page.set_field_value("kind", "champion")
 	_check(not pack.validate_content_entry("encounter", new_encounter_id).is_empty(), "switching to champion requires arena, badge, no-flee and 9 teams")
@@ -865,7 +859,7 @@ func _run() -> void:
 	# 7. Town page: services, prefab picker and connection list.
 	# ------------------------------------------------------------------
 	pack.set_content_def("town", "harbor_test", {
-		"name": "Port Test", "biome": "", "arena": "", "prefab": "", "spawn_marker": "spawn",
+		"name_key": "content.town.harbor_test.name", "biome": "", "arena": "", "prefab": "", "spawn_marker": "spawn",
 		"heal": true, "reserve": true, "connections": [], "theme_color": [0.4, 0.6, 0.9, 1], "music": "", "order_index": 2,
 	})
 	editor.open_page("towns")

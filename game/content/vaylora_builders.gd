@@ -136,15 +136,10 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 static func build_ability(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var raw_effects = data.get("effects", null) if data.has("effects") else _legacy_ability_effects(data)
 	var normalized_effects := _normalize_effects(raw_effects)
-	var description_data := D.description_data(normalized_effects, "on_hit", D.localized_status_labels(pack))
-	var descriptions: Dictionary = description_data.get("descriptions", {})
 	var result := {
 		"id": id,
-		"name": str(data.get("name", id)),
-		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
-		"descriptions": descriptions,
-		"description_formats": description_data.get("formats", {}),
-		"description_params": description_data.get("params", {}),
+		"content_type": "ability",
+		"name_key": str(data.get("name_key", "content.ability.%s.name" % id)),
 		"target_type": str(data.get("target_type", "enemy")),
 		"precision": _int(data.get("precision", 10), 10),
 		"max_precision": bool(data.get("max_precision", false)),
@@ -161,40 +156,13 @@ static func build_ability(pack: VoxelContentPack, id: String, data: Dictionary) 
 	return result
 
 
-static func _localized_map(raw, fallback_text: String = "") -> Dictionary:
-	var result := {"fr": "", "en": ""}
-	if raw is Dictionary:
-		for locale in ["fr", "en"]:
-			result[locale] = str((raw as Dictionary).get(locale, "")).strip_edges()
-	return result
-
-
 ## Unified builder for passive/status definitions (kind = passive | status). Passives have an
 ## infinite duration and are never dispensable; statuses use a finite duration in turns or
-## seconds. Passive descriptions are auto-generated from effects; status descriptions are
-## authored per locale.
+## seconds. Descriptions are never stored as text: passives auto-generate from effects via
+## catalog keys, statuses expose their manual `description_key`.
 static func build_status(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var kind := D.trait_kind(data)
-	var names := _localized_map(data.get("names", {}))
-	if names["fr"] == "":
-		names["fr"] = str(data.get("name", id))
-	if names["en"] == "":
-		names["en"] = str(names["fr"])
 	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start" if kind == D.TRAIT_KIND_PASSIVE else "on_apply", true)
-	var descriptions: Dictionary = {}
-	var description_formats: Dictionary = {}
-	var description_params: Dictionary = {}
-	if kind == D.TRAIT_KIND_PASSIVE:
-		var description_data := D.description_data(normalized_effects, "on_turn_start", D.localized_status_labels(pack))
-		descriptions = description_data.get("descriptions", {})
-		description_formats = description_data.get("formats", {})
-		description_params = description_data.get("params", {})
-	else:
-		descriptions = _localized_map(data.get("descriptions", {}))
-		if descriptions["fr"] == "":
-			descriptions["fr"] = str(data.get("description", ""))
-		if descriptions["en"] == "":
-			descriptions["en"] = str(descriptions["fr"])
 	var restrictions: Dictionary = {}
 	for flag_id in D.choice_ids(D.STATUS_RESTRICTION_CHOICES):
 		restrictions[flag_id] = bool((data.get("restrictions", {}) as Dictionary).get(flag_id, false)) if data.get("restrictions", {}) is Dictionary else false
@@ -205,14 +173,11 @@ static func build_status(pack: VoxelContentPack, id: String, data: Dictionary) -
 		default_duration = _normalize_duration(data.get("default_duration", 2), duration_unit, 2.0)
 	return {
 		"id": id,
+		"content_type": "status",
 		"kind": kind,
 		"permanent": is_passive,
-		"names": names,
-		"descriptions": descriptions,
-		"name": names["fr"],
-		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
-		"description_formats": description_formats,
-		"description_params": description_params,
+		"name_key": str(data.get("name_key", "content.status.%s.name" % id)),
+		"description_key": "" if is_passive else str(data.get("description_key", "content.status.%s.description" % id)),
 		"duration_unit": duration_unit,
 		"default_duration": default_duration,
 		"stacking": "refresh" if is_passive else str(data.get("stacking", "refresh")),
@@ -229,8 +194,10 @@ static func build_status(pack: VoxelContentPack, id: String, data: Dictionary) -
 static func build_ai_profile(id: String, data: Dictionary) -> Dictionary:
 	var result: Dictionary = data.duplicate(true)
 	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
+	result.erase("name")
+	result.erase("description")
+	result["name_key"] = str(data.get("name_key", "content.ai_profile.%s.name" % id))
+	result["description_key"] = str(data.get("description_key", "content.ai_profile.%s.description" % id))
 	result["archetype"] = str(data.get("archetype", "aggressive"))
 	result["target_policy"] = str(data.get("target_policy", "nearest"))
 	result["movement_policy"] = str(data.get("movement_policy", "approach"))
@@ -308,11 +275,11 @@ static func _normalize_feat_node(node: Dictionary, base_ability: String) -> Dict
 	var circle := _int(node.get("circle", 0))
 	var normalized := {
 		"id": str(node.get("id", "")),
-		"name": str(node.get("name", "")),
+		"name_key": str(node.get("name_key", "")),
 		"circle": circle,
 		"kind": kind,
 		"tier": clampi(_int(node.get("tier", 1), 1), 1, 8),
-		"description": str(node.get("description", "")),
+		"description_key": str(node.get("description_key", "")),
 		"requires": [],
 		"feat_conditions": [],
 		"rewards": _normalize_feat_rewards(node, kind, base_ability, circle),
@@ -338,9 +305,12 @@ static func _normalize_feat_node(node: Dictionary, base_ability: String) -> Dict
 static func build_species(id: String, data: Dictionary) -> Dictionary:
 	var result: Dictionary = data.duplicate(true)
 	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
-	result["base_form"] = str(data.get("base_form", str(data.get("name", id))))
+	result.erase("name")
+	result.erase("description")
+	result.erase("base_form")
+	result["name_key"] = str(data.get("name_key", "content.species.%s.name" % id))
+	result["description_key"] = str(data.get("description_key", "content.species.%s.description" % id))
+	result["base_form_key"] = str(data.get("base_form_key", "content.species.%s.base_form" % id))
 	result.erase("element")
 	result["role"] = str(data.get("role", "striker"))
 	result["rarity"] = _int(data.get("rarity", 1), 1)
@@ -387,8 +357,10 @@ static func build_species(id: String, data: Dictionary) -> Dictionary:
 static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var result: Dictionary = data.duplicate(true)
 	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
+	result.erase("name")
+	result.erase("description")
+	result["name_key"] = str(data.get("name_key", "content.creature.%s.name" % id))
+	result["description_key"] = str(data.get("description_key", "content.creature.%s.description" % id))
 	result.erase("element")
 	var species_id := str(data.get("species", ""))
 	var ai_id := str(data.get("ai_profile", ""))
@@ -419,8 +391,8 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 	var species := pack.get_content_def(D.TYPE_SPECIES, species_id) if species_id != "" else {}
 	var ai := pack.get_content_def(D.TYPE_AI, ai_id) if ai_id != "" else {}
 	result["resolved"] = not species.is_empty()
-	result["species_name"] = str(species.get("name", species_id))
-	result["ai_name"] = str(ai.get("name", ai_id))
+	result["species_name_key"] = str(species.get("name_key", ""))
+	result["ai_name_key"] = str(ai.get("name_key", ""))
 	if not species.is_empty():
 		var abilities: Array = []
 		var passives: Array = []
@@ -441,7 +413,8 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 				var node := _normalize_feat_node(raw_node, base_ability)
 				var entry := {
 					"id": node_id,
-					"name": str(node.get("name", node_id)),
+					"name_key": str(node.get("name_key", "")),
+					"description_key": str(node.get("description_key", "")),
 					"kind": str(node.get("kind", "")),
 					"circle": int(node.get("circle", 0)),
 					"tier": int(node.get("tier", 1)),
@@ -502,15 +475,19 @@ static func build_creature(pack: VoxelContentPack, id: String, data: Dictionary)
 static func build_encounter(id: String, data: Dictionary) -> Dictionary:
 	var result: Dictionary = data.duplicate(true)
 	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
+	result.erase("name")
+	result.erase("description")
+	result.erase("trainer_name")
+	result.erase("intro_text")
+	result["name_key"] = str(data.get("name_key", "content.encounter.%s.name" % id))
+	result["description_key"] = str(data.get("description_key", "content.encounter.%s.description" % id))
 	result["kind"] = str(data.get("kind", "wild"))
-	result["trainer_name"] = str(data.get("trainer_name", ""))
+	result["trainer_name_key"] = str(data.get("trainer_name_key", ""))
 	result["trainer_title"] = str(data.get("trainer_title", ""))
 	result["arena"] = str(data.get("arena", ""))
 	result["town"] = str(data.get("town", ""))
 	result["badge_id"] = str(data.get("badge_id", ""))
-	result["intro_text"] = str(data.get("intro_text", ""))
+	result["intro_text_key"] = str(data.get("intro_text_key", ""))
 	var default_flee: bool = str(result["kind"]) == "wild"
 	result["can_flee"] = bool(data.get("can_flee", default_flee))
 	result["teams"] = D.normalize_teams(data.get("teams", []))
@@ -568,8 +545,11 @@ static func _prefab_summary(prefab_id: String) -> Dictionary:
 static func build_arena(id: String, data: Dictionary) -> Dictionary:
 	var result: Dictionary = data.duplicate(true)
 	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
+	result.erase("name")
+	result.erase("description")
+	result.erase("badge_name")
+	result["name_key"] = str(data.get("name_key", "content.arena.%s.name" % id))
+	result["description_key"] = str(data.get("description_key", "content.arena.%s.description" % id))
 	result["town"] = str(data.get("town", ""))
 	result["biome"] = str(data.get("biome", ""))
 	result["champion"] = str(data.get("champion", ""))
@@ -577,7 +557,7 @@ static func build_arena(id: String, data: Dictionary) -> Dictionary:
 	result["interior_marker"] = str(data.get("interior_marker", "entry"))
 	result["exterior_prefab"] = str(data.get("exterior_prefab", ""))
 	result["badge_id"] = str(data.get("badge_id", ""))
-	result["badge_name"] = str(data.get("badge_name", ""))
+	result["badge_name_key"] = str(data.get("badge_name_key", ""))
 	result["music"] = str(data.get("music", ""))
 	result["order_index"] = _int(data.get("order_index", 0))
 	result.merge(_prefab_summary(result["interior_prefab"]), true)
@@ -587,8 +567,10 @@ static func build_arena(id: String, data: Dictionary) -> Dictionary:
 static func build_town(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var result: Dictionary = data.duplicate(true)
 	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
+	result.erase("name")
+	result.erase("description")
+	result["name_key"] = str(data.get("name_key", "content.town.%s.name" % id))
+	result["description_key"] = str(data.get("description_key", "content.town.%s.description" % id))
 	result["biome"] = str(data.get("biome", ""))
 	result["arena"] = str(data.get("arena", ""))
 	result["prefab"] = str(data.get("prefab", ""))
@@ -604,8 +586,8 @@ static func build_town(pack: VoxelContentPack, id: String, data: Dictionary) -> 
 	result["connections"] = connections
 	var biome := pack.get_content_def(D.TYPE_BIOME, result["biome"]) if result["biome"] != "" else {}
 	var arena := pack.get_content_def(D.TYPE_ARENA, result["arena"]) if result["arena"] != "" else {}
-	result["biome_name"] = str(biome.get("name", result["biome"]))
-	result["arena_name"] = str(arena.get("name", result["arena"]))
+	result["biome_name_key"] = str(biome.get("name_key", ""))
+	result["arena_name_key"] = str(arena.get("name_key", ""))
 	var summary := _prefab_summary(result["prefab"])
 	result["prefab_ok"] = summary["prefab_ok"]
 	result["prefab_blocks"] = summary["prefab_blocks"]
@@ -616,8 +598,10 @@ static func build_town(pack: VoxelContentPack, id: String, data: Dictionary) -> 
 static func build_biome(id: String, data: Dictionary) -> Dictionary:
 	var result: Dictionary = data.duplicate(true)
 	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
+	result.erase("name")
+	result.erase("description")
+	result["name_key"] = str(data.get("name_key", "content.biome.%s.name" % id))
+	result["description_key"] = str(data.get("description_key", "content.biome.%s.description" % id))
 	result["weather"] = str(data.get("weather", "clear"))
 	result["surface_voxel"] = str(data.get("surface_voxel", ""))
 	result["tree_density"] = _int(data.get("tree_density", 0))
@@ -630,7 +614,7 @@ static func build_biome(id: String, data: Dictionary) -> Dictionary:
 				continue
 			var thickness := _int(raw_layer.get("thickness", 0))
 			var layer := {
-				"name": str(raw_layer.get("name", "")),
+				"name_key": str(raw_layer.get("name_key", "")),
 				"voxel": str(raw_layer.get("voxel", "")),
 				"thickness": thickness,
 				"infinite": thickness == 0,
@@ -697,7 +681,8 @@ static func build_biome(id: String, data: Dictionary) -> Dictionary:
 				continue
 			var sub: Dictionary = raw_sub.duplicate(true)
 			sub["id"] = str(raw_sub.get("id", ""))
-			sub["name"] = str(raw_sub.get("name", sub["id"]))
+			sub["name_key"] = str(raw_sub.get("name_key", ""))
+			sub["description_key"] = str(raw_sub.get("description_key", ""))
 			sub["weight"] = _float(raw_sub.get("weight", 1.0), 1.0)
 			sub["min_badges"] = _int(raw_sub.get("min_badges", 0))
 			sub["max_badges"] = _int(raw_sub.get("max_badges", D.MAX_BADGES), D.MAX_BADGES)
@@ -778,8 +763,10 @@ static func build_biome(id: String, data: Dictionary) -> Dictionary:
 static func build_region(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var result: Dictionary = data.duplicate(true)
 	result["id"] = id
-	result["name"] = str(data.get("name", id))
-	result["description"] = str(data.get("description", ""))
+	result.erase("name")
+	result.erase("description")
+	result["name_key"] = str(data.get("name_key", "content.region.%s.name" % id))
+	result["description_key"] = str(data.get("description_key", "content.region.%s.description" % id))
 	result["start_town"] = str(data.get("start_town", ""))
 	result["seed"] = _int(data.get("seed", 0))
 	result["order_index"] = _int(data.get("order_index", 0))
@@ -790,5 +777,5 @@ static func build_region(pack: VoxelContentPack, id: String, data: Dictionary) -
 				values.append(str(value))
 		result[list_field] = values
 	var start_town := pack.get_content_def(D.TYPE_TOWN, result["start_town"]) if result["start_town"] != "" else {}
-	result["start_town_name"] = str(start_town.get("name", result["start_town"]))
+	result["start_town_name_key"] = str(start_town.get("name_key", ""))
 	return result

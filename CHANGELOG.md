@@ -2,6 +2,41 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.9.0] — 2027-01-02
+
+- **Translation-key content model (all displayed text is a key)**:
+  - Added generic **VoxelTranslations** catalogs in the GVF addon (v0.52.0, commit
+    `ce23137`): data-only locale files under `<pack>/locales/<locale>.json` (`fr.json`,
+    `en.json`), `ensure_key(s)` auto-add, `resolve`, `format_key`/`format_template` with
+    std::format-style positional parameters `{0}`, `{1}` and escaped `{{`/`}}`, seed merge,
+    and key-mode pack save auto-collection.
+  - Vaylora content definitions no longer store duplicated `Français`/`English` text:
+    every content uses a single **translation key** field (`name_key`, `description_key`,
+    `base_form_key`, `trainer_name_key`, `intro_text_key`, `badge_name_key`, feat node /
+    stratum / sub-biome keys, ...). The creator exposes single key editors
+    (`translation_key` field type) labelled « Clé du nom » / « Clé de description »; the
+    browser, entry header and previews resolve translations from locale files with key
+    fallback.
+  - New entries and duplicated entries auto-generate `content.<type>.<id>.name` /
+    `.description` keys (and nested species/biome/arena keys); every referenced key is
+    auto-added with an empty value to all locale files. Missing/edited nested keys are
+    auto-added on commit/save. Keys remain editable and `pack.save()` re-syncs referenced
+    keys.
+  - Locale files are seeded from `game/locales/fr.json` and `game/locales/en.json`
+    (283 keys: Vaylora seed content, starter-pack built-in assets and description template
+    phrases). Built-in framework top-level display names (voxels, materials, shapes,
+    collision shapes, parts, models, animations, entities) are migrated to
+    `content.<type>.<id>.name` keys on install and auto-added on save.
+  - Automatic attack / passive descriptions are assembled from effects using catalog
+    translation keys with positional parameters (e.g. `effect.damage` =
+    `"inflige {0} dégâts {1}"`, `description.sentence` = `"{0} : {1}."`,
+    `duration.turn` = `"{0} tour"`). No localized text or description formats/params are
+    stored in content anymore; `VayloraDefs.render_description(data, locale, use_formula,
+    stats, translations, status_labels)` renders formula or real caster stats from
+    effects + locale files. Status manual descriptions resolve `description_key`.
+- Tests: content **159**, creator **372** → **531 assertions** green. Starter pack **2.0.0**
+  (pack semantics changed). New captures in `docs/screenshots/vaylora_creator_v19/`.
+
 ## [0.8.1] — 2027-01-02
 
 - Effects editor: the centered light-blue ratio button is now labelled **« Ajouter un ratio »**

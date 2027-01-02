@@ -413,10 +413,21 @@ static func choice_label(choices: Array, value: String) -> String:
 	return value
 
 
-## Localized display name of a content definition: supports `names` {fr, en} and the
-## legacy single `name` field, falling back to the entry id.
-static func display_name(data: Dictionary, fallback: String = "", locale: String = "fr") -> String:
+## Localized display name of a content definition: resolves `name_key` through the
+## translation catalog (pack.translations when given, else the seeded default catalog).
+## Legacy `names {fr, en}` and raw `name` values remain supported as fallbacks.
+static func display_name(data: Dictionary, fallback: String = "", locale: String = "fr", translations = null) -> String:
 	var code := I18n.normalize_locale(locale)
+	var catalog: VoxelTranslations = null
+	if translations is VoxelTranslations:
+		catalog = translations
+	elif translations is VoxelContentPack and (translations as VoxelContentPack).translations != null:
+		catalog = (translations as VoxelContentPack).translations
+	var key := str(data.get("name_key", "")).strip_edges()
+	if key != "":
+		if catalog != null:
+			return catalog.resolve(key, code)
+		return VayloraTranslations.default_catalog().resolve(key, code)
 	var names = data.get("names", null)
 	if names is Dictionary:
 		var localized := str((names as Dictionary).get(code, "")).strip_edges()
@@ -425,9 +436,13 @@ static func display_name(data: Dictionary, fallback: String = "", locale: String
 		var fr := str((names as Dictionary).get("fr", "")).strip_edges()
 		if fr != "":
 			return fr
-	var display := str(data.get("name", "")).strip_edges()
-	if display != "":
-		return display
+	var name_value := str(data.get("name", "")).strip_edges()
+	if name_value != "":
+		if VayloraTranslations.looks_like_key(name_value):
+			if catalog != null:
+				return catalog.resolve(name_value, code)
+			return VayloraTranslations.default_catalog().resolve(name_value, code)
+		return name_value
 	return fallback
 
 
@@ -445,41 +460,39 @@ static func localized_status_labels(pack: VoxelContentPack) -> Dictionary:
 		if trait_kind(data) != TRAIT_KIND_STATUS:
 			continue
 		for locale in I18n.LOCALES:
-			(labels[locale] as Dictionary)[id] = display_name(data, id, locale)
+			(labels[locale] as Dictionary)[id] = display_name(data, id, locale, pack.translations)
 	return labels
 
 
-static func describe_effect(effect: Dictionary, locale: String = "fr", status_labels: Dictionary = {}) -> String:
-	return I18n.describe_effect(effect, locale, status_labels)
+static func describe_effect(effect: Dictionary, locale: String = "fr", status_labels: Dictionary = {}, translations = null) -> String:
+	return I18n.describe_effect(effect, locale, status_labels, translations)
 
 
 ## Builds the natural localized description by grouping consecutive effects with the same
-## timing into one sentence per timing group.
-static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = "fr", status_labels: Dictionary = {}) -> String:
-	return I18n.describe_effects(effects, fallback_timing, locale, status_labels)
+## application timing into one sentence per timing group.
+static func describe_effects(effects, fallback_timing: String = "on_hit", locale: String = "fr", status_labels: Dictionary = {}, translations = null) -> String:
+	return I18n.describe_effects(effects, fallback_timing, locale, status_labels, translations)
 
 
 ## Returns {fr: ..., en: ...} generated descriptions for the ordered effects list.
-static func localized_descriptions(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}) -> Dictionary:
-	return I18n.localized_descriptions(effects, fallback_timing, status_labels)
+static func localized_descriptions(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}, translations = null) -> Dictionary:
+	return I18n.localized_descriptions(effects, fallback_timing, status_labels, translations)
 
 
-## Returns {"formats": {fr, en} templates with {key} placeholders, "params": descriptors,
-## "descriptions": {fr, en} formula-rendered defaults}.
-static func description_data(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}) -> Dictionary:
-	return I18n.description_data(effects, fallback_timing, status_labels)
+static func description_data(effects, fallback_timing: String = "on_hit", status_labels: Dictionary = {}, translations = null) -> Dictionary:
+	return I18n.description_data(effects, fallback_timing, status_labels, translations)
 
 
 ## Replaces {key} placeholders from a template: formula text when `use_formula` is true,
 ## otherwise computed scaled values using caster `stats`.
-static func format_description(template: String, params: Dictionary, locale: String = "fr", use_formula: bool = true, stats: Dictionary = {}) -> String:
-	return I18n.format_description(template, params, locale, use_formula, stats)
+static func format_description(template_key: String, locale: String = "fr", args: Array = [], translations = null) -> String:
+	return I18n.format_description(template_key, locale, args, translations)
 
 
-## Renders a built/content dictionary with description_formats + description_params
-## (fallback descriptions/description). Runtime passes actual caster stats with use_formula = false.
-static func render_description(data: Dictionary, locale: String = "fr", use_formula: bool = true, stats: Dictionary = {}) -> String:
-	return I18n.render_description(data, locale, use_formula, stats)
+## Renders the description from `effects` (ability / passive kind) or `description_key`
+## (manual). Runtime passes actual caster stats with `use_formula = false`.
+static func render_description(data: Dictionary, locale: String = "fr", use_formula: bool = true, stats: Dictionary = {}, translations = null, status_labels: Dictionary = {}) -> String:
+	return I18n.render_description(data, locale, use_formula, stats, translations, status_labels)
 
 
 static func locale_label(locale: String) -> String:

@@ -7,7 +7,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 ## Architecture rules
 
 - `addons/voxel_framework/` is the **generic** Godot Voxel Framework addon copied from
-  `EreliaStudio/GodotVoxelFramework` (v0.51.0, commit `7bad3cf`). It must stay
+  `EreliaStudio/GodotVoxelFramework` (v0.52.0, commit `ce23137`). It must stay
   game-agnostic: never import Vaylora files or put Vaylora rules/content inside it.
   `scripts/test.sh` checks this.
 - Vaylora is a consumer layer under `game/`:
@@ -53,6 +53,28 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   buffs/debuffs on Esquive/Précision drive dodging and accuracy. Seed keeps species Esquive
   slightly below basic attack totals so a small Esquive investment dodges basic attacks
   while advanced attacks still hit; seeded `light_pulse` is max precision.
+- **Translation keys (all displayed text)**: content definitions never store raw FR/EN
+  display strings. Every user-facing text is a translation key: Vaylora content uses
+  `name_key` / `description_key` (plus nested keys: `base_form_key`, `trainer_name_key`,
+  `intro_title`/`intro_text_key`, `badge_name_key`, feat node / stratum / sub-biome
+  `name_key`/`description_key`); built-in framework top-level `name` values and entity
+  `description` are migrated to `content.<type>.<id>.name/.description` keys on install.
+  Locale catalogs live in `<pack>/locales/<locale>.json` (`fr.json`, `en.json`, seeded from
+  `res://game/locales/`) via generic `VoxelTranslations` (`pack.translations`): keys map to
+  translated strings with std::format-style positional placeholders `{0}`, `{1}` (and
+  `{{`/`}}` escapes). Every referenced key is auto-added empty to every locale file
+  (`ensure_key(s)`, creator key-field commit, `pack.save()` in key mode). The creator only
+  edits keys (`translation_key` field type, single « Clé du nom » / « Clé de description »
+  inputs), never translations; new/duplicated entries auto-generate
+  `content.<type>.<id>.name/.description` keys. Browser/header/previews resolve translations
+  from the locale files with key fallback.
+- **Automatic descriptions via catalog**: attacks and passive-kind entries store no
+  description text or format templates/params. `VayloraI18n` / `VayloraDefs.render_description(data,
+  locale, use_formula, stats, translations, status_labels)` assembles descriptions from
+  effects + catalog keys (`effect.damage` = "inflige {0} dégâts {1}", `description.sentence`
+  = "{0} : {1}.", `duration.turn*`, `timing.*`, `stat.*`, etc.) with positional parameters;
+  `use_formula=true` shows formulas, `use_formula=false` computes values from caster stats.
+  Status-kind entries resolve their manual `description_key`.
 - **No application RNG**: `status`, `buff` and `debuff` effects have no `chance` field
   (removed from data/editor/validators/descriptions); they always apply and legacy `chance`
   keys are ignored by validators and stripped by builders. AI target policies expose no
@@ -60,11 +82,11 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   RNG is allowed. `Esquive`/`Précision` stats feed the deterministic hit rule above.
 - **Passifs & Statuts (unified content type)** `status` / `statuses/`: passives and statuses
   are the same content with a `kind` (`passive` | `status`) chosen by the **Type** combo after
-  the localized names on the single **Passifs & Statuts** page (no separate `passive` type,
+  the name translation key on the single **Passifs & Statuts** page (no separate `passive` type,
   page or `passives/` folder). `kind = passive` means infinite duration (`duration_unit:
   "infinite"`, `default_duration: 0`), permanent, never dispensable, automatic effect-driven
   descriptions; `kind = status` means temporary duration (`duration_unit` `turns` 1–20 integer
-  or `seconds` 0.1–999 decimal) with manual FR/EN descriptions, stacking, max stacks, tick
+  or `seconds` 0.1–999 decimal) with a manual `description_key`, stacking, max stacks, tick
   phase and `cleansable`. The Type row shows inline `Durée : [value] [Tours/Secondes]` only for
   statuses; `Tours` accepts integers only, `Secondes` accepts decimals. Behaviour fields are
   hidden for passives; appearance and `restrictions` flags (`prevents_move`,
@@ -103,21 +125,19 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   Legacy `visual_*` keys on attacks/passives and old `visual_effects/` files are ignored by
   validation and stripped by builders; do not re-add them until the visual-effects work is
   resumed deliberately.
-- **Automatic descriptions + languages**: attack and passive `description` is never
-  hand-authored. `VayloraI18n` / `VayloraDefs.description_data` build localized format
-  templates (`description_formats: {fr, en}` with `{key}` placeholders) plus value
-  descriptors (`description_params`): `scaled` params keep `base`/`ratios`/`damage_type` +
-  localized formula text, `fixed` params keep raw value + localized text. Formula-rendered
-  `description` / `descriptions: {fr, en}` are kept in sync and are what the creator displays
-  (creator shows formulas only; no caster selector). `VayloraDefs.render_description(data,
-  locale, use_formula = false, stats)` computes real values (`base + Σ(ratio × stat)`) from
-  caster stats for the future runtime; `format_description` is the primitive. Stored manual
-  descriptions are ignored. The auto-description card has a `Langue` selector (Français /
-  English) and refreshes live from the effects. Scaled formulas display decimal multipliers
-  (`(30 + 1 × Puissance)`, `(24 + 0,8 × Puissance + 0,3 × Force)`; locale decimal comma/dot)
-  instead of percentages. There is no per-effect accuracy field; legacy `accuracy` fields
-  are ignored by validators and stripped by builders/descriptions. Attack hit/dodge uses
-  the deterministic `precision`/`esquive` rule (no RNG).
+- **Automatic descriptions via catalog**: attacks and passive-kind entries never store
+  description text, formats or params. `VayloraI18n` renders descriptions from the ordered
+  effects + locale catalog keys (`effect.damage` = "inflige {0} dégâts {1}",
+  `description.sentence` = "{0} : {1}.", timing/stat/unit/target keys, ...) with positional
+  std::format-style placeholders `{0}`, `{1}`. `VayloraDefs.render_description(data, locale,
+  use_formula = true, stats = {}, translations = null, status_labels = {})` handles
+  ability/passive (formula mode shows `(30 + 1 × Puissance)`, real mode computes
+  `round(base + Σ(ratio % × stat))`) and manual `description_key` entries. `format_description`
+  formats a catalog key with args. The auto-description card has a `Langue` selector
+  (Français / English) and refreshes live from the effects. Status-kind entries resolve their
+  authored `description_key`. There is no per-effect accuracy field; legacy `accuracy` fields
+  are ignored by validators and stripped by builders/descriptions. Attack hit/dodge uses the
+  deterministic `precision`/`esquive` rule (no RNG).
 - **Creator navigation & ergonomics**: the Studio opens on the **Accueil** hub
   (`VayloraHubPage`: compact category cards Combat/Créatures/Monde/Visuels with entry counts,
   validation warnings, Ouvrir and `+` new buttons; validation errors above the grid when
@@ -177,7 +197,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 159 content assertions, 371 creator assertions, starter validation, main smoke,
+  (import, 159 content assertions, 372 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

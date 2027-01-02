@@ -31,6 +31,7 @@ static func _common(content_type: String, default_name: String, id_prefix: Strin
 		"new_tooltip": "Nouveau : %s" % title.to_lower(),
 		"duplicate_tooltip": "Dupliquer",
 		"delete_tooltip": "Supprimer",
+		"hide_name": true,
 		"preview": VayloraPreviews.species_preview if content_type == D.TYPE_SPECIES else Callable(),
 	}
 
@@ -84,6 +85,7 @@ static func ability_page_spec() -> Dictionary:
 			"label": "Description automatique (générée depuis les effets)",
 			"type": "auto_description",
 			"default": "",
+			"transient": true,
 			"default_timing": "on_hit",
 			"section": "Description",
 			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
@@ -95,13 +97,12 @@ static func ability_page_spec() -> Dictionary:
 static func status_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_STATUS, "Nouveau passif / statut", "status", "Passifs & Statuts")
 	config["hide_name"] = true
-	config["hint"] = "Créez un passif (type Passif : durée infinie, toujours actif et non dissipable) ou un statut temporaire (type Statut : durée en tours ou en secondes). Noms et descriptions FR/EN, effets déclaratifs, restrictions."
+	config["hint"] = "Créez un passif (type Passif : durée infinie, toujours actif et non dissipable) ou un statut temporaire (type Statut : durée en tours ou en secondes). Clés de nom et de description (traductions dans locales/*.json), effets déclaratifs, restrictions."
 	config["new_defaults"] = {
-		"names": {"fr": "Nouveau passif / statut", "en": "New passive / status"},
 		"kind": "status",
 		"duration_unit": "turns",
 		"default_duration": 2,
-		"descriptions": {"fr": "", "en": ""},
+		"description_key": "",
 		"stacking": "refresh",
 		"max_stacks": 1,
 		"tick_phase": "turn_end",
@@ -112,14 +113,14 @@ static func status_page_spec() -> Dictionary:
 		"restrictions": {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false},
 	}
 	config["fields"] = [
-		{"key": "names", "label": "Noms (FR / EN)", "type": "localized", "default": {"fr": "", "en": ""}, "section": "Général"},
 		{"key": "kind", "label": "Type", "type": "trait_kind", "default": "status", "hint": "Passif : durée infinie, toujours actif et non dissipable. Statut : durée temporaire en tours (nombres entiers) ou en secondes (nombres à virgule)."},
-		{"key": "descriptions", "label": "Descriptions (FR / EN)", "type": "localized", "multiline": true, "default": {"fr": "", "en": ""}, "section": "Description", "hidden_when": {"field": "kind", "value": "passive"}},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": "", "section": "Description", "hidden_when": {"field": "kind", "value": "passive"}},
 		{
 			"key": "description",
 			"label": "Description automatique (générée depuis les effets)",
 			"type": "auto_description",
 			"default": "",
+			"transient": true,
 			"default_timing": "on_turn_start",
 			"section": "Description",
 			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
@@ -158,15 +159,15 @@ static func species_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_SPECIES, "Nouvelle espèce", "species", "Espèces")
 	config["hint"] = "Une espèce porte ses statistiques de base, son attaque de base, ses conditions de capture tactiques et tout son Feat Board (graphe de nœuds : Passif, Capacité, Statistique, Nouvelle forme avec conditions de déblocage et liste de récompenses, tier de forme verrouillant les formes de tier <=)."
 	config["new_defaults"] = {
-		"base_form": "Nouvelle espèce",
+		"base_form_key": "",
 		"feat_nodes": [
 			{
 				"id": "root",
-				"name": "Forme de base",
+				"name_key": "",
 				"circle": 0,
 				"kind": "ability",
 				"tier": 1,
-				"description": "",
+				"description_key": "",
 				"requires": [],
 				"feat_conditions": [],
 				"rewards": [],
@@ -174,10 +175,10 @@ static func species_page_spec() -> Dictionary:
 		],
 	}
 	config["fields"] = [
-		{"key": "base_form", "label": "Forme de base", "type": "string", "default": "Forme de base", "section": "Identité"},
+		{"key": "base_form_key", "label": "Clé de la forme de base", "type": "translation_key", "default": "", "section": "Identité"},
 		{"key": "role", "label": "Rôle", "type": "option", "choices": D.ROLE_CHOICES, "default": "striker"},
 		{"key": "rarity", "label": "Rareté (1–5)", "type": "int", "min": 1, "max": 5, "default": 1},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 		{"key": "visual_entity", "label": "Entité visuelle", "type": "content_ref", "content": "entity", "default": "", "section": "Visuel", "hint": "Entité du catalogue visuel (page Entités) utilisée pour représenter l'espèce."},
 		{"key": "tint", "label": "Teinte", "type": "color", "alpha": true, "default": [1.0, 1.0, 1.0, 1.0]},
 		{"key": "hp", "label": "PV de base", "type": "int", "min": 1, "max": 9999, "default": 70, "section": "Statistiques"},
@@ -199,12 +200,12 @@ static func species_page_spec() -> Dictionary:
 			"item_title": "Condition",
 			"add_label": "Ajouter une condition de capture",
 			"empty_text": "Aucune condition de capture (au moins une requise).",
-			"default": [{"type": "hp_below", "value": "25", "description": ""}],
+			"default": [{"type": "hp_below", "value": "25", "description_key": ""}],
 			"hint": "Toutes les conditions listées doivent être remplies simultanément (ET).",
 			"item_fields": [
 				{"key": "type", "label": "Type", "type": "option", "choices": D.CAPTURE_TYPE_CHOICES, "default": "hp_below"},
 				{"key": "value", "label": "Valeur", "type": "string", "default": "", "placeholder": "25, burn, physical, ability_id…"},
-				{"key": "description", "label": "Description / indice bestiaire", "type": "string", "default": ""},
+				{"key": "description_key", "label": "Clé — Description / indice bestiaire", "type": "translation_key", "default": ""},
 			],
 		},
 		{
@@ -212,7 +213,7 @@ static func species_page_spec() -> Dictionary:
 			"label": "Feat Board (graphe de déblocage)",
 			"type": "feat_board",
 			"item_title": "Nœud",
-			"item_title_field": "name",
+			"item_title_field": "name_key",
 			"add_label": "Ajouter un nœud de feat",
 			"empty_text": "Aucun nœud de Feat Board (un nœud racine cercle 0 est requis).",
 			"section": "Feat Board",
@@ -220,11 +221,11 @@ static func species_page_spec() -> Dictionary:
 			"hint": "Feat Board intégré à l'espèce : graphe acyclique de nœuds reliés par des prérequis. Chaque nœud a un nom, un type d'affichage (Passif, Capacité, Statistique, Nouvelle forme), des conditions de déblocage et une liste de récompenses (plusieurs possibles). Les nœuds de nouvelle forme utilisent un tier : débloquer une forme verrouille toutes les autres formes de tier <=.",
 			"item_fields": [
 				{"key": "id", "label": "Identifiant du nœud", "type": "string", "default": "", "placeholder": "root, ember_heart…"},
-				{"key": "name", "label": "Nom", "type": "string", "default": "Nouveau nœud"},
+				{"key": "name_key", "label": "Clé du nom", "type": "translation_key", "default": ""},
 				{"key": "kind", "label": "Type (affichage graphe)", "type": "option", "choices": D.FEAT_KIND_CHOICES, "default": "stat"},
 				{"key": "tier", "label": "Tier de forme (verrouille les formes de tier <=)", "type": "int", "min": 1, "max": 8, "default": 1},
 				{"key": "circle", "label": "Cercle", "type": "int", "min": 0, "max": 8, "default": 0},
-				{"key": "description", "label": "Description / notes", "type": "text", "default": ""},
+				{"key": "description_key", "label": "Clé — Description / notes", "type": "translation_key", "default": ""},
 				{
 					"key": "requires",
 					"label": "Prérequis (liens du graphe)",
@@ -268,7 +269,7 @@ static func creature_page_spec() -> Dictionary:
 		{"key": "species", "label": "Espèce", "type": "content_ref", "content": D.TYPE_SPECIES, "default": "", "section": "Identité"},
 		{"key": "ai_profile", "label": "Profil d'IA", "type": "content_ref", "content": D.TYPE_AI, "default": ""},
 		{"key": "role", "label": "Rôle dans les combats", "type": "option", "choices": D.CREATURE_ROLE_CHOICES, "default": "wild"},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 		{
 			"key": "feat_nodes",
 			"label": "Nœuds de Feat Board débloqués",
@@ -302,7 +303,7 @@ static func ai_page_spec() -> Dictionary:
 	config["hint"] = "Un profil d'IA décrit une politique tactique réutilisable par plusieurs créatures uniques : ciblage, déplacement, réserves d'AP/MP, readiness, capture et règles d'attaque."
 	config["fields"] = [
 		{"key": "archetype", "label": "Archétype", "type": "option", "choices": D.AI_ARCHETYPE_CHOICES, "default": "aggressive", "section": "Identité"},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 		{"key": "target_policy", "label": "Politique de ciblage", "type": "option", "choices": D.AI_TARGET_CHOICES, "default": "nearest", "section": "Ciblage et déplacement"},
 		{"key": "movement_policy", "label": "Politique de déplacement", "type": "option", "choices": D.AI_MOVEMENT_CHOICES, "default": "approach"},
 		{"key": "preferred_range_min", "label": "Portée préférée min", "type": "int", "min": 0, "max": 12, "default": 1},
@@ -346,10 +347,10 @@ static func encounter_page_spec() -> Dictionary:
 	config["new_defaults"] = {"teams": D.empty_teams()}
 	config["fields"] = [
 		{"key": "kind", "label": "Type de combat", "type": "option", "choices": D.ENCOUNTER_KIND_CHOICES, "default": "wild", "section": "Identité"},
-		{"key": "trainer_name", "label": "Nom du dresseur / champion", "type": "string", "default": "", "hint": "Requis pour un dresseur, un champion ou la Ligue."},
-		{"key": "trainer_title", "label": "Titre", "type": "string", "default": ""},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
-		{"key": "intro_text", "label": "Texte d'introduction", "type": "text", "default": ""},
+		{"key": "trainer_name_key", "label": "Clé — Nom du dresseur / champion", "type": "translation_key", "default": "", "hint": "Requis pour un dresseur, un champion ou la Ligue."},
+		{"key": "trainer_title_key", "label": "Clé — Titre", "type": "translation_key", "default": ""},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
+		{"key": "intro_text_key", "label": "Clé — Texte d'introduction", "type": "translation_key", "default": ""},
 		{"key": "arena", "label": "Arène (champion)", "type": "content_ref", "content": D.TYPE_ARENA, "default": "", "section": "Liens"},
 		{"key": "town", "label": "Ville", "type": "content_ref", "content": D.TYPE_TOWN, "default": ""},
 		{"key": "badge_id", "label": "Identifiant du badge (champion)", "type": "string", "default": ""},
@@ -376,9 +377,9 @@ static func arena_page_spec() -> Dictionary:
 		{"key": "town", "label": "Ville", "type": "content_ref", "content": D.TYPE_TOWN, "default": "", "section": "Localisation et champion"},
 		{"key": "biome", "label": "Biome", "type": "content_ref", "content": D.TYPE_BIOME, "default": ""},
 		{"key": "champion", "label": "Combat de champion", "type": "content_ref", "content": D.TYPE_ENCOUNTER, "default": ""},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 		{"key": "badge_id", "label": "Identifiant du badge", "type": "string", "default": "badge_1", "section": "Badge et thème"},
-		{"key": "badge_name", "label": "Nom du badge", "type": "string", "default": "Nouveau badge"},
+		{"key": "badge_name_key", "label": "Clé — Nom du badge", "type": "translation_key", "default": ""},
 		{"key": "theme_color", "label": "Couleur de thème", "type": "color", "alpha": true, "default": [0.95, 0.4, 0.2, 1.0]},
 		{"key": "music", "label": "Musique", "type": "string", "default": ""},
 		{"key": "order_index", "label": "Ordre", "type": "int", "min": 0, "max": 999, "default": 1},
@@ -395,7 +396,7 @@ static func town_page_spec() -> Dictionary:
 	config["fields"] = [
 		{"key": "biome", "label": "Biome", "type": "content_ref", "content": D.TYPE_BIOME, "default": "", "section": "Localisation"},
 		{"key": "arena", "label": "Arène", "type": "content_ref", "content": D.TYPE_ARENA, "default": ""},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 		{"key": "heal", "label": "Soin complet disponible", "type": "bool", "default": true, "section": "Services"},
 		{"key": "reserve", "label": "Réserve de créatures accessible", "type": "bool", "default": true},
 		{"key": "spawn_marker", "label": "Marqueur de spawn", "type": "string", "default": "spawn"},
@@ -423,8 +424,8 @@ static func biome_page_spec() -> Dictionary:
 	var default_perlin := {"seed_offset": 0, "frequency": 0.02, "octaves": 2, "persistence": 0.5, "lacunarity": 2.0, "weight": 1.0, "offset": 0.0}
 	var default_sub_biome := {
 		"id": "sub_biome_1",
-		"name": "Sous-biome 1",
-		"description": "",
+		"name_key": "",
+		"description_key": "",
 		"weight": 1.0,
 		"min_badges": 0,
 		"max_badges": D.MAX_BADGES,
@@ -438,9 +439,9 @@ static func biome_page_spec() -> Dictionary:
 		"base_height": 8,
 		"height_levels": 4,
 		"strata": [
-			{"name": "Humus", "voxel": "grass", "thickness": 1},
-			{"name": "Terre", "voxel": "dirt", "thickness": 4},
-			{"name": "Roche", "voxel": "stone", "thickness": 0},
+			{"name_key": "", "voxel": "grass", "thickness": 1},
+			{"name_key": "", "voxel": "dirt", "thickness": 4},
+			{"name_key": "", "voxel": "stone", "thickness": 0},
 		],
 		"perlin_layers": [default_perlin.duplicate(true)],
 		"stairs_voxels": ["stairs_stone"],
@@ -456,20 +457,20 @@ static func biome_page_spec() -> Dictionary:
 		{"key": "surface_voxel", "label": "Voxel de surface", "type": "content_ref", "content": "voxel", "default": "grass"},
 		{"key": "grass_tint", "label": "Teinte d'herbe", "type": "color", "alpha": true, "default": [0.42, 0.72, 0.35, 1.0]},
 		{"key": "tree_density", "label": "Densité d'arbres (0–64)", "type": "int", "min": 0, "max": 64, "default": 12},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 		{
 			"key": "strata",
 			"label": "Strates géologiques",
 			"type": "list",
 			"item_title": "Strate",
-			"item_title_field": "name",
+			"item_title_field": "name_key",
 			"add_label": "Ajouter une strate",
 			"empty_text": "Aucune strate (au moins une requise, de haut en bas).",
 			"section": "Strates géologiques",
 			"default": [],
 			"hint": "Strates ordonnées de haut en bas. L'épaisseur est en voxels ; 0 = strate infinie, autorisée uniquement en dernière position.",
 			"item_fields": [
-				{"key": "name", "label": "Nom de la strate", "type": "string", "default": "Nouvelle strate"},
+				{"key": "name_key", "label": "Clé du nom de la strate", "type": "translation_key", "default": ""},
 				{"key": "voxel", "label": "Voxel", "type": "content_ref", "content": "voxel", "default": ""},
 				{"key": "thickness", "label": "Épaisseur (0 = infinie)", "type": "int", "min": 0, "max": 256, "default": 1},
 			],
@@ -519,15 +520,15 @@ static func biome_page_spec() -> Dictionary:
 			"label": "Sous-biomes",
 			"type": "list",
 			"item_title": "Sous-biome",
-			"item_title_field": "name",
+			"item_title_field": "name_key",
 			"add_label": "Ajouter un sous-biome",
 			"empty_text": "Aucun sous-biome (au moins un requis).",
 			"section": "Sous-biomes, combats sauvages et prefabs",
 			"default": [default_sub_biome.duplicate(true)],
 			"item_fields": [
 				{"key": "id", "label": "Identifiant du sous-biome", "type": "string", "default": "sub_biome", "placeholder": "ex. meadow_commons"},
-				{"key": "name", "label": "Nom", "type": "string", "default": "Nouveau sous-biome"},
-				{"key": "description", "label": "Description", "type": "text", "default": ""},
+				{"key": "name_key", "label": "Clé du nom", "type": "translation_key", "default": ""},
+				{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 				{"key": "weight", "label": "Poids", "type": "float", "min": 0.001, "max": 1000.0, "step": 0.05, "default": 1.0},
 				{"key": "min_badges", "label": "Badges min", "type": "int", "min": 0, "max": D.MAX_BADGES, "default": 0},
 				{"key": "max_badges", "label": "Badges max", "type": "int", "min": 0, "max": D.MAX_BADGES, "default": D.MAX_BADGES},
@@ -595,7 +596,7 @@ static func region_page_spec() -> Dictionary:
 	config["new_defaults"] = {"seed": 2027, "order_index": 1}
 	config["fields"] = [
 		{"key": "start_town", "label": "Ville de départ", "type": "content_ref", "content": D.TYPE_TOWN, "default": "", "section": "Identité"},
-		{"key": "description", "label": "Description", "type": "text", "default": ""},
+		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": ""},
 		{"key": "seed", "label": "Graine", "type": "int", "min": -2147483647, "max": 2147483647, "default": 2027},
 		{"key": "order_index", "label": "Ordre", "type": "int", "min": 0, "max": 999, "default": 1},
 		{"key": "towns", "label": "Villes de la région", "type": "content_ref_list", "content": D.TYPE_TOWN, "add_label": "Ajouter une ville", "empty_text": "Aucune ville.", "section": "Contenu de la région", "default": []},

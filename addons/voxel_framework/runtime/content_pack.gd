@@ -29,6 +29,7 @@ var model_defs: Dictionary = {}
 var anim_defs: Dictionary = {}
 ## Custom content types registered by a game: type id -> {id: definition dictionary}.
 var custom_defs: Dictionary = {}
+var translations: VoxelTranslations = null
 var _content_types: Dictionary = {}
 
 var _material_images: Dictionary = {}
@@ -36,6 +37,10 @@ var _material_textures: Dictionary = {}
 var _part_images: Dictionary = {}
 var _part_textures: Dictionary = {}
 var _snapshot: Dictionary = {}
+
+
+func _init() -> void:
+	translations = VoxelTranslations.new()
 
 
 # ---------------------------------------------------------------------------
@@ -129,6 +134,9 @@ func load_dir(dir_path: String) -> void:
 	_read_defs("parts", part_defs)
 	_read_defs("models", model_defs)
 	_read_defs("animations", anim_defs)
+	if translations == null:
+		translations = VoxelTranslations.new()
+	translations.load_dir(pack_dir)
 	for type_id in _content_types:
 		var schema: Dictionary = _content_types[type_id]
 		_read_defs(str(schema["folder"]), custom_defs[type_id])
@@ -162,6 +170,10 @@ func save() -> void:
 	_write_defs("animations", anim_defs)
 	for type_id in _content_types:
 		_write_defs(str(_content_types[type_id]["folder"]), custom_defs[type_id])
+	if translations != null:
+		if VoxelTranslations.key_mode:
+			translations.ensure_keys(collect_translation_keys())
+		translations.save()
 	_snapshot = {}
 
 
@@ -196,6 +208,50 @@ func _write_json(path: String, data: Dictionary) -> void:
 		push_error("Cannot write %s" % path)
 		return
 	file.store_string(JSON.stringify(data, "  ") + "\n")
+
+
+## Collects display translation keys referenced by the pack: built-in top-level `name`
+## fields, custom top-level `name` fields and every `*_key` string found recursively.
+func collect_translation_keys() -> Array:
+	var keys: Array = []
+	for defs in [material_defs, shape_defs, collision_shape_defs, voxel_defs, part_defs, model_defs, anim_defs]:
+		for id_variant in (defs as Dictionary):
+			var def = (defs as Dictionary)[id_variant]
+			if def is Dictionary:
+				var display_key := str((def as Dictionary).get("name", "")).strip_edges()
+				if display_key != "":
+					keys.append(display_key)
+	for type_id in custom_defs:
+		var defs: Dictionary = custom_defs[type_id]
+		for id_variant in defs:
+			var def = defs[id_variant]
+			if not (def is Dictionary):
+				continue
+			var top_name := str((def as Dictionary).get("name", "")).strip_edges()
+			if top_name != "":
+				keys.append(top_name)
+			var top_description := str((def as Dictionary).get("description", "")).strip_edges()
+			if top_description != "":
+				keys.append(top_description)
+			_collect_keys_recursive(def, keys)
+	return keys
+
+
+static func _collect_keys_recursive(value, keys: Array) -> void:
+	if value is Dictionary:
+		for key_variant in (value as Dictionary):
+			var key := str(key_variant)
+			var item = (value as Dictionary)[key_variant]
+			if (key == "name_key" or key == "description_key" or key.ends_with("_key")) and item is String:
+				var text := (item as String).strip_edges()
+				if text != "":
+					keys.append(text)
+			elif item is Dictionary or item is Array:
+				_collect_keys_recursive(item, keys)
+	elif value is Array:
+		for item in value:
+			if item is Dictionary or item is Array:
+				_collect_keys_recursive(item, keys)
 
 
 func invalidate() -> void:

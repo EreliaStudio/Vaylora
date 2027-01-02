@@ -58,8 +58,9 @@ extensions in `game/creator/vaylora_form_page.gd`:
 | `prefab_ref` | Prefab id string | Dropdown listing Studio prefabs from the prefab directory with a refresh button (and optional `+` create-prefab button); stale ids stay visible until fixed. |
 | `feat_board` | Array of feat node objects (species `feat_nodes`) | Embedded PoE-style graph editor: species-mode summary/selector, node-mode inspector (name, 4-type combo, tier, prerequisites, unlock conditions, rewards), interactive graph in the species workspace (click opens node, drag moves, Shift+click links, add/delete/auto-layout). |
 | `effects` | Array of effect objects | Dynamic effects list editor: add/remove effects, choose timing + effect type, then edit that type's values. Damage/heal/shield expose base power plus a multi-row **Ratios** editor (`{stat, ratio %}` on Force/Puissance) with a centered larger light-blue `Ajouter un ratio` primary button after the ratio rows; damage offers `Physique`/`Magique` only; status offers a dropdown of status-kind Passifs & Statuts definitions (kind filter) and a duration spin + tours/seconds unit combo for timed effects. Used by attacks and Passifs & Statuts entries (the latter use `TRAIT_EFFECT_TIMING_CHOICES` and per-effect targets). A centered larger light-blue `Ajouter un effet` primary button sits after the effects list. |
-| `auto_description` | Read-only computed text (stored `description`, `descriptions`, `description_formats` + `description_params` kept in sync) | Non-editable wrapped box showing the natural formula description generated from the current effects list, with a `Langue` combo (Français / English) that switches the displayed translation. Manual `set_field_value("description", …)` is refused on attacks and Passifs & Statuts entries. Shown for attacks and passive-kind entries; hidden for status-kind entries (which use manual localized descriptions). |
-| `localized` | `{fr, en}` string dictionary | Two editors labelled Français / English (single-line `LineEdit`, or `TextEdit` when `multiline` is true), used for FR/EN content names/descriptions (Passifs & Statuts and other localized content). |
+| `auto_description` | Transient (not stored) | Non-editable wrapped box showing the formula description rendered from the current effects list + locale catalog keys, with a `Langue` combo (Français / English) that switches locale. Manual `set_field_value("description", …)` is refused. Shown for attacks and passive-kind entries; hidden for status-kind entries (which use `description_key`). |
+| `translation_key` | String (translation key) | Single `LineEdit` (placeholder `ex. content.ability.ember_spit.name`). On commit (focus lost / Enter) and on programmatic `set_field_value`, the key is stored and auto-added empty to every locale file (`locales/fr.json`, `en.json`). Labels are « Clé du nom » / « Clé de description »; the creator never edits translations. Keys are suggested automatically for new/duplicated entries (`content.<type>.<id>.name/.description`, nested species/biome keys). |
+| `localized` | `{fr, en}` string dictionary | Legacy two-editor helper; no Vaylora seed page uses FR/EN text duplicates anymore (Passifs & Statuts and all Vaylora content use `translation_key`). |
 | `flags` | `{flag_id: bool}` dictionary | One `CheckBox` per choice from `choices`, used for declarative restriction flags. |
 | `trait_kind` | `kind` string (`passive`/`status`) with virtual `duration_unit`/`default_duration` keys | Composite **Type** row: `Passif` / `Statut` combo; when `Statut` is selected, **Durée : [spinbox] [Tours/Secondes]** appears on the same row. `Tours` accepts integers 1–20 (step 1, decimal input rounded), `Secondes` accepts decimals 0.1–999 (step 0.1). `Passif` hides the duration controls and stores `duration_unit: "infinite"`, `default_duration: 0`. |
 
@@ -90,34 +91,27 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
 
 ## Runtime helpers
 
-- `VayloraDefs.describe_effect(effect, locale, status_labels)` /
-  `describe_effects(effects, fallback_timing, locale, status_labels)` /
-  `localized_descriptions(effects, fallback_timing, status_labels)` (delegating to
-  `VayloraI18n`) — build natural localized formula descriptions by grouping consecutive
-  effects with the same timing into one sentence per group (`fr` default, `en` supported).
-  Proper pluralization, localized stat/damage labels, Force/Puissance ratio formulas with
-  decimal multipliers (`(30 + 1 × Puissance)` / `(24 + 0,8 × Puissance + 0,3 × Force)`,
-  `(30 + 1 × Power)` in English), authored FR/EN status names
-  (`VayloraDefs.localized_status_labels(pack)`) and French decimal comma are handled; `[]`
-  yields `"Aucun effet."` / `"No effects."`.
-- `VayloraDefs.description_data(effects, fallback_timing, status_labels)` returns
-  `{formats: {fr, en}, params: {key: descriptor}, descriptions: {fr, en}}`:
-  - `formats` is the single localized description template with `{key}` placeholders
-    (`"À l'impact : inflige {damage_0} dégâts magiques, puis applique Brûlure pendant
-    {duration_1} tours."`).
-  - `params` maps each placeholder to a descriptor: `kind: "scaled"` values carry `base`,
-    `ratios` (`[{stat, ratio}]`), `effect_type` (+ `damage_type` for damage) and localized
-    `formula_fr`/`formula_en`; `kind: "fixed"` values carry `value` and localized formula
-    text (identical in both modes).
-  - `descriptions` is the formula-rendered default text (also stored as `description` in FR).
-- `VayloraDefs.format_description(template, params, locale, use_formula = true, stats = {})`
-  replaces placeholders. `use_formula = true` (creator) inserts formula text;
-  `use_formula = false` computes scaled values as `round(base + Σ(ratio % × stat))` from the
-  caster `stats` dictionary (`force`, `puissance`, ...), while fixed values keep their text.
-- `VayloraDefs.render_description(data, locale, use_formula = true, stats = {})` renders a
-  built/content dictionary via its `description_formats` + `description_params` (falling
-  back to `descriptions` / `description`). The creator always displays the formula; runtime
-  will pass actual caster stats with `use_formula = false`.
+- `VoxelTranslations` / `pack.translations` — locale catalogs `<pack>/locales/<locale>.json`
+  (`fr.json`, `en.json`, seeded via `seed_from_dir("res://game/locales")`): `ensure_key(s)`
+  auto-adds missing keys empty, `resolve(key, locale)` falls back to the key,
+  `format_key(key, locale, args)` / `format_template(template, args)` substitute positional
+  `{0}`, `{1}` placeholders (std::format style, `{{`/`}}` escapes).
+- `VayloraTranslations.translate(pack, key, locale, args)` / `display(pack, data, fallback,
+  locale)` resolve content keys; `ensure_key(s)` auto-add; `prepare_pack(pack)` enables key
+  mode, seeds locales, migrates built-in names/descriptions to keys and ensures referenced
+  keys. Auto keys: `content.<type>.<id>.name` / `.description`.
+- `VayloraDefs.describe_effect(effect, locale, status_labels, translations)` /
+  `describe_effects(effects, fallback_timing, locale, status_labels, translations)` /
+  `localized_descriptions(...)` build natural descriptions from effects + catalog keys
+  (formula mode). Proper pluralization, localized stat/damage labels, decimal multipliers
+  (`(30 + 1 × Puissance)`, `(24 + 0,8 × Puissance + 0,3 × Force)`), authored status names and
+  French decimal comma are handled; `[]` yields `"Aucun effet."` / `"No effects."`.
+- `VayloraDefs.format_description(template_key, locale, args, translations)` formats a
+  catalog key. `VayloraDefs.render_description(data, locale, use_formula = true, stats = {},
+  translations = null, status_labels = {})` renders ability/passive descriptions from
+  effects + catalog (formula or real values `round(base + Σ(ratio % × stat))`) and manual
+  descriptions via `description_key`. No description text/formats/params are stored in
+  content; the creator always shows formulas, runtime passes caster stats.
 - `VayloraDefs.attack_hits(attacker_precision, attack_precision, target_esquive, max_precision = false, target_guaranteed_evasion = false)` — deterministic
   hit rule: returns false if the target has guaranteed evasion (Fantomatique), true if the
   attack has max precision, otherwise true iff `attacker_precision + attack_precision >
@@ -126,8 +120,9 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   Flamillon precision 6 + `strike` precision 10 = 16 vs Flamillon Esquive 10 (hits), +6
   Esquive dodges basic attacks, while advanced `cinder_lash` precision 26 still hits and
   `light_pulse` has `max_precision: true` (never misses, except against Fantomatique).
-- `VayloraDefs.display_name(data, fallback, locale)` resolves localized `names` `{fr, en}`
-  (falling back to legacy `name` then the id) for browser/header/dropdown labels.
+- `VayloraDefs.display_name(data, fallback, locale, translations)` resolves `name_key`
+  through the locale catalog (key fallback; legacy `names`/`name` fallback) for browser/
+  header/dropdown labels.
 - `VayloraDefs.team_for_badges(encounter, badges)` — clamps badges to 0…8 (8 = 9th team)
   and falls back to the nearest lower non-empty tier.
 - `VayloraContent.wild_entries_for(biome, badges, time, weather)` — filters sub-biomes and
@@ -144,22 +139,21 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   `{kind: slope|stairs, voxel, rise}` for a level edge.
 - `pack.build_content(type, id)` / `pack.build_snapshot(true)["custom"]` — normalized runtime
   data via `game/content/vaylora_builders.gd`:
-  - `ability`: `precision` (attack accuracy stat) and `max_precision` (never-miss flag),
-    normalized targeting (`range_shape`,
-    `line_of_sight`, `area_shape`, `area_radius`), AP/cooldown, `effects` (each with
-    `timing`, type values and normalized `ratios`; no element key and no target),
-    `description` (default French), `descriptions`
-    (`{fr, en}`), `description_formats` and `description_params`, all regenerated from
-    effects with authored status names.
+  - `ability`: `name_key`, `content_type: "ability"`, `precision` (attack accuracy stat) and
+    `max_precision` (never-miss flag), normalized targeting (`range_shape`, `line_of_sight`,
+    `area_shape`, `area_radius`), AP/cooldown, `effects` (each with `timing`, type values
+    and normalized `ratios`; no element key and no target). No localized description text or
+    description_params are stored: descriptions render from effects + locale catalog via
+    `VayloraDefs.render_description(..., pack.translations)`.
   - `status` (unified Passifs & Statuts): `kind` (`passive`/`status`), `permanent`
-    (`true` for passives), `names`/`descriptions` `{fr, en}` (plus derived FR
-    `name`/`description`), `duration_unit` (`infinite` for passives, `turns`/`seconds` for
-    statuses), `default_duration` (`0` for passives, int turns or float seconds for
-    statuses), `stacking`, `max_stacks`, `tick_phase`, `cleansable` (always `false` for
-    passives), `color`, `icon`, normalized `effects` (each with `timing`, `target` default
-    `self`, timed-effect `duration_unit`; may be empty) and `restrictions` flags. Passive
-    descriptions + `description_formats`/`description_params` are regenerated from effects
-    (legacy `cooldown` stripped); status-kinded entries keep authored descriptions.
+    (`true` for passives), `name_key`, `description_key` (empty for passives, manual key for
+    statuses), `duration_unit` (`infinite` for passives, `turns`/`seconds` for statuses),
+    `default_duration` (`0` for passives, int turns or float seconds for statuses),
+    `stacking`, `max_stacks`, `tick_phase`, `cleansable` (always `false` for passives),
+    `color`, `icon`, normalized `effects` (each with `timing`, `target` default `self`,
+    timed-effect `duration_unit`; may be empty) and `restrictions` flags. Passive
+    descriptions render from effects + catalog keys (legacy `cooldown` stripped);
+    status-kind entries resolve their `description_key`.
   - `species`: `base_stats` with `force`, `puissance`, `defense`, `resistance`, `esquive`,
     `precision` and `crit_chance` (0–100, no element key), resolved `feat_index` with
     normalized node `rewards`/`tier`, granted abilities.
@@ -181,6 +175,15 @@ Validators return French messages, shown live in the inspector and prefixed in
 `pack.validate()`. Cross-type references are checked against the pack.
 
 ### Effect schema (attacks, passives & statuses)
+
+All displayed text is a translation key (`name_key`, `description_key`, ...); locale files
+`<pack>/locales/<locale>.json` (`fr.json`, `en.json`, seeded from `res://game/locales/`)
+contain the translated strings with std::format-style positional placeholders `{0}`, `{1}`
+(e.g. `effect.damage`: `"inflige {0} dégâts {1}"`, `description.sentence`: `"{0} : {1}."`).
+`VoxelTranslations` (`pack.translations`) auto-adds missing keys to every locale file;
+`VayloraTranslations.translate(pack, key, locale, args)` resolves/formats them. Built-in
+framework top-level names (voxels, materials, shapes, collision shapes, parts, models,
+animations, entities) are migrated to `content.<type>.<id>.name` keys on install.
 
 Every effect is `{timing, type, ...values}`. Attacks use `timing` in
 `EFFECT_TIMING_CHOICES` (`on_cast`, `on_hit`, `on_attack_cast`, `on_attack_received`,
@@ -215,28 +218,21 @@ application RNG — only critical hits remain random). Legacy single-kind abilit
 (`kind`, `power`, `scaling_stat`,
 `damage_type: elemental/true`) migrate to the new shape in validators/builders (attack → 100% Force ratio, elemental/true → magical); legacy `scaling_stat: defense` on shields is dropped to an empty ratio list.
 
-### Automatic descriptions (natural, localized FR/EN)
+### Automatic descriptions (catalog keys + positional parameters)
 
-Attacks and passive-kind Passifs & Statuts entries have **no manual description field**. `VayloraI18n` iterates the ordered
-`effects` list, groups consecutive effects sharing the same timing and writes one natural
-sentence per group as a **format template** (`description_formats`) plus parameter
-descriptors (`description_params`), e.g. template `À l'impact : inflige {damage_0} dégâts
-magiques, puis applique Brûlure pendant {duration_1} tours.`
-Formulas render as `À l'impact : inflige (30 + 1 × Puissance) dégâts magiques, puis applique
-Brûlure pendant 2 tours.` (English: `On hit: deals (30 + 1 × Power) magical damage, then
-applies Burn for 2 turns.`); multi-stat ratios use decimal multipliers like
-`(24 + 0,8 × Puissance + 0,3 × Force)` (locale decimal comma in FR, dot in EN). In the
-future runtime the same template renders real values from caster stats, e.g. `inflige 54
-dégâts magiques` with 24 Puissance. It handles singular/plural wording, stat/damage labels
-per language, multi-stat ratios, authored FR/EN status names from status-kind entries,
-French decimal comma, positive/negative gauge phrasing, buffs vs reductions, no application
-chance, and concise timing labels.
-Passive effects with a non-self `target` add a localized suffix such as
-`(sur la cible du déclencheur)` / `(on the trigger target)`; `self` stays implicit. The page
-shows a read-only `auto_description` card with a `Langue` selector (Français / English) that
-displays the formula and refreshes live when effects/timings/values change; `description`,
-`descriptions`, `description_formats` and `description_params` are kept in sync and always
-regenerated by the builder (manual legacy text is ignored).
+Attacks and passive-kind Passifs & Statuts entries store **no description text, formats or
+params**. `VayloraI18n` iterates the ordered `effects` list, groups consecutive effects
+sharing a timing and renders each phrase from catalog keys with std::format-style positional
+placeholders: `effect.damage` (`"inflige {0} dégâts {1}"` / `"deals {0} {1} damage"`),
+`description.sentence` (`"{0} : {1}."` / `"{0}: {1}."`), `description.join_last` (`"{0}, puis
+{1}"`), `duration.turn(s)` / `duration.second(s)`, `timing.*`, `stat.*`, `effect.*`,
+`target.*`. Formula rendering gives `À l'impact : inflige (30 + 1 × Puissance) dégâts
+magiques, puis applique Brûlure pendant 2 tours.` (English: `On hit: deals (30 + 1 × Power)
+magical damage, then applies Burn for 2 turns.`); real mode computes values from caster stats
+(`inflige 54 dégâts magiques` with 24 Puissance). Non-self passive targets append
+`target.trigger_target` etc.; `self` stays implicit. The page shows a transient read-only
+`auto_description` card with a `Langue` selector; changing effects/timings/values refreshes
+it live. `render_description` returns manual status descriptions via `description_key`.
 
 ### Visual effects — work in progress
 
@@ -249,12 +245,17 @@ validators currently cover gameplay effects only.
 
 ### `status` — Passifs & Statuts (unified content type)
 
+> All Vaylora content now stores translation keys only: `name_key` (single key, no `names`
+> FR/EN duplicate), `description_key`, `base_form_key`, `trainer_name_key`, `intro_text_key`,
+> `badge_name_key`, nested feat/stratum/sub-biome keys. Creator inputs are single key fields;
+> translations live in `<pack>/locales/*.json` and are never edited in the creator.
+
 Passives and statuses are the **same content** stored in `statuses/` and grouped in the
 **Combat** navigation group on the single page **Passifs & Statuts**. A `kind` field chooses
-`passive` (Passif) or `status` (Statut) via the **Type** row shown after the localized names.
+`passive` (Passif) or `status` (Statut) via the **Type** row shown after the name key.
 
-Common fields: `id` (auto), `kind` (`status` default, or `passive`), `names` `{fr, en}`
-(both required), optional `color` (RGBA) and `icon` (string),
+Common fields: `id` (auto), `kind` (`status` default, or `passive`), `name_key` (required),
+optional `color` (RGBA) and `icon` (string),
 `effects` (ordered declarative effect list using `TRAIT_EFFECT_TIMING_CHOICES` with per-effect
 targets; may be empty; timed effects carry their own `duration_unit`) and `restrictions`
 (known boolean flags: `prevents_move`, `prevents_action`, `guaranteed_evasion` = « Esquive
@@ -265,7 +266,7 @@ garantie (esquive toutes les attaques) »).
     or number 0.1–999 seconds. The Type row shows inline `Durée : [value] [Tours/Secondes]`;
     `Tours` only stores integers (decimal input is rounded), `Secondes` accepts decimals
     (step 0.1) and switching unit converts/rounds the value.
-  - `descriptions` `{fr, en}` manual localized descriptions (shown in the Description section).
+  - `description_key` manual description key resolved from locale files (Description section).
   - Status-only behaviour fields: `stacking` (`refresh`/`stack`/`independent`), `max_stacks`
     (1–10), `tick_phase` (`turn_start`/`turn_end`), `cleansable` (bool). The Comportement
     section is visible only for statuses.
@@ -273,9 +274,8 @@ garantie (esquive toutes les attaques) »).
   - `duration_unit: "infinite"`, `default_duration: 0`; always active in every combat and
     never dispensable (`cleansable` builder value `false`; legacy `cooldown` and duration/
     behaviour data are ignored by validators and normalized/stripped by builders).
-  - Description is automatically generated from effects (FR/EN formula + parameterizable
-    `description_formats`/`description_params`); the manual Descriptions editor and the
-    Comportement section are hidden.
+  - Description is automatically rendered from effects + catalog keys (formula or real
+    stats); the `description_key` editor and the Comportement section are hidden.
 - **References**: status effects (`status_id`) and species capture `has_status`/`no_status`
   conditions require an existing `kind = status` entry (passive-kind ids are rejected);
   Feat Board passive rewards (`rewards[].passive`) require an existing `kind = passive` entry.
@@ -503,7 +503,7 @@ importer only fills missing files so user-edited prefabs are preserved).
 
 ## Tests and tools
 
-- `tests/content_test.gd` — **159** assertions: registration/metadata, seed counts/validation
+- `tests/content_test.gd` — **159** assertions: registration/metadata, translation catalogs/locale files/auto-added keys, key-based content, seed counts/validation
   (incl. 7 unified Passifs & Statuts entries), builders/helpers (attack precision stat, max
   precision, phantom guaranteed evasion and deterministic hit rule including strict equality
   and precedence, attack effects/timing normalization with physical/magical types,
@@ -519,7 +519,7 @@ importer only fills missing files so user-edited prefabs are preserved).
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
   `damaged_by_damage_type`).
-- `tests/creator_test.gd` — **371** assertions: Studio page registration (hub first), hub by
+- `tests/creator_test.gd` — **372** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
   Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,

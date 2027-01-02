@@ -55,9 +55,9 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   while advanced attacks still hit; seeded `light_pulse` is max precision.
 - **Translation keys (all displayed text)**: content definitions never store raw FR/EN
   display strings. Every user-facing text is a translation key: Vaylora content uses
-  `name_key` / `description_key` (plus nested keys: `base_form_key`, `trainer_name_key`,
+  `name_key` / `description_key` for descriptive content and nested keys (`base_form_key`, `trainer_name_key`,
   `intro_title`/`intro_text_key`, `badge_name_key`, feat node / stratum / sub-biome
-  `name_key`/`description_key`); built-in framework top-level `name` values and entity
+  `name_key`/`description_key` as applicable); built-in framework top-level `name` values and entity
   `description` are migrated to `content.<type>.<id>.name/.description` keys on install.
   Locale catalogs live in `<pack>/locales/<locale>.json` (`fr.json`, `en.json`, seeded from
   `res://game/locales/`) via generic `VoxelTranslations` (`pack.translations`): keys map to
@@ -65,7 +65,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   `{{`/`}}` escapes). Every referenced key is auto-added empty to every locale file
   (`ensure_key(s)`, creator key-field commit, `pack.save()` in key mode). The creator only
   edits keys (`translation_key` field type, single « Clé du nom » / « Clé de description »
-  inputs), never translations; new/duplicated entries auto-generate
+  inputs; status/passive descriptions are never manual), never translations; new/duplicated entries auto-generate
   `content.<type>.<id>.name/.description` keys. Browser/header/previews/menus/selectors resolve
   translations from the locale files with key fallback (`pack.content_display_name` for
   generic content). Built-in and schema pages auto-key new/duplicated entries in key mode
@@ -77,7 +77,8 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   effects + catalog keys (`effect.damage` = "inflige {0} dégâts {1}", `description.sentence`
   = "{0} : {1}.", `duration.turn*`, `timing.*`, `stat.*`, etc.) with positional parameters;
   `use_formula=true` shows formulas, `use_formula=false` computes values from caster stats.
-  Status-kind entries resolve their manual `description_key`.
+  Status-kind and passive entries both render their description from effects + catalog
+  keys (plus translated restriction flags when present).
 - **No application RNG**: `status`, `buff` and `debuff` effects have no `chance` field
   (removed from data/editor/validators/descriptions); they always apply and legacy `chance`
   keys are ignored by validators and stripped by builders. AI target policies expose no
@@ -89,8 +90,8 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   page or `passives/` folder). `kind = passive` means infinite duration (`duration_unit:
   "infinite"`, `default_duration: 0`), permanent, never dispensable, automatic effect-driven
   descriptions; `kind = status` means temporary duration (`duration_unit` `turns` 1–20 integer
-  or `seconds` 0.1–999 decimal) with a manual `description_key`, stacking, max stacks, tick
-  phase and `cleansable`. The Type row shows inline `Durée : [value] [Tours/Secondes]` only for
+  or `seconds` 0.1–999 decimal) with automatic effect-driven descriptions, stacking, max
+  stacks, tick phase and `cleansable`; appearance is an optional icon only (no color). The Type row shows inline `Durée : [value] [Tours/Secondes]` only for
   statuses; `Tours` accepts integers only, `Secondes` accepts decimals. Behaviour fields are
   hidden for passives; appearance and `restrictions` flags (`prevents_move`,
   `prevents_action`, `guaranteed_evasion`) are shared. Unified effects use
@@ -135,10 +136,11 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   std::format-style placeholders `{0}`, `{1}`. `VayloraDefs.render_description(data, locale,
   use_formula = true, stats = {}, translations = null, status_labels = {})` handles
   ability/passive (formula mode shows `(30 + 1 × Puissance)`, real mode computes
-  `round(base + Σ(ratio % × stat))`) and manual `description_key` entries. `format_description`
+  `round(Σ flat + Σ(ratio × stat))`) for ability/passive/status entries; other content types
+  resolve their `description_key`. `format_description`
   formats a catalog key with args. The auto-description card has a `Langue` selector
   (Français / English) and refreshes live from the effects. Status-kind entries resolve their
-  authored `description_key`. There is no per-effect accuracy field; legacy `accuracy` fields
+  automatic description. There is no per-effect accuracy field; legacy `accuracy` fields
   are ignored by validators and stripped by builders/descriptions. Attack hit/dodge uses the
   deterministic `precision`/`esquive` rule (no RNG).
 - **Creator navigation & ergonomics**: the Studio opens on the **Accueil** hub
@@ -166,18 +168,23 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   stripped). Every effect carries `timing` from
   `EFFECT_TIMING_CHOICES` (turn start/end, spend AP/MP, attack cast/received, cast/hit,
   damage dealt/taken, heal, status, enemy KO, ally damaged, low HP, capture ready) and a type
-  (`damage`, `heal`, `status`, `gauge`, `shield`, `buff`, `debuff`, `push`, `pull`, `swap`,
-  `cleanse`) with type-specific values. Damage/heal/shield use `power` (base) plus
-  `ratios` (`[{stat: force|puissance, ratio: 0..999 %}]`); damage has `damage_type`
-  `physical|magical`, `crit_allowed` and `hits` 1–10. Status effects reference existing
-  `status` ids. Buff/debuff `stat` and Feat stat rewards use `STAT_CHOICES` (hp, force,
+  (`damage`, `heal`, `status`, `remove_status`, `gauge`, `shield`, `buff`, `debuff`, `push`,
+  `pull`, `swap`) with explicit action labels shared by attacks and Passifs & Statuts
+  (Infliger des dégâts, Appliquer un soin, Appliquer/Retirer un statut, Don/Malus de
+  statistique, etc.). Damage/heal/shield use a calculation source list `sources`:
+  `{type: "flat", value}` (integer 1–9999) and `{type: "ratio", value, stat}` (decimal
+  coefficient 0–999 on `force|puissance`), max 8; legacy `power`/`ratios` (percent) are
+  migrated on read and stripped by builders; formula = Σ flat + Σ(ratio × stat). Damage has
+  `damage_type` `physical|magical`, `crit_allowed` and `hits` 1–10. Status/remove-status
+  effects reference existing status-kind ids and carry a duration/unit. Buff/debuff `stat` and Feat stat rewards use `STAT_CHOICES` (hp, force,
   puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds,
   crit_chance). Passifs & Statuts effects
   also carry `target` (`self` default, `trigger_target`, `event_source`, `all_allies`,
   `all_enemies`), validated and normalized by builders, and descriptions mention non-self
   targets. Effects editor supports ↑/↓ reorder and duplicate (order is significant); the
-  `Ajouter un ratio` and `Ajouter un effet` primary buttons are centered, larger and placed after their
-  lists. Feat Board passive rewards must reference an existing `kind = passive` definition.
+  `Ajouter une source` and `Ajouter un effet` primary buttons are centered, larger and
+  placed after their lists; the source list has no Ratios label, each row starts with a
+  Flat/Ratio type combo and ratio rows show a decimal value spin then the stat combo. Feat Board passive rewards must reference an existing `kind = passive` definition.
   Legacy single-kind
   ability fields (and legacy `scaling_stat`/`attack` stats in old data) migrate automatically
   in validators/builders.
@@ -200,7 +207,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 159 content assertions, 389 creator assertions, starter validation, main smoke,
+  (import, 160 content assertions, 393 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

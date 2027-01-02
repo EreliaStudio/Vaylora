@@ -14,24 +14,28 @@ static func _float(value, fallback: float = 0.0) -> float:
 	return float(value) if value is int or value is float else fallback
 
 
-static func _normalize_ratios(raw_ratios, legacy_scaling = "") -> Array:
-	var ratios: Array = []
-	if raw_ratios is Array:
-		for ratio_variant in raw_ratios:
-			if not (ratio_variant is Dictionary):
+static func _normalize_sources(raw_sources) -> Array:
+	var sources: Array = []
+	if raw_sources is Array:
+		for source_variant in raw_sources:
+			if not (source_variant is Dictionary):
 				continue
-			var ratio: Dictionary = ratio_variant
-			var stat_id := str(ratio.get("stat", ""))
-			if stat_id == "attack":
-				stat_id = "force"
-			ratios.append({"stat": stat_id, "ratio": _float(ratio.get("ratio", 0.0))})
-		return ratios
-	var scaling := str(legacy_scaling)
-	if scaling == "attack" or scaling == "force":
-		ratios.append({"stat": "force", "ratio": 100.0})
-	elif scaling == "puissance":
-		ratios.append({"stat": "puissance", "ratio": 100.0})
-	return ratios
+			var source: Dictionary = source_variant
+			var source_type := str(source.get("type", ""))
+			if source_type == "flat":
+				sources.append({"type": "flat", "value": _int(source.get("value", 1), 1)})
+			elif source_type == "ratio":
+				var stat_id := str(source.get("stat", ""))
+				if stat_id == "attack":
+					stat_id = "force"
+				sources.append({"type": "ratio", "value": _float(source.get("value", 0.0)), "stat": stat_id})
+	if sources.is_empty():
+		sources.append({"type": "flat", "value": 1})
+	return sources
+
+
+static func _normalize_effect_sources(effect: Dictionary) -> Array:
+	return _normalize_sources(D.effect_sources(effect))
 
 
 static func _normalize_damage_type(raw) -> String:
@@ -57,15 +61,13 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 	var result := {"timing": timing, "type": effect_type}
 	match effect_type:
 		"damage":
-			result["power"] = _int(effect.get("power", 1), 1)
+			result["sources"] = _normalize_effect_sources(effect)
 			result["damage_type"] = _normalize_damage_type(effect.get("damage_type", "physical"))
-			result["ratios"] = _normalize_ratios(effect.get("ratios", null), effect.get("scaling_stat", ""))
 			result["crit_allowed"] = bool(effect.get("crit_allowed", true))
 			result["hits"] = _int(effect.get("hits", 1), 1)
 		"heal":
-			result["power"] = _int(effect.get("power", 1), 1)
-			result["ratios"] = _normalize_ratios(effect.get("ratios", null), effect.get("scaling_stat", ""))
-		"status":
+			result["sources"] = _normalize_effect_sources(effect)
+		"status", "remove_status":
 			result["status_id"] = str(effect.get("status_id", ""))
 			var status_unit := D.normalize_duration_unit(effect.get("duration_unit", "turns"))
 			result["duration"] = _normalize_duration(effect.get("duration", 1), status_unit, 1.0)
@@ -74,8 +76,7 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 			result["seconds"] = _float(effect.get("seconds", 0.0))
 			result["percent"] = _float(effect.get("percent", 0.0))
 		"shield":
-			result["power"] = _int(effect.get("power", 1), 1)
-			result["ratios"] = _normalize_ratios(effect.get("ratios", null), effect.get("scaling_stat", ""))
+			result["sources"] = _normalize_effect_sources(effect)
 			var shield_unit := D.normalize_duration_unit(effect.get("duration_unit", "turns"))
 			result["duration"] = _normalize_duration(effect.get("duration", 2), shield_unit, 2.0)
 			result["duration_unit"] = shield_unit
@@ -87,8 +88,6 @@ static func _normalize_effect(effect: Dictionary, fallback_timing: String = "on_
 			result["duration_unit"] = buff_unit
 		"push", "pull":
 			result["distance"] = _int(effect.get("distance", 1), 1)
-		"cleanse":
-			result["count"] = _int(effect.get("count", 1), 1)
 	if include_target:
 		var target := str(effect.get("target", "self"))
 		result["target"] = target if target != "" else "self"
@@ -109,15 +108,16 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	var legacy: Array = []
 	match kind:
 		"damage":
-			legacy.append({"type": "damage", "power": data.get("power", 1), "ratios": _normalize_ratios(null, data.get("scaling_stat", "attack")), "damage_type": _normalize_damage_type(data.get("damage_type", "magical")), "crit_allowed": data.get("crit_allowed", true), "hits": data.get("hits", 1)})
+			var legacy_sources := _normalize_effect_sources({"power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "attack")})
+			legacy.append({"type": "damage", "sources": legacy_sources, "damage_type": _normalize_damage_type(data.get("damage_type", "magical")), "crit_allowed": data.get("crit_allowed", true), "hits": data.get("hits", 1)})
 		"heal":
-			legacy.append({"type": "heal", "power": data.get("power", 1), "ratios": _normalize_ratios(null, data.get("scaling_stat", "none"))})
+			legacy.append({"type": "heal", "sources": _normalize_effect_sources({"power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "none")})})
 		"status":
 			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1)})
 		"gauge":
 			legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
 		"shield":
-			legacy.append({"type": "shield", "power": data.get("power", 1), "ratios": _normalize_ratios(null, data.get("scaling_stat", "none")), "duration": data.get("status_duration", 2)})
+			legacy.append({"type": "shield", "sources": _normalize_effect_sources({"power": data.get("power", 1), "scaling_stat": data.get("scaling_stat", "none")}), "duration": data.get("status_duration", 2)})
 		"push":
 			legacy.append({"type": "push", "distance": data.get("push_distance", 1)})
 		"pull":
@@ -158,8 +158,8 @@ static func build_ability(pack: VoxelContentPack, id: String, data: Dictionary) 
 
 ## Unified builder for passive/status definitions (kind = passive | status). Passives have an
 ## infinite duration and are never dispensable; statuses use a finite duration in turns or
-## seconds. Descriptions are never stored as text: passives auto-generate from effects via
-## catalog keys, statuses expose their manual `description_key`.
+## seconds. Descriptions are never stored as text: both kinds auto-generate from effects via
+## catalog keys.
 static func build_status(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
 	var kind := D.trait_kind(data)
 	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start" if kind == D.TRAIT_KIND_PASSIVE else "on_apply", true)
@@ -177,14 +177,12 @@ static func build_status(pack: VoxelContentPack, id: String, data: Dictionary) -
 		"kind": kind,
 		"permanent": is_passive,
 		"name_key": str(data.get("name_key", "content.status.%s.name" % id)),
-		"description_key": "" if is_passive else str(data.get("description_key", "content.status.%s.description" % id)),
 		"duration_unit": duration_unit,
 		"default_duration": default_duration,
 		"stacking": "refresh" if is_passive else str(data.get("stacking", "refresh")),
 		"max_stacks": 1 if is_passive else _int(data.get("max_stacks", 1), 1),
 		"tick_phase": "turn_end" if is_passive else str(data.get("tick_phase", "turn_end")),
 		"cleansable": false if is_passive else bool(data.get("cleansable", true)),
-		"color": data.get("color", [0.65, 0.72, 0.82, 1.0]),
 		"icon": str(data.get("icon", "")),
 		"effects": normalized_effects,
 		"restrictions": restrictions,

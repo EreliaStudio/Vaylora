@@ -56,7 +56,7 @@ static func ability_page_spec() -> Dictionary:
 	config["hint"] = "Créez une attaque : précision, type de portée (cible, ligne, diagonale, cercle, cône, croix), LoS, zone d'effet, coût AP, cooldown et liste d'effets configurables. La description est générée automatiquement à partir des effets."
 	config["new_defaults"] = {
 		"effects": [
-			{"timing": "on_hit", "type": "damage", "power": 20, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 100.0}], "crit_allowed": true, "hits": 1},
+			{"timing": "on_hit", "type": "damage", "sources": [{"type": "flat", "value": 20}, {"type": "ratio", "value": 1.0, "stat": "force"}], "damage_type": "physical", "crit_allowed": true, "hits": 1},
 		],
 	}
 	config["fields"] = [
@@ -78,7 +78,7 @@ static func ability_page_spec() -> Dictionary:
 			"default": [],
 			"default_timing": "on_hit",
 			"section": "Effets",
-			"hint": "Ajoutez un ou plusieurs effets, choisissez leur type puis réglez leurs valeurs (base, ratios, type de dégâts, critique, coups, statut). Ils sont appliqués dans l'ordre.",
+			"hint": "Ajoutez un ou plusieurs effets, choisissez leur type puis réglez leurs valeurs (sources de calcul, type de dégâts, critique, coups, statut). Ils sont appliqués dans l'ordre.",
 		},
 		{
 			"key": "description",
@@ -97,41 +97,36 @@ static func ability_page_spec() -> Dictionary:
 static func status_page_spec() -> Dictionary:
 	var config := _common(D.TYPE_STATUS, "Nouveau passif / statut", "status", "Passifs & Statuts")
 	config["hide_name"] = true
-	config["hint"] = "Créez un passif (type Passif : durée infinie, toujours actif et non dissipable) ou un statut temporaire (type Statut : durée en tours ou en secondes). Clés de nom et de description (traductions dans locales/*.json), effets déclaratifs, restrictions."
+	config["hint"] = "Créez un passif (type Passif : durée infinie, toujours actif et non dissipable) ou un statut temporaire (type Statut : durée en tours ou en secondes). Clé de nom (traductions dans locales/*.json), effets déclaratifs, restrictions. La description est générée automatiquement depuis les effets."
 	config["new_defaults"] = {
 		"kind": "status",
 		"duration_unit": "turns",
 		"default_duration": 2,
-		"description_key": "",
 		"stacking": "refresh",
 		"max_stacks": 1,
 		"tick_phase": "turn_end",
 		"cleansable": true,
-		"color": [0.65, 0.72, 0.82, 1.0],
 		"icon": "",
 		"effects": [],
 		"restrictions": {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false},
 	}
 	config["fields"] = [
 		{"key": "kind", "label": "Type", "type": "trait_kind", "default": "status", "hint": "Passif : durée infinie, toujours actif et non dissipable. Statut : durée temporaire en tours (nombres entiers) ou en secondes (nombres à virgule)."},
-		{"key": "description_key", "label": "Clé de description", "type": "translation_key", "default": "", "section": "Description", "hidden_when": {"field": "kind", "value": "passive"}},
 		{
 			"key": "description",
 			"label": "Description automatique (générée depuis les effets)",
 			"type": "auto_description",
 			"default": "",
 			"transient": true,
-			"default_timing": "on_turn_start",
+			"default_timing": "on_apply",
 			"section": "Description",
 			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
-			"hidden_when": {"field": "kind", "value": "status"},
 		},
 		{"key": "stacking", "label": "Empilement", "type": "option", "choices": D.STATUS_STACKING_CHOICES, "default": "refresh", "section": "Comportement", "hidden_when": {"field": "kind", "value": "passive"}},
 		{"key": "max_stacks", "label": "Empilements max", "type": "int", "min": 1, "max": 10, "default": 1, "hidden_when": {"field": "kind", "value": "passive"}},
 		{"key": "tick_phase", "label": "Phase de tick", "type": "option", "choices": D.STATUS_TICK_PHASE_CHOICES, "default": "turn_end", "hidden_when": {"field": "kind", "value": "passive"}},
 		{"key": "cleansable", "label": "Dissipable", "type": "bool", "default": true, "hidden_when": {"field": "kind", "value": "passive"}},
-		{"key": "color", "label": "Couleur", "type": "color", "alpha": true, "default": [0.65, 0.72, 0.82, 1.0], "section": "Apparence"},
-		{"key": "icon", "label": "Icône", "type": "string", "default": "", "placeholder": "identifiant d'icône (optionnel)"},
+		{"key": "icon", "label": "Icône", "type": "string", "default": "", "placeholder": "identifiant d'icône (optionnel)", "section": "Apparence"},
 		{
 			"key": "effects",
 			"label": "Effets du passif / statut",

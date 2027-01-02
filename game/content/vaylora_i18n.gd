@@ -94,8 +94,7 @@ static func _format_abs(value: float, locale: String) -> String:
 	return text
 
 
-static func _format_coefficient(ratio_percent: float, locale: String) -> String:
-	var coefficient := ratio_percent / 100.0
+static func _format_coefficient(coefficient: float, locale: String) -> String:
 	var text := ""
 	if is_equal_approx(coefficient, round(coefficient)):
 		text = "%d" % int(round(coefficient))
@@ -121,38 +120,73 @@ static func _normalize_damage_type_id(raw) -> String:
 	return "physical"
 
 
-static func _scaled_value(effect: Dictionary, code: String, use_formula: bool, stats: Dictionary) -> String:
-	var base := float(effect.get("power", 1))
-	var ratios_array: Array = []
+static func _effect_sources(effect: Dictionary) -> Array:
+	if effect.has("sources"):
+		return (effect["sources"] as Array).duplicate(true) if effect["sources"] is Array else []
+	var result: Array = []
+	var raw_power = effect.get("power", null)
+	if (raw_power is int or raw_power is float) and float(raw_power) > 0.0:
+		result.append({"type": "flat", "value": float(raw_power)})
+	var has_ratio_list := false
 	if effect.get("ratios") is Array:
+		has_ratio_list = true
 		for ratio_variant in effect.get("ratios", []):
-			if ratio_variant is Dictionary:
-				var stat_id := str((ratio_variant as Dictionary).get("stat", ""))
+			if not (ratio_variant is Dictionary):
+				continue
+			var ratio: Dictionary = ratio_variant
+			var stat_id := str(ratio.get("stat", ""))
+			if stat_id == "attack":
+				stat_id = "force"
+			if stat_id != "":
+				result.append({"type": "ratio", "value": float(ratio.get("ratio", 0.0)) / 100.0, "stat": stat_id})
+	if not has_ratio_list:
+		var scaling_id := str(effect.get("scaling_stat", "none"))
+		if scaling_id == "attack" or scaling_id == "force":
+			result.append({"type": "ratio", "value": 1.0, "stat": "force"})
+		elif scaling_id == "puissance":
+			result.append({"type": "ratio", "value": 1.0, "stat": "puissance"})
+	return result
+
+
+static func _scaled_value(effect: Dictionary, code: String, use_formula: bool, stats: Dictionary) -> String:
+	var sources := _effect_sources(effect)
+	if sources.is_empty():
+		return _format_abs(0.0, code)
+	if not use_formula:
+		var total := 0.0
+		for source_variant in sources:
+			if not (source_variant is Dictionary):
+				continue
+			var source: Dictionary = source_variant
+			var source_type := str(source.get("type", ""))
+			if source_type == "flat":
+				total += float(source.get("value", 0.0))
+			elif source_type == "ratio":
+				var stat_id := str(source.get("stat", ""))
 				if stat_id == "attack":
 					stat_id = "force"
-				if stat_id != "":
-					ratios_array.append({"stat": stat_id, "ratio": float((ratio_variant as Dictionary).get("ratio", 0.0))})
-	else:
-		var scaling_id := str(effect.get("scaling_stat", "none"))
-		if scaling_id != "" and scaling_id != "none":
-			if scaling_id == "attack":
-				scaling_id = "force"
-			ratios_array.append({"stat": scaling_id, "ratio": 100.0})
-	if not use_formula:
-		var total := base
-		for ratio in ratios_array:
-			total += float(ratio["ratio"]) / 100.0 * float(stats.get(str(ratio["stat"]), 0.0))
+				total += float(source.get("value", 0.0)) * float(stats.get(stat_id, 0.0))
 		return _format_abs(float(int(round(total))), code)
-	var base_text := _format_abs(base, code)
-	if ratios_array.is_empty():
-		return base_text
 	var catalog := Translations.default_catalog()
-	var ratio_parts: Array = []
-	for ratio in ratios_array:
-		var stat_id := str(ratio["stat"])
-		var stat_name := catalog.resolve("stat." + stat_id, code)
-		ratio_parts.append("%s × %s" % [_format_coefficient(float(ratio["ratio"]), code), stat_name])
-	return "(%s + %s)" % [base_text, " + ".join(ratio_parts)]
+	var terms: Array = []
+	for source_variant in sources:
+		if not (source_variant is Dictionary):
+			continue
+		var source: Dictionary = source_variant
+		var source_type := str(source.get("type", ""))
+		if source_type == "flat":
+			terms.append(_format_abs(float(source.get("value", 0.0)), code))
+		elif source_type == "ratio":
+			var stat_id := str(source.get("stat", ""))
+			if stat_id == "attack":
+				stat_id = "force"
+			var stat_name := catalog.resolve("stat." + stat_id, code)
+			terms.append("%s × %s" % [_format_coefficient(float(source.get("value", 0.0)), code), stat_name])
+	if terms.is_empty():
+		return _format_abs(0.0, code)
+	if terms.size() == 1 and str((sources[0] as Dictionary).get("type", "")) == "flat":
+		return str(terms[0])
+	return "(%s)" % " + ".join(terms)
 
 
 static func _duration_text(duration: float, unit: String, code: String, catalog: VoxelTranslations) -> String:
@@ -192,11 +226,12 @@ static func _describe_effect_phrase(effect: Dictionary, code: String, status_lab
 		"heal":
 			var heal_text := _scaled_value(effect, code, use_formula, stats)
 			return catalog.format_key("effect.heal", code, [heal_text])
-		"status":
+		"status", "remove_status":
 			var unit := "seconds" if str(effect.get("duration_unit", "turns")) == "seconds" else "turns"
 			var duration_text := _duration_text(float(effect.get("duration", 1)), unit, code, catalog)
 			var label := _status_display_label(str(effect.get("status_id", "")), code, status_labels, catalog)
-			return catalog.format_key("effect.status", code, [label, duration_text])
+			var format_key := "effect.remove_status" if effect_type == "remove_status" else "effect.status"
+			return catalog.format_key(format_key, code, [label, duration_text])
 		"gauge":
 			var seconds := float(effect.get("seconds", 0.0))
 			var percent := float(effect.get("percent", 0.0))
@@ -241,10 +276,6 @@ static func _describe_effect_phrase(effect: Dictionary, code: String, status_lab
 			return catalog.format_key("effect.push" if effect_type == "push" else "effect.pull", code, [distance_text])
 		"swap":
 			return catalog.resolve("effect.swap", code)
-		"cleanse":
-			var count := int(round(float(effect.get("count", 1))))
-			var count_text := catalog.format_key("count.status" if absi(count) == 1 else "count.statuses", code, [str(count)])
-			return catalog.format_key("effect.cleanse", code, [count_text])
 	return catalog.format_key("effect.unknown", code, [effect_type if effect_type != "" else "?"])
 
 
@@ -331,21 +362,44 @@ static func description_data(effects, fallback_timing: String = "on_hit", status
 	return {"descriptions": localized_descriptions(effects, fallback_timing, status_labels, translations)}
 
 
+static func _restrictions_text(restrictions, code: String, catalog: VoxelTranslations) -> String:
+	if not (restrictions is Dictionary):
+		return ""
+	var lines: Array = []
+	for flag_id_variant in ["prevents_move", "prevents_action", "guaranteed_evasion"]:
+		var flag_id := str(flag_id_variant)
+		if bool((restrictions as Dictionary).get(flag_id, false)):
+			var key := "restriction." + flag_id
+			if catalog.has_key(key):
+				lines.append(catalog.resolve(key, code))
+	return " ".join(lines)
+
+
 ## Renders the description of an ability / Passifs & Statuts / any content dictionary.
-## Manual descriptions resolve their `description_key`; ability and passive-kind entries
-## compute their description from `effects` + catalog templates. `use_formula = true` shows
-## formula parameters (creator); `use_formula = false` computes values from caster `stats`.
+## Ability, passive and status entries compute their description from `effects` + catalog
+## templates (and status restrictions); other content types resolve their `description_key`.
+## `use_formula = true` shows formula parameters (creator); `use_formula = false` computes
+## values from caster `stats`.
 static func render_description(data: Dictionary, locale: String = DEFAULT_LOCALE, use_formula: bool = true, stats: Dictionary = {}, translations = null, status_labels: Dictionary = {}) -> String:
 	var code := normalize_locale(locale)
 	var catalog := _catalog(translations)
-	if data.has("effects") and (str(data.get("kind", "")) == "passive" or not data.has("kind")):
-		var fallback := "on_turn_start" if str(data.get("kind", "")) == "passive" else "on_hit"
-		return _render_effects(data.get("effects", []), fallback, code, status_labels, catalog, use_formula, stats)
+	var kind := str(data.get("kind", ""))
+	if data.has("effects") and (kind == "passive" or kind == "status" or not data.has("kind")):
+		var fallback := "on_hit"
+		if kind == "passive":
+			fallback = "on_turn_start"
+		elif kind == "status":
+			fallback = "on_apply"
+		var rendered := _render_effects(data.get("effects", []), fallback, code, status_labels, catalog, use_formula, stats)
+		var restriction_text := _restrictions_text(data.get("restrictions", {}), code, catalog)
+		if restriction_text != "":
+			if rendered == catalog.resolve("description.none", code):
+				return restriction_text
+			return rendered + " " + restriction_text
+		return rendered
 	var description_key := str(data.get("description_key", "")).strip_edges()
 	if description_key != "":
 		return catalog.resolve(description_key, code)
-	if data.has("effects") and str(data.get("kind", "")) == "status" and data.has("description_key"):
-		return catalog.resolve(str(data.get("description_key", "")), code)
 	var legacy_descriptions = data.get("descriptions", null)
 	if legacy_descriptions is Dictionary:
 		var localized := str((legacy_descriptions as Dictionary).get(code, "")).strip_edges()

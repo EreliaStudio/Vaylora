@@ -54,10 +54,9 @@ static func _seed_statuses(pack: VoxelContentPack) -> void:
 			"max_stacks": 1,
 			"tick_phase": "turn_end",
 			"cleansable": true,
-			"color": [0.95, 0.4, 0.2, 1.0],
 			"icon": "",
 			"effects": [
-				{"timing": "on_turn_end", "type": "damage", "power": 8, "damage_type": "magical", "ratios": [], "crit_allowed": false, "hits": 1},
+				{"timing": "on_turn_end", "type": "damage", "sources": [{"type": "flat", "value": 8}], "damage_type": "magical", "crit_allowed": false, "hits": 1},
 			],
 			"restrictions": _restrictions(),
 		},
@@ -72,7 +71,6 @@ static func _seed_statuses(pack: VoxelContentPack) -> void:
 			"max_stacks": 1,
 			"tick_phase": "turn_end",
 			"cleansable": true,
-			"color": [0.45, 0.65, 0.9, 1.0],
 			"icon": "",
 			"effects": [],
 			"restrictions": _restrictions(),
@@ -88,7 +86,6 @@ static func _seed_statuses(pack: VoxelContentPack) -> void:
 			"max_stacks": 1,
 			"tick_phase": "turn_end",
 			"cleansable": true,
-			"color": [0.35, 0.7, 0.3, 1.0],
 			"icon": "",
 			"effects": [],
 			"restrictions": _restrictions(true, false),
@@ -104,7 +101,6 @@ static func _seed_statuses(pack: VoxelContentPack) -> void:
 			"max_stacks": 1,
 			"tick_phase": "turn_end",
 			"cleansable": true,
-			"color": [0.7, 0.85, 1.0, 0.65],
 			"icon": "",
 			"effects": [],
 			"restrictions": _restrictions(false, false, true),
@@ -120,7 +116,6 @@ static func _seed_statuses(pack: VoxelContentPack) -> void:
 			"max_stacks": 1,
 			"tick_phase": "turn_start",
 			"cleansable": true,
-			"color": [0.5, 0.85, 1.0, 1.0],
 			"icon": "",
 			"effects": [
 				{"timing": "on_turn_start", "type": "gauge", "seconds": -0.5, "percent": 0.0},
@@ -150,7 +145,7 @@ static func _seed_passives(pack: VoxelContentPack) -> void:
 		"tide_ward": {
 			"names": {"fr": "Écume protectrice", "en": "Tide Ward"},
 			"effects": [
-				_effect("shield", {"timing": "on_ally_damaged", "target": "trigger_target", "power": 12, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 1}),
+				_effect("shield", {"timing": "on_ally_damaged", "target": "trigger_target", "sources": [{"type": "flat", "value": 12}, {"type": "ratio", "value": 0.5, "stat": "force"}], "duration": 1}),
 			],
 		},
 	}
@@ -164,7 +159,6 @@ static func _seed_passives(pack: VoxelContentPack) -> void:
 		entry["max_stacks"] = 1
 		entry["tick_phase"] = "turn_end"
 		entry["cleansable"] = false
-		entry["color"] = [0.7, 0.8, 0.95, 1.0]
 		entry["icon"] = ""
 		entry["restrictions"] = _restrictions()
 		var desc_data := D.description_data(entry.get("effects", []), "on_turn_start", status_labels)
@@ -301,8 +295,7 @@ static func _convert_seed_texts_to_keys(pack: VoxelContentPack) -> void:
 		def.erase("description_formats")
 		def.erase("description_params")
 		def["name_key"] = "content.status.%s.name" % id
-		if kind == D.TRAIT_KIND_STATUS:
-			def["description_key"] = "content.status.%s.description" % id
+		def.erase("description_key")
 	for type_id in ["creature", "ai_profile", "town", "region"]:
 		for id_variant in pack.get_content_defs(type_id):
 			var id := str(id_variant)
@@ -422,20 +415,20 @@ static func _seed_visual_entities(pack: VoxelContentPack) -> void:
 static func _seed_abilities(pack: VoxelContentPack) -> void:
 	var defs := {
 		"strike": _attack("strike", "Frappe", 10, "enemy", 1, 1, 1, "single", false, "none", 0, [
-			_effect("damage", {"power": 20, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
+			_effect("damage", {"sources": [{"type": "flat", "value": 20}, {"type": "ratio", "value": 1.0, "stat": "force"}], "damage_type": "physical", "crit_allowed": true, "hits": 1}),
 		]),
 		"ember_spit": _attack("ember_spit", "Crachat de braise", 14, "enemy", 2, 2, 5, "single", true, "none", 0, [
-			_effect("damage", {"power": 30, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
+			_effect("damage", {"sources": [{"type": "flat", "value": 30}, {"type": "ratio", "value": 1.0, "stat": "puissance"}], "damage_type": "magical", "crit_allowed": true, "hits": 1}),
 			_effect("status", {"status_id": "burn", "duration": 2}),
 		], {
 			"cooldown": 1,
 		}),
 		"bubble_jet": _attack("bubble_jet", "Jet d'écume", 11, "enemy", 1, 1, 3, "single", false, "none", 0, [
-			_effect("damage", {"power": 24, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 80.0}, {"stat": "force", "ratio": 30.0}], "crit_allowed": true, "hits": 1}),
+			_effect("damage", {"sources": [{"type": "flat", "value": 24}, {"type": "ratio", "value": 0.8, "stat": "puissance"}, {"type": "ratio", "value": 0.3, "stat": "force"}], "damage_type": "magical", "crit_allowed": true, "hits": 1}),
 			_effect("push", {"distance": 1}),
 		]),
 		"mend_aura": _attack("mend_aura", "Souffle réparateur", 16, "ally", 1, 0, 3, "single", false, "circle", 1, [
-			_effect("heal", {"power": 28, "ratios": [{"stat": "puissance", "ratio": 50.0}]}),
+			_effect("heal", {"sources": [{"type": "flat", "value": 28}, {"type": "ratio", "value": 0.5, "stat": "puissance"}]}),
 		], {
 			"cooldown": 1,
 		}),
@@ -450,13 +443,13 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 			"cooldown": 2,
 		}),
 		"bulwark": _attack("bulwark", "Rempart", 18, "self", 1, 0, 0, "single", false, "none", 0, [
-			_effect("shield", {"power": 24, "ratios": [], "duration": 2}),
+			_effect("shield", {"sources": [{"type": "flat", "value": 24}], "duration": 2}),
 			_effect("status", {"status_id": "guard", "duration": 2}),
 		], {
 			"cooldown": 2,
 		}),
 		"cinder_lash": _attack("cinder_lash", "Fouet de cendres", 26, "enemy", 2, 1, 2, "cone", false, "none", 0, [
-			_effect("damage", {"power": 34, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
+			_effect("damage", {"sources": [{"type": "flat", "value": 34}, {"type": "ratio", "value": 1.0, "stat": "puissance"}], "damage_type": "magical", "crit_allowed": true, "hits": 1}),
 			_effect("status", {"status_id": "burn", "duration": 2}),
 		], {
 			"cooldown": 2,
@@ -467,7 +460,7 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 			"cooldown": 1,
 		}),
 		"light_pulse": _attack("light_pulse", "Impulsion lumineuse", 22, "enemy", 2, 1, 4, "line", true, "none", 0, [
-			_effect("damage", {"power": 28, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
+			_effect("damage", {"sources": [{"type": "flat", "value": 28}, {"type": "ratio", "value": 1.0, "stat": "puissance"}], "damage_type": "magical", "crit_allowed": true, "hits": 1}),
 		], {"max_precision": true}),
 	}
 	var status_labels := D.localized_status_labels(pack)

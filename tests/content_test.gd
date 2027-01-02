@@ -88,10 +88,11 @@ func _run() -> void:
 	_check(built_attack.get("range_shape", "") == "single" and built_attack.get("line_of_sight", false) == true and built_attack.get("area_shape", "") == "none" and attack_effects.size() == 2, "attack builder normalizes range/LoS/area and effects list")
 	_check(int(built_attack.get("precision", 0)) == 14 and int(pack.get_content_def("ability", "strike").get("precision", 0)) == 10 and int(pack.get_content_def("ability", "cinder_lash").get("precision", 0)) == 26, "attack builder exposes the attack precision stat with basic and advanced values")
 	_check(not bool(built_attack.get("max_precision", true)) and not bool(pack.build_content("ability", "cinder_lash").get("max_precision", true)) and bool(pack.build_content("ability", "light_pulse").get("max_precision", false)), "attack builder exposes the max_precision never-miss flag with light_pulse seeded as max precision")
-	_check(str(attack_effects[0].get("type", "")) == "damage" and str(attack_effects[0].get("timing", "")) == "on_hit" and int(attack_effects[0].get("power", 0)) == 30 and str(attack_effects[0].get("damage_type", "")) == "magical" and not attack_effects[0].has("accuracy") and not attack_effects[0].has("scaling_stat") and bool(attack_effects[0].get("crit_allowed", false)) and int(attack_effects[0].get("hits", 0)) == 1 and (attack_effects[0].get("ratios", []) as Array).size() == 1 and str(attack_effects[0]["ratios"][0].get("stat", "")) == "puissance" and is_equal_approx(float(attack_effects[0]["ratios"][0].get("ratio", 0.0)), 100.0), "attack damage effect keeps timing, power, magical type, ratios, crit and hits without hit chance")
+	var ember_sources: Array = attack_effects[0].get("sources", [])
+	_check(str(attack_effects[0].get("type", "")) == "damage" and str(attack_effects[0].get("timing", "")) == "on_hit" and str(attack_effects[0].get("damage_type", "")) == "magical" and not attack_effects[0].has("accuracy") and not attack_effects[0].has("scaling_stat") and not attack_effects[0].has("power") and not attack_effects[0].has("ratios") and bool(attack_effects[0].get("crit_allowed", false)) and int(attack_effects[0].get("hits", 0)) == 1 and ember_sources.size() == 2 and str(ember_sources[0].get("type", "")) == "flat" and int(ember_sources[0].get("value", 0)) == 30 and str(ember_sources[1].get("type", "")) == "ratio" and str(ember_sources[1].get("stat", "")) == "puissance" and is_equal_approx(float(ember_sources[1].get("value", 0.0)), 1.0), "attack damage effect keeps timing, flat+ratio sources, magical type, crit and hits without hit chance")
 	var built_bubble: Dictionary = pack.build_content("ability", "bubble_jet")
-	var bubble_ratios: Array = built_bubble.get("effects", [])[0].get("ratios", [])
-	_check(str(built_bubble.get("effects", [])[0].get("damage_type", "")) == "magical" and bubble_ratios.size() == 2 and str(bubble_ratios[0].get("stat", "")) == "puissance" and str(bubble_ratios[1].get("stat", "")) == "force", "attack builder keeps multiple stat ratios on a damage effect")
+	var bubble_sources: Array = built_bubble.get("effects", [])[0].get("sources", [])
+	_check(str(built_bubble.get("effects", [])[0].get("damage_type", "")) == "magical" and bubble_sources.size() == 3 and str(bubble_sources[0].get("type", "")) == "flat" and int(bubble_sources[0].get("value", 0)) == 24 and str(bubble_sources[1].get("stat", "")) == "puissance" and is_equal_approx(float(bubble_sources[1].get("value", 0.0)), 0.8) and str(bubble_sources[2].get("stat", "")) == "force" and is_equal_approx(float(bubble_sources[2].get("value", 0.0)), 0.3), "attack builder keeps flat and multiple stat ratio sources on a damage effect")
 	_check(str(attack_effects[1].get("type", "")) == "status" and str(attack_effects[1].get("status_id", "")) == "burn" and int(attack_effects[1].get("duration", 0)) == 2 and not attack_effects[1].has("chance"), "attack status effect keeps status and duration with no application chance")
 	_check(pack.get_content_def("ability", "cinder_lash").get("range_shape", "") == "cone" and pack.get_content_def("ability", "light_pulse").get("range_shape", "") == "line" and pack.get_content_def("ability", "mend_aura").get("area_shape", "") == "circle", "starter attacks expose varied range shapes and area of effect")
 	var built_passive: Dictionary = pack.build_content("status", "ember_instinct")
@@ -118,20 +119,20 @@ func _run() -> void:
 	_check(VayloraDefs.attack_hits(6, 10, 15) and not VayloraDefs.attack_hits(6, 10, 16) and VayloraDefs.attack_hits(8, 26, 30) and not VayloraDefs.attack_hits(8, 26, 34) and not VayloraDefs.attack_hits(0, 0, 0), "deterministic hit rule: creature precision + attack precision must be strictly greater than target esquive (equality is dodged)")
 	_check(VayloraDefs.attack_hits(0, 0, 999, true) and not VayloraDefs.attack_hits(0, 0, 0, false, true) and not VayloraDefs.attack_hits(6, 10, 15, true, true) and not VayloraDefs.attack_hits(999, 999, 0, true, true), "max-precision attacks ignore Esquive while guaranteed-evasion (phantom) targets dodge every attack including max precision")
 	var built_burn: Dictionary = pack.build_content("status", "burn")
-	_check(str(built_burn.get("kind", "")) == "status" and not bool(built_burn.get("permanent", true)) and str(built_burn.get("name_key", "")) == "content.status.burn.name" and str(built_burn.get("description_key", "")) == "content.status.burn.description" and VayloraTranslations.translate(pack, built_burn.get("name_key", ""), "en") == "Burn" and VayloraTranslations.translate(pack, built_burn.get("description_key", ""), "en").contains("magical") and int(built_burn.get("default_duration", 0)) == 2 and str(built_burn.get("duration_unit", "")) == "turns" and str(built_burn.get("tick_phase", "")) == "turn_end" and bool(built_burn.get("cleansable", false)) and (built_burn.get("effects", []) as Array).size() == 1 and str(built_burn["effects"][0].get("target", "")) == "self" and str(built_burn["effects"][0].get("damage_type", "")) == "magical" and built_burn["effects"][0].get("ratios", null) == [] and VayloraDefs.render_description(built_burn, "fr", true, {}, pack.translations) == "Subit des dégâts magiques à la fin de chaque tour.", "unified builder normalizes status kind, key-based manual description, mechanics, duration unit, effect target and declarative effects")
+	var burn_sources: Array = built_burn["effects"][0].get("sources", [])
+	_check(str(built_burn.get("kind", "")) == "status" and not bool(built_burn.get("permanent", true)) and str(built_burn.get("name_key", "")) == "content.status.burn.name" and not built_burn.has("description_key") and not built_burn.has("color") and VayloraTranslations.translate(pack, built_burn.get("name_key", ""), "en") == "Burn" and int(built_burn.get("default_duration", 0)) == 2 and str(built_burn.get("duration_unit", "")) == "turns" and str(built_burn.get("tick_phase", "")) == "turn_end" and bool(built_burn.get("cleansable", false)) and (built_burn.get("effects", []) as Array).size() == 1 and str(built_burn["effects"][0].get("target", "")) == "self" and str(built_burn["effects"][0].get("damage_type", "")) == "magical" and burn_sources.size() == 1 and str(burn_sources[0].get("type", "")) == "flat" and int(burn_sources[0].get("value", 0)) == 8 and VayloraDefs.render_description(built_burn, "fr", true, {}, pack.translations) == "À la fin du tour : inflige 8 dégâts magiques (sans critique)." and VayloraDefs.render_description(built_burn, "en", true, {}, pack.translations) == "At turn end: deals 8 magical damage (no crits).", "unified builder normalizes status kind, auto description from effects, mechanics, duration unit, effect target and sources")
 	var built_rooted: Dictionary = pack.build_content("status", "rooted")
 	_check(bool(built_rooted.get("restrictions", {}).get("prevents_move", false)) and not bool(built_rooted.get("restrictions", {}).get("prevents_action", true)) and (built_rooted.get("effects", []) as Array).is_empty(), "status builder exposes restriction flags")
 	var built_phantom: Dictionary = pack.build_content("status", "phantom")
-	_check(str(built_phantom.get("name_key", "")) == "content.status.phantom.name" and VayloraTranslations.translate(pack, built_phantom.get("name_key", ""), "fr") == "Fantomatique" and VayloraTranslations.translate(pack, built_phantom.get("name_key", ""), "en") == "Phantom" and bool(built_phantom.get("restrictions", {}).get("guaranteed_evasion", false)) and not bool(built_phantom.get("restrictions", {}).get("prevents_move", true)) and not bool(built_phantom.get("restrictions", {}).get("prevents_action", true)) and (built_phantom.get("effects", []) as Array).is_empty(), "phantom status exposes the guaranteed_evasion restriction flag")
+	_check(str(built_phantom.get("name_key", "")) == "content.status.phantom.name" and VayloraTranslations.translate(pack, built_phantom.get("name_key", ""), "fr") == "Fantomatique" and VayloraTranslations.translate(pack, built_phantom.get("name_key", ""), "en") == "Phantom" and bool(built_phantom.get("restrictions", {}).get("guaranteed_evasion", false)) and not bool(built_phantom.get("restrictions", {}).get("prevents_move", true)) and not bool(built_phantom.get("restrictions", {}).get("prevents_action", true)) and (built_phantom.get("effects", []) as Array).is_empty() and VayloraDefs.render_description(built_phantom, "fr", true, {}, pack.translations) == "Esquive garantie (esquive toutes les attaques)." and VayloraDefs.render_description(built_phantom, "en", true, {}, pack.translations) == "Guaranteed evasion (dodges every attack).", "phantom status exposes guaranteed_evasion and renders its translated restriction description")
 	pack.set_content_def("status", "test_seconds_status", {
 		"kind": "status",
 		"name_key": "content.status.test_seconds.name",
-		"description_key": "content.status.test_seconds.description",
 		"duration_unit": "seconds", "default_duration": 12.5, "stacking": "refresh", "max_stacks": 1,
-		"tick_phase": "turn_end", "cleansable": true, "color": [0.5, 0.7, 1.0, 1.0], "icon": "",
+		"tick_phase": "turn_end", "cleansable": true, "icon": "",
 		"restrictions": {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false},
 		"effects": [
-			{"timing": "before_attack_received", "type": "shield", "power": 10, "ratios": [], "duration": 2.5, "duration_unit": "seconds"},
+			{"timing": "before_attack_received", "type": "shield", "sources": [{"type": "flat", "value": 10}], "duration": 2.5, "duration_unit": "seconds"},
 		],
 	})
 	var built_seconds_status: Dictionary = pack.build_content("status", "test_seconds_status")
@@ -143,7 +144,7 @@ func _run() -> void:
 		"line_of_sight": false, "cooldown": 0,
 		"effects": [
 			{"timing": "on_hit", "type": "status", "status_id": "burn", "duration": 2.5, "duration_unit": "seconds"},
-			{"timing": "on_hit", "type": "shield", "power": 10, "ratios": [], "duration": 1, "duration_unit": "seconds"},
+			{"timing": "on_hit", "type": "shield", "sources": [{"type": "flat", "value": 10}], "duration": 1, "duration_unit": "seconds"},
 			{"timing": "on_hit", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 3, "duration_unit": "turns"},
 		],
 	})
@@ -153,30 +154,30 @@ func _run() -> void:
 	_check(VayloraDefs.render_description(built_passive, "fr", true, {}, pack.translations) == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and VayloraDefs.render_description(built_passive, "en", true, {}, pack.translations) == "After dealing damage: grants +1 MP for 1 turn.", "passive builder generates natural fr/en automatic descriptions from catalog keys")
 	_check(VayloraDefs.render_description(built_passive, "fr", false, {}, pack.translations) == VayloraDefs.render_description(built_passive, "fr", true, {}, pack.translations) and not built_passive.has("description_formats") and not built_passive.has("description_params"), "passive descriptions render fixed effect values identically in formula and real modes without stored format params")
 	var all_effect_summary := VayloraDefs.describe_effects([
-		{"timing": "on_hit", "type": "heal", "power": 28, "ratios": [{"stat": "puissance", "ratio": 50.0}]},
+		{"timing": "on_hit", "type": "heal", "sources": [{"type": "flat", "value": 28}, {"type": "ratio", "value": 0.5, "stat": "puissance"}]},
 		{"timing": "on_hit", "type": "gauge", "seconds": 1.5, "percent": 25.0},
-		{"timing": "on_hit", "type": "shield", "power": 24, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 2},
+		{"timing": "on_hit", "type": "shield", "sources": [{"type": "flat", "value": 24}, {"type": "ratio", "value": 0.5, "stat": "force"}], "duration": 2},
 		{"timing": "on_hit", "type": "debuff", "stat": "defense", "modifier": -2.0, "duration": 2},
 		{"timing": "on_hit", "type": "push", "distance": 2},
 		{"timing": "on_hit", "type": "pull", "distance": 1},
 		{"timing": "on_hit", "type": "swap"},
-		{"timing": "on_hit", "type": "cleanse", "count": 2},
+		{"timing": "on_hit", "type": "remove_status", "status_id": "burn", "duration": 2},
 	], "on_hit")
-	_check(all_effect_summary == "À l'impact : soigne (28 + 0,5 × Puissance) PV, accélère la jauge de readiness de 1,5 s et 25 %, accorde un bouclier de (24 + 0,5 × Force) points pendant 2 tours, réduit la Défense de 2 pendant 2 tours, repousse la cible de 2 tuiles, attire la cible de 1 tuile, échange sa position avec celle de la cible, puis dissipe 2 statuts.", "natural French effect description covers every effect type and ordered grouping")
+	_check(all_effect_summary == "À l'impact : soigne (28 + 0,5 × Puissance) PV, accélère la jauge de readiness de 1,5 s et 25 %, accorde un bouclier de (24 + 0,5 × Force) points pendant 2 tours, réduit la Défense de 2 pendant 2 tours, repousse la cible de 2 tuiles, attire la cible de 1 tuile, échange sa position avec celle de la cible, puis retire Brûlure pendant 2 tours.", "natural French effect description covers every effect type and ordered grouping")
 	var all_effect_summary_en := VayloraDefs.describe_effects([
-		{"timing": "on_hit", "type": "heal", "power": 28, "ratios": [{"stat": "puissance", "ratio": 50.0}]},
+		{"timing": "on_hit", "type": "heal", "sources": [{"type": "flat", "value": 28}, {"type": "ratio", "value": 0.5, "stat": "puissance"}]},
 		{"timing": "on_hit", "type": "gauge", "seconds": 1.5, "percent": 25.0},
-		{"timing": "on_hit", "type": "shield", "power": 24, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 2},
+		{"timing": "on_hit", "type": "shield", "sources": [{"type": "flat", "value": 24}, {"type": "ratio", "value": 0.5, "stat": "force"}], "duration": 2},
 		{"timing": "on_hit", "type": "debuff", "stat": "defense", "modifier": -2.0, "duration": 2},
 		{"timing": "on_hit", "type": "push", "distance": 2},
 		{"timing": "on_hit", "type": "pull", "distance": 1},
 		{"timing": "on_hit", "type": "swap"},
-		{"timing": "on_hit", "type": "cleanse", "count": 2},
+		{"timing": "on_hit", "type": "remove_status", "status_id": "burn", "duration": 2},
 	], "on_hit", "en")
-	_check(all_effect_summary_en == "On hit: restores (28 + 0.5 × Power) HP, speeds up the readiness gauge by 1.5 s and 25%, grants a (24 + 0.5 × Force)-point shield for 2 turns, reduces Defense by 2 for 2 turns, pushes the target 2 tiles away, pulls the target 1 tile closer, swaps positions with the target, then cleanses 2 statuses.", "natural English effect description covers every effect type")
+	_check(all_effect_summary_en == "On hit: restores (28 + 0.5 × Power) HP, speeds up the readiness gauge by 1.5 s and 25%, grants a (24 + 0.5 × Force)-point shield for 2 turns, reduces Defense by 2 for 2 turns, pushes the target 2 tiles away, pulls the target 1 tile closer, swaps positions with the target, then removes Burn for 2 turns.", "natural English effect description covers every effect type")
 	_check(VayloraDefs.describe_effect({"type": "buff", "stat": "crit_chance", "modifier": 5.0, "duration": 2}, "fr") == "accorde +5 % de Chance de critique pendant 2 tours" and VayloraDefs.describe_effect({"type": "debuff", "stat": "crit_chance", "modifier": -3.0, "duration": 1}, "en") == "reduces Crit Chance by 3% for 1 turn", "crit chance stat buffs/debuffs use percent wording in fr/en")
 	_check(VayloraDefs.describe_effect({"type": "buff", "stat": "precision", "modifier": 5.0, "duration": 2}, "fr") == "accorde +5 Précision pendant 2 tours" and VayloraDefs.describe_effect({"type": "debuff", "stat": "esquive", "modifier": -3.0, "duration": 1}, "en") == "reduces Evasion by 3 for 1 turn", "evasion/precision stat buffs/debuffs are localized in fr/en")
-	_check(VayloraDefs.describe_effects([{"timing": "on_hit", "type": "damage", "power": 12, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 50.0}], "crit_allowed": true, "hits": 2}, {"timing": "on_hit", "type": "damage", "power": 5, "damage_type": "magical", "ratios": [], "crit_allowed": false, "hits": 1}], "on_hit", "fr") == "À l'impact : inflige (12 + 0,5 × Force) dégâts physiques (en 2 coups), puis inflige 5 dégâts magiques (sans critique).", "damage descriptions combine ratios, hits and crit flags in order")
+	_check(VayloraDefs.describe_effects([{"timing": "on_hit", "type": "damage", "sources": [{"type": "flat", "value": 12}, {"type": "ratio", "value": 0.5, "stat": "force"}], "damage_type": "physical", "crit_allowed": true, "hits": 2}, {"timing": "on_hit", "type": "damage", "sources": [{"type": "flat", "value": 5}], "damage_type": "magical", "crit_allowed": false, "hits": 1}], "on_hit", "fr") == "À l'impact : inflige (12 + 0,5 × Force) dégâts physiques (en 2 coups), puis inflige 5 dégâts magiques (sans critique).", "damage descriptions combine flat/ratio sources, hits and crit flags in order")
 	_check(VayloraDefs.describe_effects([]) == "Aucun effet." and VayloraDefs.describe_effects([], "on_hit", "en") == "No effects." and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "gauge", "seconds": -1.5, "percent": -20.0}], "on_hit", "fr") == "À l'impact : retarde la jauge de readiness de 1,5 s et 20 %." and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "gauge", "seconds": 1.0, "percent": -10.0}], "on_hit", "fr") == "À l'impact : modifie la jauge de readiness (+1 s, -10 %)." and VayloraDefs.locale_label("en") == "English" and VayloraDefs.describe_effects([{"timing": "on_hit", "type": "status", "status_id": "custom", "duration": 2}], "on_hit", "en", {"en": {"custom": "Custom Label"}}) == "On hit: applies Custom Label for 2 turns.", "effect descriptions handle empty lists, mixed gauge signs, custom status labels and localized labels")
 	var manual_attack_def: Dictionary = pack.get_content_def("ability", "ember_spit").duplicate(true)
 	manual_attack_def["description_key"] = "content.ability.manual_test.description"
@@ -187,7 +188,13 @@ func _run() -> void:
 	manual_attack_def["description_key"] = "content.status.manual_passive.description"
 	pack.set_content_def("status", "desc_test", manual_attack_def)
 	var built_manual_passive: Dictionary = pack.build_content("status", "desc_test")
-	_check(VayloraDefs.render_description(built_manual_passive, "fr", true, {}, pack.translations) == VayloraDefs.describe_effects(built_manual_passive.get("effects", []), "on_turn_start", "fr", {}, pack.translations) and str(built_manual_passive.get("description_key", "")) == "" and not built_manual_passive.has("description"), "unified builder ignores stored manual passive description keys and renders from effects")
+	_check(VayloraDefs.render_description(built_manual_passive, "fr", true, {}, pack.translations) == VayloraDefs.describe_effects(built_manual_passive.get("effects", []), "on_turn_start", "fr", {}, pack.translations) and not built_manual_passive.has("description_key") and not built_manual_passive.has("description"), "unified builder ignores stored manual passive description keys and renders from effects")
+	var manual_status_def: Dictionary = pack.get_content_def("status", "burn").duplicate(true)
+	manual_status_def["description_key"] = "content.status.manual_status.description"
+	pack.set_content_def("status", "status_desc_test", manual_status_def)
+	var built_manual_status: Dictionary = pack.build_content("status", "status_desc_test")
+	_check(VayloraDefs.render_description(built_manual_status, "fr", true, {}, pack.translations) == VayloraDefs.describe_effects(built_manual_status.get("effects", []), "on_apply", "fr", {}, pack.translations) and VayloraDefs.render_description(built_manual_status, "fr", true, {}, pack.translations) == "À la fin du tour : inflige 8 dégâts magiques (sans critique)." and VayloraDefs.render_description(manual_status_def, "en", true, {}, pack.translations) == "At turn end: deals 8 magical damage (no crits)." and not built_manual_status.has("description_key"), "status descriptions are generated from effects + translations and ignore legacy manual description keys")
+	pack.delete_content("status", "status_desc_test")
 	pack.delete_content("ability", "desc_test")
 	pack.delete_content("status", "desc_test")
 	var built_species: Dictionary = custom["species"].get("flameling", {})
@@ -328,32 +335,32 @@ func _run() -> void:
 		"area_radius": 9, "cooldown": 25,
 		"effects": [
 			{"timing": "never", "type": "nuke"},
-			{"timing": "on_hit", "type": "damage", "power": 0, "ratios": "bad", "damage_type": "sound", "accuracy": 150, "crit_allowed": "yes", "hits": 0},
-			{"timing": "on_hit", "type": "heal", "power": 0, "ratios": [{"stat": "luck", "ratio": -1.0}]},
+			{"timing": "on_hit", "type": "damage", "sources": "bad", "damage_type": "sound", "accuracy": 150, "crit_allowed": "yes", "hits": 0},
+			{"timing": "on_hit", "type": "heal", "sources": [{"type": "flat", "value": 0}, {"type": "ratio", "value": -1.0, "stat": "luck"}]},
 			{"timing": "on_hit", "type": "status", "status_id": "", "duration": 0},
 			{"timing": "on_hit", "type": "status", "status_id": "ghost_status", "duration": 1},
 			{"timing": "on_hit", "type": "gauge", "seconds": 0.0, "percent": 0.0},
-			{"timing": "on_hit", "type": "shield", "power": 0, "ratios": [{"stat": "force", "ratio": 1200.0}, {"stat": "force", "ratio": 50.0}, {"stat": "force", "ratio": 50.0}], "duration": 0},
+			{"timing": "on_hit", "type": "shield", "sources": [{"type": "flat", "value": 0}, {"type": "ratio", "value": 1200.0, "stat": "force"}], "duration": 0},
 			{"timing": "on_hit", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 30},
 			{"timing": "on_hit", "type": "push", "distance": 0},
-			{"timing": "on_hit", "type": "cleanse", "count": 0},
+			{"timing": "on_hit", "type": "remove_status", "status_id": "", "duration": 0},
 		],
 	})
 	var errs: Array = pack.validate_content_entry("ability", "test_bad_ability")
-	_check(errs.size() >= 34 and _has_error(errs, "nom") and not _has_error(errs, "Élément invalide") and _has_error(errs, "Type de ciblage invalide") and _has_error(errs, "Précision de l'attaque") and _has_error(errs, "max_precision doit être un booléen") and _has_error(errs, "Type de portée invalide") and _has_error(errs, "Forme de zone d'effet invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and _has_error(errs, "cooldown"), "attack validator rejects invalid targeting, LoS/area, AP and cooldown without any element check")
-	_check(_has_error(errs, "moment d'application (timing) invalide") and _has_error(errs, "type d'effet invalide") and _has_error(errs, "puissance de dégâts") and _has_error(errs, "ratios doit être une liste") and _has_error(errs, "type de dégâts invalide") and _has_error(errs, "nombre de coups") and _has_error(errs, "puissance de soin") and _has_error(errs, "statistique de ratio invalide") and _has_error(errs, "le ratio doit être entre 0 et 999") and _has_error(errs, "statistique en double") and _has_error(errs, "identifiant de statut obligatoire") and _has_error(errs, "statut introuvable : ghost_status") and _has_error(errs, "durée du statut") and _has_error(errs, "variation de jauge non nulle") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "modificateur") and _has_error(errs, "distance") and _has_error(errs, "statuts dissipés") and not _has_error(errs, "précision"), "attack validator rejects invalid effects, ratios, damage types and unknown statuses without any hit-chance check")
+	_check(errs.size() >= 33 and _has_error(errs, "nom") and not _has_error(errs, "Élément invalide") and _has_error(errs, "Type de ciblage invalide") and _has_error(errs, "Précision de l'attaque") and _has_error(errs, "max_precision doit être un booléen") and _has_error(errs, "Type de portée invalide") and _has_error(errs, "Forme de zone d'effet invalide") and _has_error(errs, "portée minimale") and _has_error(errs, "rayon de zone") and _has_error(errs, "cooldown"), "attack validator rejects invalid targeting, LoS/area, AP and cooldown without any element check")
+	_check(_has_error(errs, "moment d'application (timing) invalide") and _has_error(errs, "type d'effet invalide") and _has_error(errs, "sources doit être une liste") and _has_error(errs, "type de dégâts invalide") and _has_error(errs, "nombre de coups") and _has_error(errs, "valeur flat doit être un entier entre 1 et 9999") and _has_error(errs, "statistique de ratio invalide") and _has_error(errs, "valeur ratio doit être un nombre entre 0 et 999") and _has_error(errs, "identifiant de statut obligatoire") and _has_error(errs, "statut introuvable : ghost_status") and _has_error(errs, "durée du statut") and _has_error(errs, "variation de jauge non nulle") and _has_error(errs, "durée du bouclier") and _has_error(errs, "modificateur") and _has_error(errs, "distance") and not _has_error(errs, "précision"), "attack validator rejects invalid effects, sources, damage types and unknown statuses without any hit-chance check")
 	pack.set_content_def("ability", "test_bad_ability", {
 		"name_key": "test.key.name", "target_type": "enemy", "precision": 25, "max_precision": true, "range_shape": "diagonal",
 		"area_shape": "diagonal", "area_radius": 2, "ap_cost": 1, "range_min": 0, "range_max": 4,
 		"line_of_sight": true, "cooldown": 1,
 		"effects": [
-			{"timing": "on_hit", "type": "damage", "power": 10, "ratios": [{"stat": "force", "ratio": 100.0}], "damage_type": "physical", "accuracy": 85, "crit_allowed": false, "hits": 2},
-			{"timing": "on_hit", "type": "heal", "power": 12, "ratios": [{"stat": "puissance", "ratio": 50.0}, {"stat": "force", "ratio": 25.0}]},
+			{"timing": "on_hit", "type": "damage", "sources": [{"type": "flat", "value": 10}, {"type": "ratio", "value": 1.0, "stat": "force"}], "damage_type": "physical", "accuracy": 85, "crit_allowed": false, "hits": 2},
+			{"timing": "on_hit", "type": "heal", "sources": [{"type": "flat", "value": 12}, {"type": "ratio", "value": 0.5, "stat": "puissance"}, {"type": "ratio", "value": 0.25, "stat": "force"}]},
 			{"timing": "on_hit", "type": "status", "status_id": "burn", "duration": 2},
 			{"timing": "on_cast", "type": "push", "distance": 2},
 		],
 	})
-	_check(pack.validate_content_entry("ability", "test_bad_ability").is_empty() and bool(pack.build_content("ability", "test_bad_ability").get("max_precision", false)), "attack validator accepts a valid multi-effect attack with ratios, diagonal range, max precision and area")
+	_check(pack.validate_content_entry("ability", "test_bad_ability").is_empty() and bool(pack.build_content("ability", "test_bad_ability").get("max_precision", false)), "attack validator accepts a valid multi-effect attack with flat/ratio sources, diagonal range, max precision and area")
 	pack.set_content_def("ability", "test_status_kind_ref", {
 		"name_key": "test.key.name", "target_type": "enemy", "precision": 10, "range_shape": "single",
 		"area_shape": "none", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 1,
@@ -366,7 +373,7 @@ func _run() -> void:
 		"name_key": "test.key.name", "target_type": "enemy", "range_shape": "single",
 		"area_shape": "none", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 2,
 		"line_of_sight": false, "cooldown": 0, "accuracy": 35,
-		"effects": [{"timing": "on_hit", "type": "damage", "power": 20, "ratios": [{"stat": "force", "ratio": 100.0}], "damage_type": "physical", "accuracy": 15, "crit_allowed": true, "hits": 1}],
+		"effects": [{"timing": "on_hit", "type": "damage", "sources": [{"type": "flat", "value": 20}, {"type": "ratio", "value": 1.0, "stat": "force"}], "damage_type": "physical", "accuracy": 15, "crit_allowed": true, "hits": 1}],
 	})
 	var legacy_accuracy_built: Dictionary = pack.build_content("ability", "test_legacy_accuracy")
 	_check(pack.validate_content_entry("ability", "test_legacy_accuracy").is_empty() and int(legacy_accuracy_built.get("precision", 0)) == 10 and not bool(legacy_accuracy_built.get("max_precision", true)) and not (legacy_accuracy_built.get("effects", [])[0] as Dictionary).has("accuracy") and not legacy_accuracy_built.has("accuracy") and not str(VayloraDefs.render_description(legacy_accuracy_built, "fr", true, {}, pack.translations)).contains("précision"), "legacy accuracy fields are ignored and stripped; attack precision defaults to 10 and max precision defaults to false")
@@ -376,7 +383,7 @@ func _run() -> void:
 		"area_shape": "none", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 2,
 		"line_of_sight": false, "cooldown": 0,
 		"visual_casting": "ghost_aura", "visual_projectile": "ghost_projectile",
-		"effects": [{"timing": "on_hit", "type": "damage", "power": 20, "ratios": [{"stat": "force", "ratio": 100.0}], "damage_type": "physical", "crit_allowed": true, "hits": 1}],
+		"effects": [{"timing": "on_hit", "type": "damage", "sources": [{"type": "flat", "value": 20}, {"type": "ratio", "value": 1.0, "stat": "force"}], "damage_type": "physical", "crit_allowed": true, "hits": 1}],
 	})
 	var legacy_visual_built: Dictionary = pack.build_content("ability", "test_legacy_visuals")
 	_check(pack.validate_content_entry("ability", "test_legacy_visuals").is_empty() and not legacy_visual_built.has("visual_casting") and not legacy_visual_built.has("visual_projectile"), "work-in-progress visual effect keys are ignored by validation and stripped by builders")
@@ -389,7 +396,8 @@ func _run() -> void:
 	})
 	var legacy_fields_built: Dictionary = pack.build_content("ability", "test_legacy_fields")
 	var legacy_effect: Dictionary = legacy_fields_built.get("effects", [])[0]
-	_check(pack.validate_content_entry("ability", "test_legacy_fields").is_empty() and str(legacy_effect.get("damage_type", "")) == "magical" and (legacy_effect.get("ratios", []) as Array).size() == 1 and str(legacy_effect["ratios"][0].get("stat", "")) == "force", "legacy single-kind ability fields migrate to damage_type and ratios")
+	var legacy_sources: Array = legacy_effect.get("sources", [])
+	_check(pack.validate_content_entry("ability", "test_legacy_fields").is_empty() and str(legacy_effect.get("damage_type", "")) == "magical" and not legacy_effect.has("power") and not legacy_effect.has("ratios") and legacy_sources.size() == 2 and str(legacy_sources[0].get("type", "")) == "flat" and int(legacy_sources[0].get("value", 0)) == 30 and str(legacy_sources[1].get("type", "")) == "ratio" and str(legacy_sources[1].get("stat", "")) == "force" and is_equal_approx(float(legacy_sources[1].get("value", 0.0)), 1.0), "legacy single-kind ability fields migrate to damage_type and flat/ratio sources")
 	pack.delete_content("ability", "test_legacy_fields")
 	pack.set_content_def("ability", "test_bad_ability", {
 		"name_key": "test.key.name", "target_type": "enemy", "range_shape": "single",
@@ -406,17 +414,17 @@ func _run() -> void:
 		"duration_unit": "bogus", "default_duration": 0, "stacking": "bogus", "cleansable": "yes",
 		"effects": [
 			{"timing": "sometime", "target": "bogus", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 0},
-			{"timing": "on_turn_start", "type": "shield", "power": 0, "ratios": "bad", "duration": 0},
+			{"timing": "on_turn_start", "type": "shield", "sources": "bad", "duration": 0},
 		],
 	})
 	errs = pack.validate_content_entry("status", "test_bad_passive")
-	_check(errs.size() >= 9 and _has_error(errs, "clé de nom") and not _has_error(errs, "cooldown") and not _has_error(errs, "Unité de durée") and not _has_error(errs, "empilement") and _has_error(errs, "timing") and _has_error(errs, "cible d'effet invalide : bogus") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "ratios doit être une liste"), "unified validator rejects invalid passive effects/names/targets while ignoring duration, mechanics and legacy cooldown")
+	_check(errs.size() >= 8 and _has_error(errs, "clé de nom") and not _has_error(errs, "cooldown") and not _has_error(errs, "Unité de durée") and not _has_error(errs, "empilement") and _has_error(errs, "timing") and _has_error(errs, "cible d'effet invalide : bogus") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "sources doit être une liste"), "unified validator rejects invalid passive effects/names/targets while ignoring duration, mechanics and legacy cooldown")
 	pack.set_content_def("status", "test_bad_passive", {
 		"kind": "passive", "name_key": "content.status.test_passive.name", "cooldown": 1,
 		"duration_unit": "bogus", "default_duration": 0, "stacking": "bogus", "cleansable": "yes",
 		"effects": [
 			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 1},
-			{"timing": "on_attack_received", "target": "event_source", "type": "shield", "power": 10, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 1},
+			{"timing": "on_attack_received", "target": "event_source", "type": "shield", "sources": [{"type": "flat", "value": 10}, {"type": "ratio", "value": 0.5, "stat": "force"}], "duration": 1},
 			{"timing": "on_spend_ap", "type": "gauge", "seconds": 1.0, "percent": 0.0},
 		],
 	})
@@ -426,35 +434,35 @@ func _run() -> void:
 
 	# Status (new content type)
 	pack.set_content_def("status", "test_bad_status", {
-		"kind": "status", "name_key": "", "description_key": "Bad Key",
+		"kind": "status", "name_key": "",
 		"default_duration": 0, "stacking": "bogus", "max_stacks": 0, "tick_phase": "noon",
-		"cleansable": "yes", "color": "red", "icon": 5,
+		"cleansable": "yes", "icon": 5,
 		"restrictions": {"prevents_move": "yes", "guaranteed_evasion": "yes", "bogus": true},
 		"effects": [
-			{"timing": "never", "type": "damage", "power": 0, "ratios": "bad", "damage_type": "sound", "crit_allowed": "yes", "hits": 0},
+			{"timing": "never", "type": "damage", "sources": "bad", "damage_type": "sound", "crit_allowed": "yes", "hits": 0},
 		],
 	})
 	errs = pack.validate_content_entry("status", "test_bad_status")
-	_check(errs.size() >= 16 and _has_error(errs, "clé de nom") and _has_error(errs, "clé de description") and _has_error(errs, "durée par défaut") and _has_error(errs, "empilement") and _has_error(errs, "nombre maximal d'empilements") and _has_error(errs, "Phase de tick") and _has_error(errs, "cleansable") and _has_error(errs, "couleur") and _has_error(errs, "icône"), "status validator rejects invalid identity, mechanics, appearance and restrictions")
-	_check(_has_error(errs, "Restriction inconnue") and _has_error(errs, "restriction prevents_move doit être un booléen") and _has_error(errs, "restriction guaranteed_evasion doit être un booléen") and _has_error(errs, "moment d'application (timing) invalide") and _has_error(errs, "type de dégâts invalide") and _has_error(errs, "ratios doit être une liste") and _has_error(errs, "nombre de coups"), "status validator validates declarative effects, restrictions and status-only timings")
+	_check(errs.size() >= 14 and _has_error(errs, "clé de nom") and _has_error(errs, "durée par défaut") and _has_error(errs, "empilement") and _has_error(errs, "nombre maximal d'empilements") and _has_error(errs, "Phase de tick") and _has_error(errs, "cleansable") and _has_error(errs, "icône") and not _has_error(errs, "couleur"), "status validator rejects invalid identity, mechanics, appearance and restrictions without requiring color")
+	_check(_has_error(errs, "Restriction inconnue") and _has_error(errs, "restriction prevents_move doit être un booléen") and _has_error(errs, "restriction guaranteed_evasion doit être un booléen") and _has_error(errs, "moment d'application (timing) invalide") and _has_error(errs, "type de dégâts invalide") and _has_error(errs, "sources doit être une liste") and _has_error(errs, "nombre de coups"), "status validator validates declarative effects, restrictions and status-only timings")
 	pack.set_content_def("status", "test_bad_status", {
-		"kind": "status", "name_key": "content.status.test.name", "description_key": "content.status.test.description",
+		"kind": "status", "name_key": "content.status.test.name",
 		"default_duration": 2, "stacking": "stack", "max_stacks": 3, "tick_phase": "turn_start",
-		"cleansable": true, "color": [0.2, 0.3, 0.4, 1.0], "icon": "burn",
+		"cleansable": true, "icon": "burn",
 		"restrictions": {"prevents_move": false, "prevents_action": true},
 		"effects": [
 			{"timing": "on_apply", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 1},
-			{"timing": "on_turn_end", "type": "damage", "power": 5, "ratios": [], "damage_type": "physical", "crit_allowed": false, "hits": 1},
+			{"timing": "on_turn_end", "type": "damage", "sources": [{"type": "flat", "value": 5}], "damage_type": "physical", "crit_allowed": false, "hits": 1},
 		],
 	})
 	_check(pack.validate_content_entry("status", "test_bad_status").is_empty(), "status validator accepts a complete valid status definition")
 	pack.delete_content("status", "test_bad_status")
 	pack.set_content_def("status", "test_bad_status_seconds", {
-		"kind": "status", "name_key": "content.status.test_seconds.name", "description_key": "content.status.test_seconds.description",
+		"kind": "status", "name_key": "content.status.test_seconds.name",
 		"duration_unit": "seconds", "default_duration": 0.05, "stacking": "refresh", "max_stacks": 1,
 		"tick_phase": "turn_end", "cleansable": true, "restrictions": {},
 		"effects": [
-			{"timing": "before_attack_received", "type": "shield", "power": 10, "ratios": [], "duration": 0.0, "duration_unit": "seconds"},
+			{"timing": "before_attack_received", "type": "shield", "sources": [{"type": "flat", "value": 10}], "duration": 0.0, "duration_unit": "seconds"},
 			{"timing": "on_turn_start", "type": "buff", "stat": "force", "modifier": 1.0, "duration": 2, "duration_unit": "minutes"},
 		],
 	})
@@ -462,7 +470,7 @@ func _run() -> void:
 	_check(_has_error(errs, "durée par défaut doit être un nombre entre 0,1 et 999 secondes") and _has_error(errs, "durée du bouclier doit être un nombre entre 0,1 et 999 secondes") and _has_error(errs, "unité de durée invalide : minutes"), "status validator rejects invalid seconds durations and unknown effect duration units")
 	pack.delete_content("status", "test_bad_status_seconds")
 	pack.set_content_def("status", "test_bad_kind", {
-		"kind": "trait", "name_key": "content.status.test_kind.name", "description_key": "content.status.test_kind.description",
+		"kind": "trait", "name_key": "content.status.test_kind.name",
 		"duration_unit": "turns", "default_duration": 2, "stacking": "refresh", "max_stacks": 1,
 		"tick_phase": "turn_end", "cleansable": true, "restrictions": {}, "effects": [],
 	})

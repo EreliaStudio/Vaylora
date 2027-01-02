@@ -347,9 +347,9 @@ positions du lanceur et de la cible uniquement sur des tuiles libres/valides.
 ### 4.5 Calcul des dégâts, soins, boucliers et critiques
 
 - **Dégâts** : un effet de dégâts est **physique** ou **magique**.
-  - Dégâts bruts = `base + Σ (ratio_i × stat_i)` (ratios exprimés en %, sur une ou
-    plusieurs stats — Force/Puissance, éventuellement une seconde stat à ratio réduit,
-    ex. 30 % de Puissance sur une attaque physique).
+  - Dégâts bruts = `Σ (sources flat) + Σ (ratio_i × stat_i)` à partir d'une **liste de
+    sources de calcul** : sources `flat` (valeur entière 1–9999) et sources `ratio`
+    (coefficient décimal × Force/Puissance, ex. `0,8 × Puissance` + `0,3 × Force`).
   - **Critique** : si `crit_allowed` est vrai, jet de `crit_chance` de la créature
     attaquante ; en cas de critique, **dégâts bruts × 2** (appliqué avant mitigation).
   - **Mitigation** : dégâts finaux = dégâts bruts × `100 / (100 + stat défensive)`, avec
@@ -366,8 +366,9 @@ positions du lanceur et de la cible uniquement sur des tuiles libres/valides.
   - `hits` (1–10) : chaque touche applique le calcul séparément (jet de critique par touche
     **(proposition)**). Seuls les coups critiques utilisent un tirage aléatoire
     (`crit_chance`) ; aucune autre chance de RNG (application de statut/buff, ciblage IA).
-- **Soins / boucliers** : `base + Σ (ratio_i × stat_i)`, sans critique ni mitigation
-  adverse ; le bouclier absorbe les dégâts avant les PV et expire après `duration` tours.
+- **Soins / boucliers** : mêmes sources de calcul (`flat` + `ratio × stat`), sans critique
+  ni mitigation adverse ; le bouclier absorbe les dégâts avant les PV et expire après
+  `duration` tours.
 - **Pas de dégâts « purs »** ni de type « élémentaire » : seuls `physical` et `magical`
   existent.
 - Les **soins** ne sont pas réduits par la Défense/Résistance ; la **Résistance** ne réduit
@@ -379,15 +380,15 @@ Vocabulaire cible des effets (chaque effet porte un `timing`, voir la liste ci-d
 
 | Effet | Valeurs cibles |
 | --- | --- |
-| `damage` | `power` (base) 1–9999, `damage_type` (`physical`/`magical`), `ratios` (liste `{stat, ratio %}`), `crit_allowed`, `hits` 1–10 |
-| `heal` | `power` 1–9999, `ratios` (même principe que damage) |
-| `status` | `status_id` (statut existant, § 4.7), `duration` 1–20 (application garantie, sans `chance`) |
-| `gauge` | `seconds` −30…30, `percent` −100…100 (pas les deux à zéro) |
-| `shield` | `power` 1–9999, `ratios`, `duration` 1–20 |
-| `buff` / `debuff` | `stat` (hp, force, puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds, crit_chance), `modifier` non nul, `duration` 1–20 (application garantie, sans `chance`) |
-| `push` / `pull` | `distance` 1–6 |
-| `swap` | aucune valeur |
-| `cleanse` | `count` 1–10 |
+| `damage` | `sources` (liste ≤ 8 de `{type:"flat", value}` 1–9999 et/ou `{type:"ratio", value, stat}` décimal 0–999 × Force/Puissance), `damage_type` (`physical`/`magical`), `crit_allowed`, `hits` 1–10 (« Infliger des dégâts ») |
+| `heal` | `sources` (même principe que damage) (« Appliquer un soin ») |
+| `status` | `status_id` (statut existant, § 4.7), `duration` + unité tours/secondes (application garantie, sans `chance`) (« Appliquer un statut ») |
+| `remove_status` | `status_id` (statut existant), `duration` + unité tours/secondes (« Retirer un statut ») |
+| `gauge` | `seconds` −30…30, `percent` −100…100 (pas les deux à zéro) (« Modifier la jauge de readiness ») |
+| `shield` | `sources`, `duration` + unité tours/secondes (« Donner un bouclier ») |
+| `buff` / `debuff` | `stat` (hp, force, puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds, crit_chance), `modifier` non nul, `duration` + unité tours/secondes (application garantie, sans `chance`) (« Don de statistique » / « Malus de statistique ») |
+| `push` / `pull` | `distance` 1–6 (« Repousser la cible » / « Attirer la cible ») |
+| `swap` | aucune valeur (« Échanger les positions ») |
 
 - **Timings** : `on_cast`, `on_hit`, `on_attack_cast`, `on_attack_received`,
   `on_turn_start`, `on_turn_end`, `on_spend_ap`, `on_spend_mp`, `on_damage_dealt`,
@@ -405,7 +406,7 @@ Vocabulaire cible des effets (chaque effet porte un `timing`, voir la liste ci-d
   attaques et les passifs (aucune description manuelle) ; les statuts conservent des
   descriptions manuelles FR/EN. Les libellés tiennent compte des nouvelles stats (Force,
   Puissance, Défense, Résistance, Esquive, Précision), des types physique/magique, des
-  statuts du créateur et des ratios multiples.
+  statuts du créateur et des sources flat/ratio multiples.
 - **Coefficients/portée** : `precision` 0–999 (défaut 10), `max_precision` booléen (défaut
   faux), `ap_cost` 0–10, `cooldown` 0–20, portée `range_min`/`range_max`
   0–12, `area_radius` 0–6 (≥ 1 si zone ≠ `none`), `target_type` ennemi/allié/soi/tuile/tout,
@@ -422,10 +423,10 @@ page unique « Passifs & Statuts »), distingué par un champ `kind` :
     virgule** (0,1–999, pas de 0,1). Changer d'unité convertit/arrondit la valeur.
   - Si `Passif` est choisi, le contrôle de durée est masqué et la durée vaut **infinie**
     (`duration_unit: "infinite"`, `default_duration: 0`).
-- Champs communs : `id`, `kind` (`passive` / `status`), `names` `{fr, en}` (obligatoires),
-  `color`/`icon` (optionnels), `effects` (liste ordonnée d'effets déclaratifs, ≤ 16, pouvant
-  être vide) et `restrictions` (`prevents_move`, `prevents_action`, `guaranteed_evasion` =
-  « Esquive garantie (esquive toutes les attaques) », prioritaire sur `max_precision`).
+- Champs communs : `id`, `kind` (`passive` / `status`), clé de nom, `icon` seule (pas de
+  couleur), `effects` (liste ordonnée d'effets déclaratifs, ≤ 16, pouvant être vide) et
+  `restrictions` (`prevents_move`, `prevents_action`, `guaranteed_evasion` = « Esquive
+  garantie (esquive toutes les attaques) », prioritaire sur `max_precision`).
 - **Effets déclaratifs** : mêmes types que § 4.6 (dégâts, soin, jauge, bouclier,
   bonus/malus, statut, poussée, etc.) avec leur moment d'application parmi
   `TRAIT_EFFECT_TIMING_CHOICES` (union des timings : `on_apply`, `before_attack_received`,
@@ -436,10 +437,11 @@ page unique « Passifs & Statuts »), distingué par un champ `kind` :
   `event_source`, `all_allies`, `all_enemies`) et, pour les effets à durée (`status`,
   `shield`, `buff`, `debuff`), leur propre `duration_unit` (`turns`/`seconds`).
 - **Kind `status` (Statut)** — temporaire et dissipable (`cleansable`) :
-  - `descriptions` `{fr, en}` manuelles ; `duration_unit` (`turns` par défaut / `seconds`)
-    et `default_duration` (entier 1–20 tours ou nombre 0,1–999 secondes) ; `stacking`
-    (`refresh` / `stack` / `independent`), `max_stacks` (1–10), `tick_phase`
-    (`turn_start` / `turn_end`), `cleansable` (bool).
+  - **Description automatique** générée depuis les effets + traductions (mêmes formats que
+    les attaques/passifs, avec calcul des valeurs de dégâts), jamais écrite à la main ;
+    `duration_unit` (`turns` par défaut / `seconds`) et `default_duration` (entier 1–20
+    tours ou nombre 0,1–999 secondes) ; `stacking` (`refresh` / `stack` / `independent`),
+    `max_stacks` (1–10), `tick_phase` (`turn_start` / `turn_end`), `cleansable` (bool).
   - Les champs de comportement (empilement, max, tick, dissipable) ne s'affichent que pour
     un statut.
 - **Kind `passive` (Passif)** — permanent, durée infinie :
@@ -456,7 +458,9 @@ page unique « Passifs & Statuts »), distingué par un champ `kind` :
   `has_status`/`no_status` exigent une entrée `kind = status` ; les récompenses de Feat Board
   `passive` exigent une entrée `kind = passive`.
 - Seed : `burn`, `guard`, `rooted`, `phantom` (Fantomatique), `chilled` (statuts) +
-  `ember_instinct`, `tide_ward` (passifs) — 7 entrées dans `statuses/`.
+  `ember_instinct`, `tide_ward` (passifs) — 7 entrées dans `statuses/`. Les statuts sans
+  effet (Enracinement, Fantomatique) tirent leur description de leurs restrictions
+  traduites.
 
 ### 4.8 Passifs (kind = passive)
 
@@ -743,10 +747,13 @@ page unique « Passifs & Statuts »), distingué par un champ `kind` :
    - Adapter les récompenses de Feat Board, les buffs/debuffs et les descriptions
      automatiques aux nouvelles stats.
 2. **Effets de dégâts/soin/bouclier**
-   - `damage_type` : `physical` | `magical` uniquement ; `ratios` multiples par stats au
-     lieu d'un unique `scaling_stat` ; `crit_allowed` ; suppression de `true`/`elemental`.
-   - Mettre à jour l'éditeur d'effets (ratios multiples, libellés), les validateurs, les
-     builders, les descriptions FR/EN, les tests.
+   - `damage_type` : `physical` | `magical` uniquement ; liste de sources `flat`/`ratio`
+     (`ratio` = coefficient décimal × Force/Puissance) au lieu de `power` + `ratios %` ;
+     `crit_allowed` ; suppression de `true`/`elemental` ; libellés d'effets explicites
+     partagés attaques/passifs/statuts (`Infliger des dégâts`, `Appliquer/Retirer un
+     statut`, `Don de statistique`, etc.).
+   - Mettre à jour l'éditeur d'effets (sources flat/ratio, bouton `Ajouter une source`),
+     les validateurs, les builders, les descriptions FR/EN, les tests.
 3. **Statuts comme type de contenu**
    - Nouveau type `status` (dossier `statuses/`), page « Statuts » dans Studio, schéma
      § 4.7, validation croisée des `status_id` dans les effets et conditions de capture,
@@ -791,8 +798,8 @@ page unique « Passifs & Statuts »), distingué par un champ `kind` :
 
 | Page | Type / dossier | Statut cible |
 | --- | --- | --- |
-| **Attaques** | `ability` / `abilities/` | Effets avec base + ratios, `physical`/`magical`, critique, timings, réordonnancement/duplication, descriptions auto FR/EN |
-| **Passifs & Statuts** | `status` / `statuses/` | Type unifié : ligne Type `Passif`/`Statut` ; Passif = durée infinie Permanent + description auto ; Statut = durée en tours (entiers) ou secondes (décimaux), descriptions FR/EN, empilement, tick, effets déclaratifs, restrictions |
+| **Attaques** | `ability` / `abilities/` | Effets avec sources de calcul `flat`/`ratio`, `physical`/`magical`, critique, timings, réordonnancement/duplication, descriptions auto FR/EN |
+| **Passifs & Statuts** | `status` / `statuses/` | Type unifié : ligne Type `Passif`/`Statut` ; Passif = durée infinie Permanent + description auto ; Statut = durée en tours (entiers) ou secondes (décimaux), description auto depuis les effets + traductions, empilement, tick, icône seule, effets déclaratifs, restrictions |
 | **Espèces** | `species` / `species/` | Stats Force/Puissance/Défense/Résistance, pas d'élément, conditions de capture adaptées, Feat Board (graphe + inspecteur nœud), formes, `starter` éventuel |
 | **Créatures** | `creature` / `creatures/` | Espèce, IA, nœuds débloqués, modificateurs (nouvelles stats), rôle, échelle/teinte |
 | **IA** | `ai_profile` / `ai_profiles/` | Inchangé + libellés mis à jour |
@@ -981,7 +988,7 @@ position. **Aucun combat n'est encore jouable.**
 | --- | --- | --- |
 | **J1 — Exploration seule** | § 11 | § 11.5 |
 | **J2 — Combat de base** | Refonte stats/éléments dans le contenu (Force/Puissance/Défense/Résistance, dégâts physiques/magiques, ratios, critique ×2, mitigation) ; déclenchement des rencontres (herbes/buissons, dresseurs, champions) ; zone de combat bornée + caméra libre bornée ; grille 3D, hauteur/LoS, déplacement 4 directions/1 MP/Manhattan ; readiness + AP/MP ; attaque de base ; IA simple ; victoire/défaite/fuite par éloignement ; soin complet après combat ; retour à la tuile d'origine | Un combat sauvage et un combat de dresseur jouables de bout en bout sur le terrain, sans capture ni Feat Board |
-| **J3 — Attaques, passifs, statuts, IA** | Effets complets (damage/heal/status/gauge/shield/buff/debuff/push/pull/swap/cleanse), éditeur d'effets ratios multiples, statuts (type de contenu + page + règles), passifs timing+cible, IA avancée, descriptions auto FR/EN, contenu enrichi | Tous les effets et statuts validés/fonctionnels en combat ; tests contenu + creator verts |
+| **J3 — Attaques, passifs, statuts, IA** | Effets complets (damage/heal/status/remove_status/gauge/shield/buff/debuff/push/pull/swap), éditeur d'effets à sources flat/ratio, statuts (type de contenu + page + règles), passifs timing+cible, IA avancée, descriptions auto FR/EN, contenu enrichi | Tous les effets et statuts validés/fonctionnels en combat ; tests contenu + creator verts |
 | **J4 — Capture, Feat Board, réserve, progression** | Validation des conditions de capture, retrait, écran de capture en fin de combat (victoire/défaite/fuite), réserve illimitée, gestion 6 actives en ville, choix des nœuds de Feat Board hors combat partout, formes permanentes, créature de départ parmi 3, doublons | Boucle complète : capturer → réserve → Feat Board → forme, progression individuelle fonctionnelle |
 | **J5 — Champions, Ligue et contenu complet** | 8 champions/arènes/badges, Ligue (élites + champion, soin entre duels), contenu final : 9 régions/9 biomes/3–4 sous-biomes, ~100 espèces, attaques/passifs/statuts/IA, dresseurs, prefabs, POI, équilibrage, musique/bruitages | Partie complète jusqu'à la fin de la Ligue ; contenu seed complet validé |
 | **J6 — Finition** | Sauvegardes multiples/autosave, options (langue, contrôles, audio), polissage manette, performance, accessibilité, packaging Windows/Linux, reprise des effets visuels si décidé, jour/nuit et météo, quêtes/narration (plus tard) | Build PC stable, contenu et finitions validés |
@@ -1098,4 +1105,7 @@ position. **Aucun combat n'est encore jouable.**
 | 62 | Passifs | **Permanents** : actifs dans tous les combats, non dissipables (sauf cas particulier), sans cooldown ni durée propre ; les effets déclenchés gardent leur propre durée |
 | 63 | Durée des statuts | **Temporaire** : en **tours** (1–20) ou en **secondes** (0,1–999), les deux unités possibles pour le statut et pour chaque effet à durée ; un statut se distingue d'un passif permanent |
 | 64 | Type unifié Passifs & Statuts | **Même contenu** (`status` / `statuses/`, page « Passifs & Statuts ») avec `kind` : ligne **Type** `Passif`/`Statut` après le nom ; si `Statut`, la même ligne affiche `Durée : [valeur] [Tours/Secondes]` (tours = entiers uniquement, secondes = décimaux autorisés) ; si `Passif`, durée **infinie** et contrôle masqué |
-| 65 | Clés de traduction | **Tout texte affiché est une clé** (`name_key`, `description_key`, clés imbriquées) ; traductions dans `<pack>/locales/{fr,en}.json` seedés depuis `game/locales/` ; clé auto-ajoutée (vide) si absente, clé suggérée automatiquement et modifiable ; le créateur ne traduit pas ; descriptions d'attaque/passif composées avec des paramètres positionnels `{0}`, `{1}` façon `std::format` ; noms des contenus génériques du framework (voxels, matériaux, etc.) aussi en clés |
+| 65 | Clés de traduction | **Tout texte affiché est une clé** (`name_key`, `description_key`, clés imbriquées) ; traductions dans `<pack>/locales/{fr,en}.json` seedés depuis `game/locales/` ; clé auto-ajoutée (vide) si absente, clé suggérée automatiquement et modifiable ; le créateur ne traduit pas ; descriptions d'attaque/passif/statut composées avec des paramètres positionnels `{0}`, `{1}` façon `std::format` ; noms des contenus génériques du framework (voxels, matériaux, etc.) aussi en clés |
+| 66 | Sources de calcul | Effets damage/heal/shield : liste `sources` de type `flat` (valeur entière 1–9999) ou `ratio` (coefficient décimal × Force/Puissance), ≤ 8, sans libellé « Ratios », bouton « Ajouter une source » ; anciens `power`/`ratios %` migrés |
+| 67 | Effets explicites | Liste d'effets unique et libellés d'action explicites pour attaques et passifs/statuts : `Infliger des dégâts`, `Appliquer un soin`, `Appliquer un statut`, `Retirer un statut`, `Don de statistique`, etc. ; `remove_status` remplace `cleanse` |
+| 68 | Description & apparence des statuts | Description de statut **automatique** depuis les effets + traductions (plus de clé manuelle) ; apparence = **icône seule** (plus de color picker) |

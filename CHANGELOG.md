@@ -2,6 +2,33 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.10.0] — 2027-01-02
+
+- **Calculation sources for effects**: damage/heal/shield effects replace `power` + percent
+  `ratios` with a `sources` list of `{type: "flat", value}` (integer 1–9999) and
+  `{type: "ratio", value, stat}` (decimal coefficient × Force/Puissance, 0–999, max 8).
+  The editor shows one row per source with a Flat/Ratio combo, decimal spin + stat combo for
+  ratios, trash button, no « Ratios » label and a centered light-blue **Ajouter une source**
+  primary button after the list. Legacy `power`/`ratios`/`scaling_stat` are migrated on read
+  and stripped by builders. Formula = Σ flat + Σ(ratio × stat); descriptions show decimal
+  multipliers and real-mode values as before.
+- **Explicit shared effect list**: attacks and Passifs & Statuts use the same action-labelled
+  type list: **Infliger des dégâts**, **Appliquer un soin**, **Appliquer un statut**,
+  **Retirer un statut**, **Modifier la jauge de readiness**, **Donner un bouclier**,
+  **Don de statistique**, **Malus de statistique**, **Repousser la cible**, **Attirer la
+  cible**, **Échanger les positions**. `Retirer un statut` (`remove_status`) replaces
+  `cleanse` and exposes the status list + duration/unit like `Appliquer un statut`.
+- **Status descriptions & appearance**: status descriptions are no longer hand-written
+  (`description_key` removed from page/data/builder); they are generated automatically from
+  the effects + translations (with live damage values and formula/real modes), plus
+  translated restriction flags when present. Appearance is now an **icon only** (color
+  picker and `color` field removed from the page/builder/seed). Form label column narrowed
+  (150 px) so « Clé du nom » / « Type » sit closer to their controls.
+- Tests: content **160** (+1), creator **393** (+4) → **553 assertions** green. Starter pack
+  **3.0.0** (effect sources + status schema changed). Seed locale catalogs **282 keys**
+  (status description keys removed; `effect.remove_status` and restriction keys added). New
+  captures in `docs/screenshots/vaylora_creator_v22/`.
+
 ## [0.9.2] — 2027-01-02
 
 - **Home hub row actions**: the « + » symbol on every content row is now a full

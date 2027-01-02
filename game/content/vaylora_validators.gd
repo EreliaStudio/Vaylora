@@ -108,20 +108,19 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 				legacy_damage_type = "magical"
 			legacy.append({
 				"type": "damage",
-				"power": data.get("power", 0),
-				"ratios": _legacy_ratios(data.get("scaling_stat", "attack")),
+				"sources": D.effect_sources({"power": data.get("power", 0), "scaling_stat": data.get("scaling_stat", "attack")}),
 				"damage_type": legacy_damage_type,
 				"crit_allowed": data.get("crit_allowed", true),
 				"hits": data.get("hits", 1),
 			})
 		"heal":
-			legacy.append({"type": "heal", "power": data.get("power", 0), "ratios": _legacy_ratios(data.get("scaling_stat", "none"))})
+			legacy.append({"type": "heal", "sources": D.effect_sources({"power": data.get("power", 0), "scaling_stat": data.get("scaling_stat", "none")})})
 		"status":
 			legacy.append({"type": "status", "status_id": data.get("status_id", ""), "duration": data.get("status_duration", 1)})
 		"gauge":
 			legacy.append({"type": "gauge", "seconds": data.get("gauge_seconds", 0.0), "percent": data.get("gauge_percent", 0.0)})
 		"shield":
-			legacy.append({"type": "shield", "power": data.get("power", 0), "ratios": _legacy_ratios(data.get("scaling_stat", "none")), "duration": maxi(1, _int_text(str(data.get("status_duration", 2))))})
+			legacy.append({"type": "shield", "sources": D.effect_sources({"power": data.get("power", 0), "scaling_stat": data.get("scaling_stat", "none")}), "duration": maxi(1, _int_text(str(data.get("status_duration", 2))))})
 		"buff", "debuff":
 			legacy.append({"type": kind, "stat": data.get("stat", "hp"), "modifier": data.get("modifier", 0.0), "duration": maxi(1, _int_text(str(data.get("status_duration", 1))))})
 		"push":
@@ -139,36 +138,35 @@ static func _legacy_ability_effects(data: Dictionary) -> Array:
 	return legacy
 
 
-static func _legacy_ratios(scaling_stat) -> Array:
-	var scaling := _text(scaling_stat)
-	if scaling == "attack" or scaling == "force":
-		return [{"stat": "force", "ratio": 100.0}]
-	if scaling == "puissance":
-		return [{"stat": "puissance", "ratio": 100.0}]
-	return []
-
-
-static func _validate_ratios(ratios, prefix: String, errors: Array) -> void:
-	if not (ratios is Array):
-		errors.append("%s : ratios doit être une liste {stat, ratio}." % prefix)
+static func _validate_sources(effect: Dictionary, prefix: String, label: String, errors: Array) -> void:
+	var sources = effect.get("sources") if effect.has("sources") else D.effect_sources(effect)
+	if not (sources is Array):
+		errors.append("%s : sources doit être une liste {type, value}." % prefix)
 		return
-	if ratios.size() > 4:
-		errors.append("%s : 4 ratios au maximum." % prefix)
-	var seen_stats: Dictionary = {}
-	for index in ratios.size():
-		var ratio = ratios[index]
-		var ratio_prefix := "%s · ratio %d" % [prefix, index + 1]
-		if not (ratio is Dictionary):
-			errors.append("%s : objet {stat, ratio} attendu." % ratio_prefix)
+	if (sources as Array).is_empty():
+		errors.append("%s : au moins une source de %s est requise." % [prefix, label])
+		return
+	if (sources as Array).size() > 8:
+		errors.append("%s : 8 sources au maximum." % prefix)
+	for index in (sources as Array).size():
+		var source_variant = (sources as Array)[index]
+		var source_prefix := "%s · source %d" % [prefix, index + 1]
+		if not (source_variant is Dictionary):
+			errors.append("%s : objet {type, value} attendu." % source_prefix)
 			continue
-		var stat_id := _text((ratio as Dictionary).get("stat", ""))
-		if not D.is_choice(D.RATIO_STAT_CHOICES, stat_id):
-			errors.append("%s : statistique de ratio invalide : %s." % [ratio_prefix, stat_id])
-		elif seen_stats.has(stat_id):
-			errors.append("%s : statistique en double : %s." % [ratio_prefix, stat_id])
-		seen_stats[stat_id] = true
-		if not _float_in((ratio as Dictionary).get("ratio", -1.0), 0.0, 999.0):
-			errors.append("%s : le ratio doit être entre 0 et 999 %%." % ratio_prefix)
+		var source: Dictionary = source_variant
+		var source_type := _text(source.get("type", ""))
+		if source_type == "flat":
+			if not _int_in(source.get("value", 0), 1, 9999):
+				errors.append("%s : la valeur flat doit être un entier entre 1 et 9999." % source_prefix)
+		elif source_type == "ratio":
+			if not _float_in(source.get("value", -1.0), 0.0, 999.0):
+				errors.append("%s : la valeur ratio doit être un nombre entre 0 et 999." % source_prefix)
+			var stat_id := _text(source.get("stat", ""))
+			if not D.is_choice(D.RATIO_STAT_CHOICES, stat_id):
+				errors.append("%s : statistique de ratio invalide : %s." % [source_prefix, stat_id])
+		else:
+			errors.append("%s : type de source invalide : %s." % [source_prefix, source_type])
 
 
 static func _validate_effects(effects, errors: Array, required: bool, allow_target: bool = false, timing_choices: Array = [], pack: VoxelContentPack = null) -> void:
@@ -197,20 +195,16 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 			continue
 		match effect_type:
 			"damage":
-				if not _int_in(effect.get("power", 0), 1, 9999):
-					errors.append("%s : la puissance de dégâts doit être un entier entre 1 et 9999." % prefix)
+				_validate_sources(effect, prefix, "dégâts", errors)
 				if not D.is_choice(D.DAMAGE_TYPE_CHOICES, effect.get("damage_type", "physical")):
 					errors.append("%s : type de dégâts invalide : %s." % [prefix, str(effect.get("damage_type", ""))])
-				_validate_ratios(effect.get("ratios", null), prefix, errors)
 				if not _is_bool(effect.get("crit_allowed", true)):
 					errors.append("%s : crit_allowed doit être un booléen." % prefix)
 				if not _int_in(effect.get("hits", 1), 1, 10):
 					errors.append("%s : le nombre de coups doit être un entier entre 1 et 10." % prefix)
 			"heal":
-				if not _int_in(effect.get("power", 0), 1, 9999):
-					errors.append("%s : la puissance de soin doit être un entier entre 1 et 9999." % prefix)
-				_validate_ratios(effect.get("ratios", null), prefix, errors)
-			"status":
+				_validate_sources(effect, prefix, "soin", errors)
+			"status", "remove_status":
 				var status_id := _text(effect.get("status_id", ""))
 				if status_id == "":
 					errors.append("%s : identifiant de statut obligatoire." % prefix)
@@ -228,9 +222,7 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 				if is_zero_approx(float(effect.get("seconds", 0.0))) and is_zero_approx(float(effect.get("percent", 0.0))):
 					errors.append("%s : au moins une variation de jauge non nulle est requise." % prefix)
 			"shield":
-				if not _int_in(effect.get("power", 0), 1, 9999):
-					errors.append("%s : la puissance du bouclier doit être un entier entre 1 et 9999." % prefix)
-				_validate_ratios(effect.get("ratios", null), prefix, errors)
+				_validate_sources(effect, prefix, "bouclier", errors)
 				_validate_effect_duration(effect, prefix, "la durée du bouclier", 2.0, errors)
 			"buff", "debuff":
 				if not D.is_choice(D.STAT_CHOICES, effect.get("stat", "")):
@@ -243,9 +235,6 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 			"push", "pull":
 				if not _int_in(effect.get("distance", 1), 1, 6):
 					errors.append("%s : la distance doit être un entier entre 1 et 6." % prefix)
-			"cleanse":
-				if not _int_in(effect.get("count", 1), 1, 10):
-					errors.append("%s : le nombre de statuts dissipés doit être un entier entre 1 et 10." % prefix)
 
 
 static func validate_ability(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
@@ -292,7 +281,6 @@ static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: Strin
 	if not _valid_translation_key(data.get("name_key", "")):
 		errors.append("La clé de nom est obligatoire et doit être une clé de traduction valide.")
 	if kind == D.TRAIT_KIND_STATUS:
-		_validate_optional_key(data.get("description_key", ""), "La clé de description", errors)
 		var status_duration_unit = data.get("duration_unit", "turns")
 		if not D.is_choice(D.STATUS_DURATION_UNIT_CHOICES, status_duration_unit):
 			errors.append("Unité de durée invalide : %s." % str(status_duration_unit))
@@ -311,8 +299,6 @@ static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: Strin
 			errors.append("Le champ cleansable doit être un booléen.")
 	# Passives are permanent (infinite duration, not dispellable): duration/stacking/tick
 	# fields are ignored by validation and normalized by builders.
-	if data.has("color") and not _is_color(data.get("color", [])):
-		errors.append("La couleur doit être une couleur RGBA.")
 	if data.has("icon") and not (data.get("icon") is String):
 		errors.append("L'icône doit être un texte.")
 	var restrictions = data.get("restrictions", {})

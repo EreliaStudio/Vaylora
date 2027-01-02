@@ -224,7 +224,7 @@ func _compact_field_wrapper(wrapper: VBoxContainer, key: String) -> void:
 	var row := Ui.hbox(10)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var label_col := Ui.hbox(4)
-	label_col.custom_minimum_size.x = 236
+	label_col.custom_minimum_size.x = 150
 	label_col.size_flags_horizontal = Control.SIZE_FILL
 	label_col.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var label_node := Ui.label(label_text, "MutedLabel")
@@ -390,7 +390,7 @@ func _merge_inline_pair(entry: Dictionary, partner_entry: Dictionary) -> void:
 	var row := Ui.hbox(8)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var label_col := Ui.hbox(4)
-	label_col.custom_minimum_size.x = 236
+	label_col.custom_minimum_size.x = 150
 	label_col.size_flags_horizontal = Control.SIZE_FILL
 	label_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var label_node := Ui.label(str((entry.get("field", {}) as Dictionary).get("label", "")), "MutedLabel")
@@ -1568,11 +1568,6 @@ func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool
 			data["default_duration"] = 2
 		pack.invalidate()
 		notify_changed("", true)
-		var description_entry: Dictionary = _field_nodes.get("description_key", {})
-		if not description_entry.is_empty():
-			_updating = true
-			_write_control(description_entry, data.get("description_key", ""))
-			_updating = false
 		_refresh_trait_kind_controls(_field_nodes.get("kind", {}))
 		_refresh_all_auto_descriptions()
 		_apply_hidden_when_rules()
@@ -1736,13 +1731,13 @@ func _default_effect(effect_type: String = "damage", timing: String = "on_hit", 
 	var effect := {"timing": timing, "type": effect_type}
 	match effect_type:
 		"heal":
-			effect.merge({"power": 20, "ratios": []}, true)
-		"status":
+			effect.merge({"sources": [{"type": "flat", "value": 20}]}, true)
+		"status", "remove_status":
 			effect.merge({"status_id": "burn", "duration": 1, "duration_unit": "turns"}, true)
 		"gauge":
 			effect.merge({"seconds": 1.0, "percent": 0.0}, true)
 		"shield":
-			effect.merge({"power": 20, "ratios": [], "duration": 2, "duration_unit": "turns"}, true)
+			effect.merge({"sources": [{"type": "flat", "value": 20}], "duration": 2, "duration_unit": "turns"}, true)
 		"buff":
 			effect.merge({"stat": "force", "modifier": 1.0, "duration": 2, "duration_unit": "turns"}, true)
 		"debuff":
@@ -1753,10 +1748,8 @@ func _default_effect(effect_type: String = "damage", timing: String = "on_hit", 
 			effect["distance"] = 1
 		"swap":
 			pass
-		"cleanse":
-			effect["count"] = 1
 		_:
-			effect.merge({"power": 20, "damage_type": "physical", "ratios": [{"stat": "force", "ratio": 100.0}], "crit_allowed": true, "hits": 1}, true)
+			effect.merge({"sources": [{"type": "flat", "value": 20}, {"type": "ratio", "value": 1.0, "stat": "force"}], "damage_type": "physical", "crit_allowed": true, "hits": 1}, true)
 	if with_target:
 		effect["target"] = "self"
 	return effect
@@ -1783,7 +1776,7 @@ func _effect_row(parent: VBoxContainer, label_text: String) -> HBoxContainer:
 	var row := Ui.hbox(4)
 	parent.add_child(row)
 	var label := Ui.muted(label_text)
-	label.custom_minimum_size.x = 112
+	label.custom_minimum_size.x = 140
 	row.add_child(label)
 	return row
 
@@ -1928,101 +1921,133 @@ func _build_effect_duration_editor(card_box: VBoxContainer, effect: Dictionary, 
 	)
 
 
-func _build_effect_ratios_editor(parent: VBoxContainer, effect: Dictionary, effect_index: int, entry: Dictionary) -> void:
-	if not (effect.get("ratios") is Array):
-		effect["ratios"] = []
-	var ratios: Array = effect["ratios"]
-	var stat_choice_ids: Array = D.choice_ids(D.RATIO_STAT_CHOICES)
-	var used_stats: Array = []
-	for ratio_variant in ratios:
-		if ratio_variant is Dictionary:
-			used_stats.append(str((ratio_variant as Dictionary).get("stat", "")))
-	var available_stat := ""
-	for stat_id_variant in stat_choice_ids:
-		if not used_stats.has(str(stat_id_variant)):
-			available_stat = str(stat_id_variant)
-			break
-	var ratios_label := Ui.muted("Ratios")
-	ratios_label.custom_minimum_size.x = 112
-	parent.add_child(ratios_label)
-	for ratio_index in ratios.size():
-		var ratio_variant = ratios[ratio_index]
-		if not (ratio_variant is Dictionary):
-			continue
-		var ratio: Dictionary = ratio_variant
-		var ratio_row := _effect_row(parent, "Ratio" if ratio_index == 0 else "")
-		var ratio_entry_index := ratio_index
-		var stat_option := _effect_option(D.RATIO_STAT_CHOICES, str(ratio.get("stat", "force")), "EffectRatioStat_%d_%d" % [effect_index, ratio_index], func(value: String) -> void:
+func _build_effect_sources_editor(parent: VBoxContainer, effect: Dictionary, effect_index: int, entry: Dictionary) -> void:
+	if not (effect.get("sources") is Array):
+		effect["sources"] = D.effect_sources(effect)
+	var sources: Array = effect["sources"]
+	if sources.is_empty():
+		sources.append({"type": "flat", "value": 20})
+	for source_index in sources.size():
+		if not (sources[source_index] is Dictionary):
+			sources[source_index] = {"type": "flat", "value": 20}
+		var source: Dictionary = sources[source_index]
+		var source_type := str(source.get("type", "flat"))
+		if source_type != "flat" and source_type != "ratio":
+			source_type = "flat"
+		var source_row := Ui.hbox(4)
+		parent.add_child(source_row)
+		var type_option := _effect_option(D.EFFECT_SOURCE_TYPE_CHOICES, source_type, "EffectSourceType_%d_%d" % [effect_index, source_index], func(value: String) -> void:
 			var current_effects: Array = entry["custom"]["state"]
 			if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
 				return
-			var current_ratios = (current_effects[effect_index] as Dictionary).get("ratios", [])
-			if current_ratios is Array and ratio_entry_index < (current_ratios as Array).size() and current_ratios[ratio_entry_index] is Dictionary:
-				(current_ratios[ratio_entry_index] as Dictionary)["stat"] = value
-				_commit_custom(entry)
+			var current_sources = (current_effects[effect_index] as Dictionary).get("sources", [])
+			if not (current_sources is Array) or source_index >= (current_sources as Array).size():
+				return
+			var current_source = (current_sources as Array)[source_index]
+			if not (current_source is Dictionary):
+				return
+			if str((current_source as Dictionary).get("type", "")) == value:
+				return
+			(current_source as Dictionary)["type"] = value
+			if value == "flat":
+				(current_source as Dictionary)["value"] = 20
+				(current_source as Dictionary).erase("stat")
+			else:
+				(current_source as Dictionary)["value"] = 1.0
+				var stat_choices: Array = D.choice_ids(D.RATIO_STAT_CHOICES)
+				(current_source as Dictionary)["stat"] = str(stat_choices[0]) if not stat_choices.is_empty() else "force"
+			_commit_custom(entry)
+			_rebuild_custom(entry)
 		)
-		ratio_row.add_child(stat_option)
-		var value_spin := Ui.spin(0.0, 999.0, 1.0, float(ratio.get("ratio", 0.0)), 0)
-		value_spin.name = "EffectRatioValue_%d_%d" % [effect_index, ratio_index]
-		value_spin.suffix = " %"
-		value_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		value_spin.custom_minimum_size.x = 90
-		value_spin.value_changed.connect(func(value: float) -> void:
+		type_option.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		type_option.custom_minimum_size.x = 106
+		source_row.add_child(type_option)
+		if source_type == "flat":
+			var flat_spin := Ui.spin(1.0, 9999.0, 1.0, float(source.get("value", 20)), 0)
+			flat_spin.name = "EffectSourceValue_%d_%d" % [effect_index, source_index]
+			flat_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			flat_spin.value_changed.connect(func(value: float) -> void:
+				var current_effects: Array = entry["custom"]["state"]
+				if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
+					return
+				var current_sources = (current_effects[effect_index] as Dictionary).get("sources", [])
+				if current_sources is Array and source_index < (current_sources as Array).size() and (current_sources as Array)[source_index] is Dictionary:
+					((current_sources as Array)[source_index] as Dictionary)["value"] = int(round(value))
+					_commit_custom(entry)
+			)
+			source_row.add_child(flat_spin)
+		else:
+			var ratio_spin := Ui.spin(0.0, 999.0, 0.1, float(source.get("value", 1.0)), 1)
+			ratio_spin.name = "EffectSourceValue_%d_%d" % [effect_index, source_index]
+			ratio_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ratio_spin.value_changed.connect(func(value: float) -> void:
+				var current_effects: Array = entry["custom"]["state"]
+				if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
+					return
+				var current_sources = (current_effects[effect_index] as Dictionary).get("sources", [])
+				if current_sources is Array and source_index < (current_sources as Array).size() and (current_sources as Array)[source_index] is Dictionary:
+					((current_sources as Array)[source_index] as Dictionary)["value"] = float(value)
+					_commit_custom(entry)
+			)
+			source_row.add_child(ratio_spin)
+			var stat_option := _effect_option(D.RATIO_STAT_CHOICES, str(source.get("stat", "force")), "EffectSourceStat_%d_%d" % [effect_index, source_index], func(value: String) -> void:
+				var current_effects: Array = entry["custom"]["state"]
+				if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
+					return
+				var current_sources = (current_effects[effect_index] as Dictionary).get("sources", [])
+				if current_sources is Array and source_index < (current_sources as Array).size() and (current_sources as Array)[source_index] is Dictionary:
+					((current_sources as Array)[source_index] as Dictionary)["stat"] = value
+					_commit_custom(entry)
+			)
+			stat_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			source_row.add_child(stat_option)
+		var remove_source := Ui.button("", false, true)
+		remove_source.name = "EffectSourceRemove_%d_%d" % [effect_index, source_index]
+		remove_source.custom_minimum_size = Vector2(28, 28)
+		Icons.apply_icon(remove_source, "delete", "Retirer cette source", 15)
+		remove_source.pressed.connect(func() -> void:
 			var current_effects: Array = entry["custom"]["state"]
 			if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
 				return
-			var current_ratios = (current_effects[effect_index] as Dictionary).get("ratios", [])
-			if current_ratios is Array and ratio_entry_index < (current_ratios as Array).size() and current_ratios[ratio_entry_index] is Dictionary:
-				(current_ratios[ratio_entry_index] as Dictionary)["ratio"] = float(value)
-				_commit_custom(entry)
-		)
-		ratio_row.add_child(value_spin)
-		var remove_ratio := Ui.button("", false, true)
-		remove_ratio.name = "EffectRatioRemove_%d_%d" % [effect_index, ratio_index]
-		remove_ratio.custom_minimum_size = Vector2(28, 28)
-		Icons.apply_icon(remove_ratio, "delete", "Retirer ce ratio", 15)
-		remove_ratio.pressed.connect(func() -> void:
-			var current_effects: Array = entry["custom"]["state"]
-			if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
-				return
-			var current_ratios = (current_effects[effect_index] as Dictionary).get("ratios", [])
-			if current_ratios is Array and ratio_entry_index < (current_ratios as Array).size():
-				(current_ratios as Array).remove_at(ratio_entry_index)
+			var current_sources = (current_effects[effect_index] as Dictionary).get("sources", [])
+			if current_sources is Array and source_index < (current_sources as Array).size():
+				(current_sources as Array).remove_at(source_index)
 				_commit_custom(entry)
 				_rebuild_custom(entry)
 		)
-		ratio_row.add_child(remove_ratio)
-	var add_ratio_button := Ui.button("Ajouter un ratio", true, false, false)
-	add_ratio_button.name = "EffectAddRatio_%d" % effect_index
-	add_ratio_button.disabled = available_stat == ""
-	add_ratio_button.tooltip_text = "Ajouter un ratio de statistique" if available_stat != "" else "Tous les ratios disponibles sont utilisés"
-	add_ratio_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	add_ratio_button.custom_minimum_size = Vector2(180, 38)
-	add_ratio_button.add_theme_font_size_override("font_size", 14)
-	parent.add_child(add_ratio_button)
-	add_ratio_button.pressed.connect(func() -> void:
+		source_row.add_child(remove_source)
+	var add_source_button := Ui.button("Ajouter une source", true, false, false)
+	add_source_button.name = "EffectAddSource_%d" % effect_index
+	add_source_button.disabled = sources.size() >= 8
+	add_source_button.tooltip_text = "Ajouter une source de calcul" if sources.size() < 8 else "8 sources au maximum"
+	add_source_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_source_button.custom_minimum_size = Vector2(200, 38)
+	add_source_button.add_theme_font_size_override("font_size", 14)
+	parent.add_child(add_source_button)
+	add_source_button.pressed.connect(func() -> void:
 		var current_effects: Array = entry["custom"]["state"]
 		if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
 			return
 		var current_effect: Dictionary = current_effects[effect_index]
-		if not (current_effect.get("ratios") is Array):
-			current_effect["ratios"] = []
-		var current_used: Array = []
-		for ratio_variant in current_effect["ratios"]:
-			if ratio_variant is Dictionary:
-				current_used.append(str((ratio_variant as Dictionary).get("stat", "")))
-		var next_stat := ""
-		for stat_id_variant in stat_choice_ids:
-			if not current_used.has(str(stat_id_variant)):
+		if not (current_effect.get("sources") is Array):
+			current_effect["sources"] = D.effect_sources(current_effect)
+		var current_sources: Array = current_effect["sources"]
+		if current_sources.size() >= 8:
+			return
+		var stat_choices: Array = D.choice_ids(D.RATIO_STAT_CHOICES)
+		var used_stats: Array = []
+		for source_variant in current_sources:
+			if source_variant is Dictionary and str((source_variant as Dictionary).get("type", "")) == "ratio":
+				used_stats.append(str((source_variant as Dictionary).get("stat", "")))
+		var next_stat := str(stat_choices[0]) if not stat_choices.is_empty() else "force"
+		for stat_id_variant in stat_choices:
+			if not used_stats.has(str(stat_id_variant)):
 				next_stat = str(stat_id_variant)
 				break
-		if next_stat == "":
-			return
-		(current_effect["ratios"] as Array).append({"stat": next_stat, "ratio": 50.0})
+		current_sources.append({"type": "ratio", "value": 0.5, "stat": next_stat})
 		_commit_custom(entry)
 		_rebuild_custom(entry)
 	)
-
 
 func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 	var field: Dictionary = entry.get("field", {})
@@ -2032,6 +2057,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 	if not (timing_choices is Array) or (timing_choices as Array).is_empty():
 		timing_choices = D.EFFECT_TIMING_CHOICES
 	var state: Array = entry["custom"]["state"]
+	var normalized_sources := false
 	for index in state.size():
 		if not (state[index] is Dictionary):
 			state[index] = _default_effect("damage", default_timing, with_target)
@@ -2042,6 +2068,10 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 			if target_value == "":
 				target_value = "self"
 			(state[index] as Dictionary)["target"] = target_value
+		if state[index] is Dictionary and D.normalize_effect_sources_in_place(state[index]):
+			normalized_sources = true
+	if normalized_sources:
+		_commit_custom(entry)
 	if state.is_empty():
 		root.add_child(Ui.wrapped_muted("Aucun effet."))
 	for index in state.size():
@@ -2133,21 +2163,12 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 		var effect_type := str(effect.get("type", "damage"))
 		match effect_type:
 			"damage":
-				var power_row := _effect_row(card_box, "Dégâts de base")
-				var power_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
-				power_spin.name = "EffectPower_%d" % index
-				power_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				power_spin.value_changed.connect(func(value: float) -> void:
-					effect["power"] = int(round(value))
-					_commit_custom(entry)
-				)
-				power_row.add_child(power_spin)
 				var damage_row := _effect_row(card_box, "Type de dégâts")
 				damage_row.add_child(_effect_option(D.DAMAGE_TYPE_CHOICES, str(effect.get("damage_type", "physical")), "EffectDamageType_%d" % index, func(value: String) -> void:
 					effect["damage_type"] = value
 					_commit_custom(entry)
 				))
-				_build_effect_ratios_editor(card_box, effect, effect_index, entry)
+				_build_effect_sources_editor(card_box, effect, effect_index, entry)
 				var hits_row := _effect_row(card_box, "Nombre de coups")
 				var hits_spin := Ui.spin(1.0, 10.0, 1.0, float(effect.get("hits", 1)), 0)
 				hits_spin.name = "EffectHits_%d" % index
@@ -2168,18 +2189,10 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				)
 				card_box.add_child(crit_check)
 			"heal":
-				var heal_row := _effect_row(card_box, "Soins de base")
-				var heal_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
-				heal_spin.name = "EffectPower_%d" % index
-				heal_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				heal_spin.value_changed.connect(func(value: float) -> void:
-					effect["power"] = int(round(value))
-					_commit_custom(entry)
-				)
-				heal_row.add_child(heal_spin)
-				_build_effect_ratios_editor(card_box, effect, effect_index, entry)
-			"status":
-				var status_row := _effect_row(card_box, "Statut")
+				_build_effect_sources_editor(card_box, effect, effect_index, entry)
+			"status", "remove_status":
+				var is_remove_status := effect_type == "remove_status"
+				var status_row := _effect_row(card_box, "Statut à retirer" if is_remove_status else "Statut à appliquer")
 				var status_option := _make_option_button(D.TYPE_STATUS, str(effect.get("status_id", "")), {"empty_label": "(aucun statut)", "kind_filter": D.TRAIT_KIND_STATUS})
 				status_option.name = "EffectStatusId_%d" % index
 				status_option.item_selected.connect(func(_choice: int) -> void:
@@ -2212,16 +2225,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				)
 				percent_row.add_child(percent_spin)
 			"shield":
-				var shield_row := _effect_row(card_box, "Bouclier de base")
-				var shield_spin := Ui.spin(1.0, 9999.0, 1.0, float(effect.get("power", 20)), 0)
-				shield_spin.name = "EffectPower_%d" % index
-				shield_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				shield_spin.value_changed.connect(func(value: float) -> void:
-					effect["power"] = int(round(value))
-					_commit_custom(entry)
-				)
-				shield_row.add_child(shield_spin)
-				_build_effect_ratios_editor(card_box, effect, effect_index, entry)
+				_build_effect_sources_editor(card_box, effect, effect_index, entry)
 				_build_effect_duration_editor(card_box, effect, index, 2.0, entry)
 			"buff", "debuff":
 				var stat_row := _effect_row(card_box, "Statistique")
@@ -2251,16 +2255,6 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				move_row.add_child(move_spin)
 			"swap":
 				pass
-			"cleanse":
-				var cleanse_row := _effect_row(card_box, "Statuts dissipés")
-				var cleanse_spin := Ui.spin(1.0, 10.0, 1.0, float(effect.get("count", 1)), 0)
-				cleanse_spin.name = "EffectCount_%d" % index
-				cleanse_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				cleanse_spin.value_changed.connect(func(value: float) -> void:
-					effect["count"] = int(round(value))
-					_commit_custom(entry)
-				)
-				cleanse_row.add_child(cleanse_spin)
 	var add_button := Ui.button("Ajouter un effet", true, false, false)
 	add_button.name = "EffectAdd"
 	add_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

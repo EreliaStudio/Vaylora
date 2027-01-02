@@ -80,6 +80,11 @@ const RATIO_STAT_CHOICES := [
 	{"id": "puissance", "label": "Puissance"},
 ]
 
+const EFFECT_SOURCE_TYPE_CHOICES := [
+	{"id": "flat", "label": "Flat"},
+	{"id": "ratio", "label": "Ratio"},
+]
+
 const ROLE_CHOICES := [
 	{"id": "striker", "label": "Frappeur"},
 	{"id": "bruiser", "label": "Briseur"},
@@ -280,17 +285,17 @@ const PASSIVE_EFFECT_TARGET_CHOICES := [
 ]
 
 const EFFECT_TYPE_CHOICES := [
-	{"id": "damage", "label": "Dégâts"},
-	{"id": "heal", "label": "Soin"},
-	{"id": "status", "label": "Statut"},
-	{"id": "gauge", "label": "Jauge readiness"},
-	{"id": "shield", "label": "Bouclier"},
-	{"id": "buff", "label": "Bonus"},
-	{"id": "debuff", "label": "Malus"},
-	{"id": "push", "label": "Poussée"},
-	{"id": "pull", "label": "Attirance"},
-	{"id": "swap", "label": "Échange de position"},
-	{"id": "cleanse", "label": "Dissipation"},
+	{"id": "damage", "label": "Infliger des dégâts"},
+	{"id": "heal", "label": "Appliquer un soin"},
+	{"id": "status", "label": "Appliquer un statut"},
+	{"id": "remove_status", "label": "Retirer un statut"},
+	{"id": "gauge", "label": "Modifier la jauge de readiness"},
+	{"id": "shield", "label": "Donner un bouclier"},
+	{"id": "buff", "label": "Don de statistique"},
+	{"id": "debuff", "label": "Malus de statistique"},
+	{"id": "push", "label": "Repousser la cible"},
+	{"id": "pull", "label": "Attirer la cible"},
+	{"id": "swap", "label": "Échanger les positions"},
 ]
 
 const EFFECT_TIMING_CHOICES := [
@@ -381,6 +386,53 @@ static func choice_ids(choices: Array) -> Array:
 		else:
 			ids.append(str(choice))
 	return ids
+
+
+## Returns the calculation sources of a damage/heal/shield effect. New content stores a
+## `sources` array (`{type: "flat", value}` / `{type: "ratio", value, stat}`); legacy
+## `power` + `ratios` (percent) fields are converted on read (ratio % / 100).
+static func effect_sources(effect: Dictionary) -> Array:
+	if effect.has("sources"):
+		return (effect["sources"] as Array).duplicate(true) if effect["sources"] is Array else []
+	var result: Array = []
+	var raw_power = effect.get("power", null)
+	if (raw_power is int or raw_power is float) and float(raw_power) > 0.0:
+		result.append({"type": "flat", "value": int(round(float(raw_power)))})
+	var has_ratio_list := false
+	if effect.get("ratios") is Array:
+		has_ratio_list = true
+		for ratio_variant in effect.get("ratios", []):
+			if not (ratio_variant is Dictionary):
+				continue
+			var ratio: Dictionary = ratio_variant
+			var stat_id := str(ratio.get("stat", ""))
+			if stat_id == "attack":
+				stat_id = "force"
+			result.append({"type": "ratio", "value": float(ratio.get("ratio", 0.0)) / 100.0, "stat": stat_id})
+	if not has_ratio_list:
+		var scaling := str(effect.get("scaling_stat", ""))
+		if scaling == "attack" or scaling == "force":
+			result.append({"type": "ratio", "value": 1.0, "stat": "force"})
+		elif scaling == "puissance":
+			result.append({"type": "ratio", "value": 1.0, "stat": "puissance"})
+	return result
+
+
+## Migrates a damage/heal/shield effect to the `sources` model in place and strips legacy
+## `power` / `ratios` / `scaling_stat` keys. Returns true when the effect changed.
+static func normalize_effect_sources_in_place(effect: Dictionary) -> bool:
+	var effect_type := str(effect.get("type", ""))
+	if effect_type != "damage" and effect_type != "heal" and effect_type != "shield":
+		return false
+	var changed := false
+	if not (effect.get("sources") is Array):
+		effect["sources"] = effect_sources(effect)
+		changed = true
+	for legacy_key in ["power", "ratios", "scaling_stat"]:
+		if effect.has(legacy_key):
+			effect.erase(legacy_key)
+			changed = true
+	return changed
 
 
 static func is_choice(choices: Array, value) -> bool:

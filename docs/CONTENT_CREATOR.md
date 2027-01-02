@@ -57,8 +57,8 @@ extensions in `game/creator/vaylora_form_page.gd`:
 | `team_picker` | Array of 9 `{creatures: [creature_id]}` | Encounter composer: one card per team tier (0…8 badges), up to 6 creature slots, add/remove/clear/copy team 1/copy team 1 to all/clear all. |
 | `prefab_ref` | Prefab id string | Dropdown listing Studio prefabs from the prefab directory with a refresh button (and optional `+` create-prefab button); stale ids stay visible until fixed. |
 | `feat_board` | Array of feat node objects (species `feat_nodes`) | Embedded PoE-style graph editor: species-mode summary/selector, node-mode inspector (name, 4-type combo, tier, prerequisites, unlock conditions, rewards), interactive graph in the species workspace (click opens node, drag moves, Shift+click links, add/delete/auto-layout). |
-| `effects` | Array of effect objects | Dynamic effects list editor: add/remove effects, choose timing + effect type, then edit that type's values. Damage/heal/shield expose base power plus a multi-row **Ratios** editor (`{stat, ratio %}` on Force/Puissance) with a centered larger light-blue `Ajouter un ratio` primary button after the ratio rows; damage offers `Physique`/`Magique` only; status offers a dropdown of status-kind Passifs & Statuts definitions (kind filter) and a duration spin + tours/seconds unit combo for timed effects. Used by attacks and Passifs & Statuts entries (the latter use `TRAIT_EFFECT_TIMING_CHOICES` and per-effect targets). A centered larger light-blue `Ajouter un effet` primary button sits after the effects list. |
-| `auto_description` | Transient (not stored) | Non-editable wrapped box showing the formula description rendered from the current effects list + locale catalog keys, with a `Langue` combo (Français / English) that switches locale. Manual `set_field_value("description", …)` is refused. Shown for attacks and passive-kind entries; hidden for status-kind entries (which use `description_key`). |
+| `effects` | Array of effect objects | Dynamic effects list editor: add/remove/reorder/duplicate effects, choose timing + effect type from the shared explicit action-labelled list, then edit that type's values. Damage/heal/shield show a calculation-source list (`sources`: Flat value or Ratio decimal value + Force/Puissance combo, no Ratios label, max 8) with a centered larger light-blue `Ajouter une source` primary button after the rows; damage offers `Physique`/`Magique` only; status/remove-status offer a status-kind dropdown + duration spin and tours/seconds unit combo. Used identically by attacks and Passifs & Statuts entries (the latter use `TRAIT_EFFECT_TIMING_CHOICES` and per-effect targets). A centered larger light-blue `Ajouter un effet` primary button sits after the effects list. |
+| `auto_description` | Transient (not stored) | Non-editable wrapped box showing the formula description rendered from the current effects list + locale catalog keys, with a `Langue` combo (Français / English) that switches locale. Manual `set_field_value("description", …)` is refused. Shown for attacks and both Passif/Statut entries (statuses never store a manual description key). |
 | `translation_key` | String (translation key) | Single `LineEdit` (placeholder `ex. content.ability.ember_spit.name`). On commit (focus lost / Enter) and on programmatic `set_field_value`, the key is stored and auto-added empty to every locale file (`locales/fr.json`, `en.json`). Labels are « Clé du nom » / « Clé de description »; the creator never edits translations. Keys are suggested automatically for new/duplicated entries (`content.<type>.<id>.name/.description`, nested species/biome keys). |
 | `localized` | `{fr, en}` string dictionary | Legacy two-editor helper; no Vaylora seed page uses FR/EN text duplicates anymore (Passifs & Statuts and all Vaylora content use `translation_key`). |
 | `flags` | `{flag_id: bool}` dictionary | One `CheckBox` per choice from `choices`, used for declarative restriction flags. |
@@ -148,18 +148,18 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   - `ability`: `name_key`, `content_type: "ability"`, `precision` (attack accuracy stat) and
     `max_precision` (never-miss flag), normalized targeting (`range_shape`, `line_of_sight`,
     `area_shape`, `area_radius`), AP/cooldown, `effects` (each with `timing`, type values
-    and normalized `ratios`; no element key and no target). No localized description text or
+    and normalized flat/ratio `sources`; no element key and no target). No localized description text or
     description_params are stored: descriptions render from effects + locale catalog via
     `VayloraDefs.render_description(..., pack.translations)`.
   - `status` (unified Passifs & Statuts): `kind` (`passive`/`status`), `permanent`
-    (`true` for passives), `name_key`, `description_key` (empty for passives, manual key for
-    statuses), `duration_unit` (`infinite` for passives, `turns`/`seconds` for statuses),
+    (`true` for passives), `name_key`, no manual description key, `duration_unit`
+    (`infinite` for passives, `turns`/`seconds` for statuses),
     `default_duration` (`0` for passives, int turns or float seconds for statuses),
     `stacking`, `max_stacks`, `tick_phase`, `cleansable` (always `false` for passives),
-    `color`, `icon`, normalized `effects` (each with `timing`, `target` default `self`,
+    `icon` only (no color), normalized `effects` (each with `timing`, `target` default `self`,
     timed-effect `duration_unit`; may be empty) and `restrictions` flags. Passive
     descriptions render from effects + catalog keys (legacy `cooldown` stripped);
-    status-kind entries resolve their `description_key`.
+    status-kind and passive entries render their description from effects + catalog keys.
   - `species`: `base_stats` with `force`, `puissance`, `defense`, `resistance`, `esquive`,
     `precision` and `crit_chance` (0–100, no element key), resolved `feat_index` with
     normalized node `rewards`/`tier`, granted abilities.
@@ -202,15 +202,14 @@ Every effect is `{timing, type, ...values}`. Attacks use `timing` in
 
 | Effect `type` | Values / validation |
 | --- | --- |
-| `damage` | `power` 1–9999, `damage_type` (`physical`/`magical` only), `ratios` list `{stat, ratio}` (`stat` in `force`/`puissance`, ratio 0–999 %, max 4, no duplicate stat), `crit_allowed`, `hits` 1–10. Damage = base + Σ(ratio × stat); crit ×2 before mitigation by Défense (physical) or Résistance (magical). No per-effect hit chance; legacy `accuracy` is ignored/stripped. Attack hit resolution is deterministic: guaranteed evasion (Fantomatique) dodges everything, otherwise `max_precision` always hits, otherwise `attacker precision + attack precision > target esquive` (strict `>`, equality is dodged; see `VayloraDefs.attack_hits`). |
-| `heal` | `power` 1–9999, `ratios` (same rules). |
-| `status` | `status_id` referencing an existing `kind = status` definition (passive-kind ids are rejected), `duration` + `duration_unit` (`turns` default: integer 1–20; `seconds`: number 0.1–999). Always applies (no `chance`; legacy `chance` is ignored/stripped). |
+| `damage` | `sources` list (max 8): `{type: "flat", value}` integer 1–9999 and/or `{type: "ratio", value, stat}` decimal 0–999 on `force`/`puissance`; `damage_type` (`physical`/`magical` only), `crit_allowed`, `hits` 1–10. Damage = Σ flat + Σ(ratio × stat); crit ×2 before mitigation by Défense (physical) or Résistance (magical). No per-effect hit chance; legacy `accuracy` is ignored/stripped. Attack hit resolution is deterministic: guaranteed evasion (Fantomatique) dodges everything, otherwise `max_precision` always hits, otherwise `attacker precision + attack precision > target esquive` (strict `>`, equality is dodged; see `VayloraDefs.attack_hits`). |
+| `heal` | `sources` (same rules). |
+| `status` / `remove_status` | `status_id` referencing an existing `kind = status` definition (passive-kind ids are rejected), `duration` + `duration_unit` (`turns` default: integer 1–20; `seconds`: number 0.1–999). Always applies (no `chance`; legacy `chance` is ignored/stripped). Labels: « Appliquer un statut » / « Retirer un statut ». |
 | `gauge` | `seconds` −30…30, `percent` −100…100 (not both zero). |
-| `shield` | `power` 1–9999, `ratios` (same rules), `duration` + `duration_unit` (turns or seconds, same rules as `status`). |
+| `shield` | `sources` (same rules), `duration` + `duration_unit` (turns or seconds, same rules as `status`). |
 | `buff` / `debuff` | `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds, crit_chance), `modifier` non-zero −999…999, `duration` + `duration_unit` (turns or seconds, same rules as `status`). Always applies (no `chance`; legacy `chance` is ignored/stripped). |
 | `push` / `pull` | `distance` 1–6. |
 | `swap` | no value. |
-| `cleanse` | `count` 1–10. |
 
 Effects lists allow at most 16 entries; attacks require at least one, Passifs & Statuts
 entries may keep an empty list for pure marker/restriction entries (e.g. Enracinement or
@@ -222,12 +221,11 @@ ignored/stripped; there is
 no per-effect hit chance and `chance` on status/buff/debuff is ignored/stripped (no
 application RNG — only critical hits remain random). Legacy single-kind ability fields
 (`kind`, `power`, `scaling_stat`,
-`damage_type: elemental/true`) migrate to the new shape in validators/builders (attack → 100% Force ratio, elemental/true → magical); legacy `scaling_stat: defense` on shields is dropped to an empty ratio list.
+`damage_type: elemental/true`) migrate to the new shape in validators/builders (legacy `power` flat source + `ratios` percent converted to decimal ratio sources / `scaling_stat` 100% ratio, elemental/true → magical); legacy `cleanse` is not part of the effect list anymore (use `Retirer un statut`).
 
 ### Automatic descriptions (catalog keys + positional parameters)
 
-Attacks and passive-kind Passifs & Statuts entries store **no description text, formats or
-params**. `VayloraI18n` iterates the ordered `effects` list, groups consecutive effects
+Attacks and both Passif/Statut entries store **no description text, formats or params**. `VayloraI18n` iterates the ordered `effects` list, groups consecutive effects
 sharing a timing and renders each phrase from catalog keys with std::format-style positional
 placeholders: `effect.damage` (`"inflige {0} dégâts {1}"` / `"deals {0} {1} damage"`),
 `description.sentence` (`"{0} : {1}."` / `"{0}: {1}."`), `description.join_last` (`"{0}, puis
@@ -238,7 +236,7 @@ magical damage, then applies Burn for 2 turns.`); real mode computes values from
 (`inflige 54 dégâts magiques` with 24 Puissance). Non-self passive targets append
 `target.trigger_target` etc.; `self` stays implicit. The page shows a transient read-only
 `auto_description` card with a `Langue` selector; changing effects/timings/values refreshes
-it live. `render_description` returns manual status descriptions via `description_key`.
+it live. Statuses render their description from effects + translated restriction flags when present.
 
 ### Visual effects — work in progress
 
@@ -261,7 +259,7 @@ Passives and statuses are the **same content** stored in `statuses/` and grouped
 `passive` (Passif) or `status` (Statut) via the **Type** row shown after the name key.
 
 Common fields: `id` (auto), `kind` (`status` default, or `passive`), `name_key` (required),
-optional `color` (RGBA) and `icon` (string),
+optional `icon` (string) only (no color picker),
 `effects` (ordered declarative effect list using `TRAIT_EFFECT_TIMING_CHOICES` with per-effect
 targets; may be empty; timed effects carry their own `duration_unit`) and `restrictions`
 (known boolean flags: `prevents_move`, `prevents_action`, `guaranteed_evasion` = « Esquive
@@ -272,7 +270,8 @@ garantie (esquive toutes les attaques) »).
     or number 0.1–999 seconds. The Type row shows inline `Durée : [value] [Tours/Secondes]`;
     `Tours` only stores integers (decimal input is rounded), `Secondes` accepts decimals
     (step 0.1) and switching unit converts/rounds the value.
-  - `description_key` manual description key resolved from locale files (Description section).
+  - Description is automatically rendered from effects + catalog keys (formula or real
+    stats), exactly like passives (no manual description field).
   - Status-only behaviour fields: `stacking` (`refresh`/`stack`/`independent`), `max_stacks`
     (1–10), `tick_phase` (`turn_start`/`turn_end`), `cleansable` (bool). The Comportement
     section is visible only for statuses.
@@ -281,7 +280,7 @@ garantie (esquive toutes les attaques) »).
     never dispensable (`cleansable` builder value `false`; legacy `cooldown` and duration/
     behaviour data are ignored by validators and normalized/stripped by builders).
   - Description is automatically rendered from effects + catalog keys (formula or real
-    stats); the `description_key` editor and the Comportement section are hidden.
+    stats); the Comportement section is hidden.
 - **References**: status effects (`status_id`) and species capture `has_status`/`no_status`
   conditions require an existing `kind = status` entry (passive-kind ids are rejected);
   Feat Board passive rewards (`rewards[].passive`) require an existing `kind = passive` entry.
@@ -304,7 +303,7 @@ deterministic (`VayloraDefs.attack_hits`): a target with a `guaranteed_evasion` 
 otherwise always hits, and otherwise `attacker precision (creature stat) + attack precision
 > target esquive` (strict, equality is dodged); there is no per-effect accuracy
 field (legacy accuracy fields are ignored/stripped) and no application chance on
-status/buff/debuff (legacy chance ignored/stripped). There is no element field. Damage/heal/shield effects use base `power` + `ratios` (Force/Puissance), damage uses
+status/buff/debuff (legacy chance ignored/stripped). There is no element field. Damage/heal/shield effects use `sources` (flat + decimal ratio × Force/Puissance), damage uses
 `physical`/`magical` and status effects pick an existing status definition from a dropdown.
 Legacy single-kind ability fields migrate to the effects list by validators/builders. Range
 shape, LoS, area shape/radius and effects are edited directly in the full-width form (no
@@ -462,15 +461,16 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
 
 - **Passifs & Statuts (7)**: 5 statuses — burn (magical damage tick at turn end), guard,
   rooted (`prevents_move`), phantom (Fantomatique, `guaranteed_evasion`, no effects),
-  chilled (readiness gauge slow at turn start) with FR/EN names and manual descriptions,
-  turns durations, stacking, tick phases and declarative effects — plus 2 permanent passives
-  (`kind = passive`, infinite duration, automatic FR/EN descriptions): `ember_instinct`
+  chilled (readiness gauge slow at turn start) with name keys, automatic FR/EN
+  descriptions, turns durations, stacking, tick phases and declarative effects — plus 2
+  permanent passives (`kind = passive`, infinite duration, automatic FR/EN descriptions):
+  `ember_instinct`
   (on_damage_dealt, target self → MP +1 buff for 1 turn) and `tide_ward` (on_ally_damaged,
   target trigger_target → Force-ratio shield for 1 turn).
 - **Attaques (10)**: strike, ember_spit, bubble_jet, mend_aura, time_snare, haste_call,
   bulwark, cinder_lash (cone), root_snare, light_pulse (line) — timed effect lists
   (damage/status/push/heal/gauge/shield/etc.), physical/magical damage, single and multiple
-  stat ratios (bubble_jet scales on Puissance + Force), varied range/area shapes and
+  flat/ratio calculation sources (bubble_jet scales on Puissance + Force), varied range/area shapes and
   automatic FR/EN decimal-multiplier formula descriptions; no application chance and no
   element. Attack precision runs from 10 (`strike`) to 26 (`cinder_lash`): basic attacks
   are dodgeable with a small Esquive investment, advanced ones keep hitting, and
@@ -509,7 +509,7 @@ importer only fills missing files so user-edited prefabs are preserved).
 
 ## Tests and tools
 
-- `tests/content_test.gd` — **159** assertions: registration/metadata, translation catalogs/locale files/auto-added keys, key-based content, seed counts/validation
+- `tests/content_test.gd` — **160** assertions: registration/metadata, translation catalogs/locale files/auto-added keys, key-based content, seed counts/validation
   (incl. 7 unified Passifs & Statuts entries), builders/helpers (attack precision stat, max
   precision, phantom guaranteed evasion and deterministic hit rule including strict equality
   and precedence, attack effects/timing normalization with physical/magical types,
@@ -517,7 +517,7 @@ importer only fills missing files so user-edited prefabs are preserved).
   `kind = passive`, infinite duration, `permanent: true`, legacy cooldown stripping, status
   builder with `duration_unit`, per-effect targets and `before_attack_received`, natural FR/EN
   automatic effect descriptions with decimal-multiplier formulas for every effect type incl.
-  ratios and custom status labels, description format templates/params and real rendering
+  flat/ratio sources and custom status labels, description format templates/params and real rendering
   from caster stats for damage/heal/shield, legacy chance/accuracy fields ignored/stripped,
   no random AI target policy, Esquive/Précision stats and buff labels, legacy
   accuracy/scaling/kind migration and visual WIP keys
@@ -525,7 +525,7 @@ importer only fills missing files so user-edited prefabs are preserved).
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
   `damaged_by_damage_type`).
-- `tests/creator_test.gd` — **389** assertions: Studio page registration (hub first), hub by
+- `tests/creator_test.gd` — **393** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
   Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,
@@ -536,8 +536,8 @@ importer only fills missing files so user-edited prefabs are preserved).
   every non-species page, attack targeting/LoS/area fields (inline LoS checkbox after the
   range-shape combo, paired Portée min/max row, conditional Taille on the Zone d'effet row),
   effects editor add/remove/type/
-  timing/value edits with physical/magical type selector, multi-stat ratio add/edit/remove
-  (centered larger light-blue `Ajouter un ratio` primary button after the ratio list), turns/seconds
+  timing/value edits with physical/magical type selector, flat/ratio calculation-source add/edit/remove
+  (centered larger light-blue `Ajouter une source` primary button after the source list), turns/seconds
   duration unit combo, centered larger light-blue `Ajouter un effet` primary button after the
   effects list and status dropdown, no accuracy/element/visual slot, effect reorder (↑/↓) and duplicate
   with description order refresh, natural FR/EN automatic description live regeneration +

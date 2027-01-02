@@ -41,6 +41,10 @@ var _attach_menu: PopupMenu
 var _attach_parent_index := -1
 var _attach_slot_name := ""
 var _slot_markers: Array = []
+var _slot_marker_gold_material: StandardMaterial3D
+var _slot_marker_selected_material: StandardMaterial3D
+var _selected_slot_marker_node := -1
+var _selected_slot_marker_slot := ""
 var _gizmo_mode_bar: HBoxContainer
 var _gizmo_mode_buttons: Dictionary = {}
 var _gizmo_root: Node3D
@@ -91,6 +95,29 @@ func _process(_delta: float) -> void:
 		return
 	if _selected_node >= 0 and _instance != null and _playing_preview and _preview_anim_id != "":
 		_refresh_gizmo()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventKey):
+		return
+	if _attach_menu != null and _attach_menu.visible:
+		return
+	var key_event := event as InputEventKey
+	if not key_event.pressed or key_event.echo:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return
+	var code := key_event.keycode if key_event.keycode != KEY_NONE else key_event.physical_keycode
+	match code:
+		KEY_R:
+			_set_gizmo_mode("rotate")
+		KEY_T:
+			_set_gizmo_mode("translate")
+		KEY_E:
+			_set_gizmo_mode("scale")
+		_:
+			return
 
 
 func _sorted_ids() -> Array:
@@ -148,13 +175,13 @@ func _build() -> void:
 	_gizmo_mode_bar.offset_right = -12.0
 	_gizmo_mode_bar.offset_top = 8.0
 	_gizmo_mode_bar.offset_bottom = 38.0
-	for mode_def in [["translate", "Déplacer"], ["rotate", "Pivoter"], ["scale", "Échelle"]]:
+	for mode_def in [["translate", "Déplacer", "T"], ["rotate", "Pivoter", "R"], ["scale", "Échelle", "E"]]:
 		var mode_id := str(mode_def[0])
 		var mode_button := Ui.button(str(mode_def[1]), false, false, false)
 		mode_button.name = "GizmoMode_" + mode_id
 		mode_button.custom_minimum_size = Vector2(76, 26)
 		mode_button.add_theme_font_size_override("font_size", 12)
-		mode_button.tooltip_text = "Gizmo : %s" % str(mode_def[1]).to_lower()
+		mode_button.tooltip_text = "Gizmo : %s (%s)" % [str(mode_def[1]).to_lower(), str(mode_def[2])]
 		mode_button.pressed.connect(_set_gizmo_mode.bind(mode_id))
 		_gizmo_mode_bar.add_child(mode_button)
 		_gizmo_mode_buttons[mode_id] = mode_button
@@ -233,6 +260,7 @@ func _build() -> void:
 	add_child(_attach_menu)
 	_attach_menu.about_to_popup.connect(func() -> void: _populate_attach_menu(_attach_menu))
 	_attach_menu.index_pressed.connect(_on_attach_menu_index_pressed)
+	_attach_menu.popup_hide.connect(_clear_slot_marker_selection)
 
 
 func _build_document_bar(parent: Control) -> void:
@@ -403,6 +431,8 @@ func _select(id: String, reset_camera: bool) -> void:
 		_playing_preview = false
 	_selected_id = id
 	_selected_node = -1
+	_selected_slot_marker_node = -1
+	_selected_slot_marker_slot = ""
 	_gizmo_drag = {"active": false}
 	_gizmo_active_axis = -1
 	_gizmo_hover_axis = -1
@@ -764,10 +794,16 @@ func _on_add_node() -> void:
 func _on_delete_node() -> void:
 	if _selected_node < 0:
 		return
+	_delete_node_at(_selected_node)
+
+
+func _delete_node_at(node_index: int) -> bool:
+	if _selected_id == "" or not pack.model_defs.has(_selected_id):
+		return false
 	var nodes := _nodes()
-	if _selected_node >= nodes.size():
-		return
-	var remove_set := _descendants(_selected_node)
+	if node_index < 0 or node_index >= nodes.size():
+		return false
+	var remove_set := _descendants(node_index)
 	var mapping: Dictionary = {}
 	var new_nodes: Array = []
 	for i in nodes.size():
@@ -782,18 +818,15 @@ func _on_delete_node() -> void:
 	var removed_count := nodes.size() - new_nodes.size()
 	pack.model_defs[_selected_id]["nodes"] = new_nodes
 	_selected_node = -1
+	_selected_slot_marker_node = -1
+	_selected_slot_marker_slot = ""
 	_message_label.text = "%d nœud(s) supprimé(s)." % removed_count
 	_message_label.add_theme_color_override("font_color", Color("#A9BCD8"))
 	pack.invalidate()
 	if creator != null:
 		creator.notify_changed("")
-	_rebuild_nodes_list()
-	_rebuild_node_props()
-	_rebuild_add_parent_options()
-	_refresh_add_slots()
-	_rebuild_anim_select()
-	_refresh_preview()
-	_update_validation()
+	_refresh_all()
+	return true
 
 
 # ---------------------------------------------------------------------------
@@ -806,6 +839,8 @@ func _refresh_preview() -> void:
 	_preview.clear_content()
 	_instance = null
 	_slot_markers.clear()
+	_selected_slot_marker_node = -1
+	_selected_slot_marker_slot = ""
 	if _selected_id == "" or not pack.model_defs.has(_selected_id):
 		_refresh_gizmo()
 		return
@@ -841,6 +876,16 @@ func _rebuild_slot_markers() -> void:
 	gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	gold.no_depth_test = true
 	gold.render_priority = 3
+	var selected := StandardMaterial3D.new()
+	selected.albedo_color = Color("#7DD3FC")
+	selected.emission_enabled = true
+	selected.emission = Color("#7DD3FC")
+	selected.emission_energy_multiplier = 0.8
+	selected.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	selected.no_depth_test = true
+	selected.render_priority = 3
+	_slot_marker_gold_material = gold
+	_slot_marker_selected_material = selected
 	var nodes := _nodes()
 	for i in nodes.size():
 		var node: Dictionary = nodes[i]
@@ -883,6 +928,35 @@ func _rebuild_slot_markers() -> void:
 			slot_marker.visible = _selected_node < 0
 			element.add_child(slot_marker)
 			_slot_markers.append(slot_marker)
+	_apply_slot_marker_selection()
+
+
+func _apply_slot_marker_selection() -> void:
+	for marker_variant in _slot_markers:
+		if not (marker_variant is Node3D) or not is_instance_valid(marker_variant):
+			continue
+		var slot_marker := marker_variant as Node3D
+		var is_selected := int(slot_marker.get_meta("node_index", -1)) == _selected_slot_marker_node and str(slot_marker.get_meta("slot_name", "")) == _selected_slot_marker_slot
+		var marker_mesh := slot_marker.get_node_or_null("MarkerSphere") as MeshInstance3D
+		if marker_mesh != null:
+			marker_mesh.material_override = _slot_marker_selected_material if is_selected else _slot_marker_gold_material
+		for child in slot_marker.get_children():
+			if child is Label3D:
+				(child as Label3D).modulate = Color("#BAE6FD") if is_selected else Color("#FDE68A")
+
+
+func _select_slot_marker(node_index: int, slot_name: String) -> void:
+	_selected_slot_marker_node = node_index
+	_selected_slot_marker_slot = slot_name
+	_apply_slot_marker_selection()
+
+
+func _clear_slot_marker_selection() -> void:
+	if _selected_slot_marker_node < 0 and _selected_slot_marker_slot == "":
+		return
+	_selected_slot_marker_node = -1
+	_selected_slot_marker_slot = ""
+	_apply_slot_marker_selection()
 
 
 func _set_slot_markers_visible(visible_now: bool) -> void:
@@ -909,6 +983,7 @@ func _open_attach_menu(parent_index: int, slot_name: String, screen_position: Ve
 		return
 	_attach_parent_index = parent_index
 	_attach_slot_name = slot_name
+	_select_slot_marker(parent_index, slot_name)
 	_populate_attach_menu(_attach_menu)
 	if _attach_menu.item_count == 0 or _preview == null:
 		return
@@ -942,13 +1017,40 @@ func _populate_attach_menu(popup: PopupMenu) -> void:
 		var item_index := popup.item_count
 		popup.add_item(pack.content_display_name(pack.part_defs[part_id], part_id), item_index)
 		popup.set_item_metadata(item_index, part_id)
+	var attached_indices: Array = []
+	for i in nodes.size():
+		var node: Dictionary = nodes[i]
+		if int(node.get("parent", -1)) == _attach_parent_index and str(node.get("slot", "")) == _attach_slot_name:
+			attached_indices.append(i)
+	if not attached_indices.is_empty():
+		popup.add_separator()
+		var section_index := popup.item_count
+		popup.add_item("Parties sur ce slot", section_index)
+		popup.set_item_disabled(section_index, true)
+		var trash_icon := Icons.texture("delete")
+		for i in attached_indices:
+			var node: Dictionary = nodes[i]
+			var part_id := str(node.get("part_id", ""))
+			var display := pack.content_display_name(pack.part_defs[part_id], part_id) if pack.part_defs.has(part_id) else part_id
+			var label := "%s (%s)" % [display, str(node.get("name", "node"))]
+			var item_index := popup.item_count
+			if trash_icon != null:
+				popup.add_icon_item(trash_icon, label, item_index)
+			else:
+				popup.add_item(label, item_index)
+			popup.set_item_metadata(item_index, {"action": "delete", "node_index": i})
 
 
 func _on_attach_menu_index_pressed(index: int) -> void:
 	if _attach_menu == null or _attach_menu.is_item_disabled(index):
 		return
-	var part_id := str(_attach_menu.get_item_metadata(index))
+	var meta = _attach_menu.get_item_metadata(index)
 	_attach_menu.hide()
+	if meta is Dictionary:
+		if str((meta as Dictionary).get("action", "")) == "delete":
+			_delete_node_at(int((meta as Dictionary).get("node_index", -1)))
+		return
+	var part_id := str(meta)
 	if part_id != "":
 		_attach_part_to_slot(_attach_parent_index, _attach_slot_name, part_id)
 
@@ -1069,11 +1171,24 @@ func _gizmo_context() -> Dictionary:
 	var element: Node3D = _instance.get_element_node(str(node.get("name", "node")))
 	if element == null:
 		return {}
-	var parent_node := element.get_parent() as Node3D
+	var parent_index := int(node.get("parent", -1))
+	var pivot := element.global_position
 	var basis := Basis.IDENTITY
-	if parent_node != null:
-		basis = parent_node.global_transform.basis.orthonormalized()
-	return {"node": node, "element": element, "pivot": element.global_position, "basis": basis}
+	if parent_index >= 0 and parent_index < nodes.size():
+		var parent_name := str(nodes[parent_index].get("name", "node"))
+		var joint: Node3D = _instance.get_joint_node(parent_name, str(node.get("slot", "")))
+		if joint != null:
+			pivot = joint.global_position
+			basis = joint.global_transform.basis.orthonormalized()
+		else:
+			var parent_element := element.get_parent() as Node3D
+			if parent_element != null:
+				pivot = parent_element.global_position
+				basis = parent_element.global_transform.basis.orthonormalized()
+	else:
+		pivot = _instance.global_position
+		basis = _instance.global_transform.basis.orthonormalized()
+	return {"node": node, "element": element, "pivot": pivot, "basis": basis}
 
 
 func _set_gizmo_mode(mode: String) -> void:
@@ -1350,6 +1465,8 @@ func _begin_gizmo_drag(axis: int, mouse_pos: Vector2) -> void:
 		"key": key,
 		"node": node,
 		"start_value": value,
+		"start_rotation": VoxelContentPack.v3(node.get("rotation", [0.0, 0.0, 0.0])),
+		"start_position": VoxelContentPack.v3(node.get("position", [0.0, 0.0, 0.0])),
 		"start_mouse": mouse_pos,
 		"basis": basis,
 		"pivot": pivot,
@@ -1434,20 +1551,47 @@ func _update_gizmo_drag(mouse_pos: Vector2) -> void:
 				var ref2: Vector3 = _gizmo_drag["ref2"]
 				var angle := atan2(rel.dot(ref2), rel.dot(ref1))
 				delta_deg = rad_to_deg(wrapf(angle - float(_gizmo_drag["start_angle"]), -PI, PI))
-		value[axis] = clampf(start_value[axis] + delta_deg, -360.0, 360.0)
+		_apply_gizmo_rotation(node, axis, delta_deg)
+		return
+	var screen_axis: Vector2 = _gizmo_drag["screen_axis"]
+	var len_px := screen_axis.length()
+	if len_px < 1.0:
+		return
+	var along := (mouse_pos - (_gizmo_drag["start_mouse"] as Vector2)).dot(screen_axis / len_px)
+	var world_len := GIZMO_AXIS_LENGTH * float(_gizmo_drag["gizmo_scale"])
+	var delta_world := along / len_px * world_len
+	if mode == "translate":
+		value[axis] = clampf(start_value[axis] + delta_world, -8.0, 8.0)
 	else:
-		var screen_axis: Vector2 = _gizmo_drag["screen_axis"]
-		var len_px := screen_axis.length()
-		if len_px < 1.0:
-			return
-		var along := (mouse_pos - (_gizmo_drag["start_mouse"] as Vector2)).dot(screen_axis / len_px)
-		var world_len := GIZMO_AXIS_LENGTH * float(_gizmo_drag["gizmo_scale"])
-		var delta_world := along / len_px * world_len
-		if mode == "translate":
-			value[axis] = clampf(start_value[axis] + delta_world, -8.0, 8.0)
-		else:
-			value[axis] = clampf(start_value[axis] + delta_world / maxf(0.0001, world_len), 0.05, 6.0)
+		value[axis] = clampf(start_value[axis] + delta_world / maxf(0.0001, world_len), 0.05, 6.0)
 	_apply_gizmo_value(node, key, value)
+
+
+func _apply_gizmo_rotation(node: Dictionary, axis: int, delta_deg: float) -> void:
+	var start_rotation: Vector3 = _gizmo_drag.get("start_rotation", VoxelContentPack.v3(node.get("rotation", [0.0, 0.0, 0.0])))
+	var start_position: Vector3 = _gizmo_drag.get("start_position", VoxelContentPack.v3(node.get("position", [0.0, 0.0, 0.0])))
+	var start_basis := Basis.from_euler(Vector3(deg_to_rad(start_rotation.x), deg_to_rad(start_rotation.y), deg_to_rad(start_rotation.z)))
+	var axis_vec := Vector3.RIGHT
+	if axis == 1:
+		axis_vec = Vector3.UP
+	elif axis == 2:
+		axis_vec = Vector3.BACK
+	var delta_basis := Basis(axis_vec, deg_to_rad(delta_deg))
+	var new_basis := delta_basis * start_basis
+	var new_euler := new_basis.get_euler() * (180.0 / PI)
+	var new_position := delta_basis * start_position
+	node["rotation"] = VoxelContentPack.a3(new_euler)
+	node["position"] = VoxelContentPack.a3(new_position)
+	if _instance != null:
+		var element: Node3D = _instance.get_element_node(str(node.get("name", "node")))
+		if element != null:
+			element.position = new_position
+			element.rotation_degrees = new_euler
+	pack.invalidate()
+	if creator != null:
+		creator.notify_changed("")
+	_update_validation()
+	_refresh_gizmo()
 
 
 func _apply_gizmo_value(node: Dictionary, key: String, value: Vector3) -> void:

@@ -2,6 +2,22 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.5] — 2027-01-02
+
+- **Modèle**:
+  - The slot sphere selected while the **Attacher** menu is open is highlighted in light
+    blue (label tinted too); closing the menu restores it to yellow.
+  - The **Attacher** menu lists parts already attached to the slot at the end, each row with
+    a trash icon to remove that node and its descendants.
+  - The transform gizmo pivots on the slot anchor (root parts use the model anchor); rotation
+    orbits the part around that slot anchor and the gizmo stays on the slot after moving the
+    part. Keyboard shortcuts: **R** = Pivoter, **T** = Déplacer, **E** = Échelle.
+  - Synced from GVF **v0.52.6** (commit `897cb4e`).
+- Tests: content **160**, creator **391** → **551 assertions** green. Captures:
+  `docs/screenshots/vaylora_creator_v37/02_modele_sphere_selectionnee.png`,
+  `02b_modele_attacher_liste_suppression.png`, `02c_modele_gizmo_ancre_deplacer.png`,
+  `02d_modele_rotation_slot.png`, `02e_modele_gizmo_reste_sur_ancre.png`.
+
 ## [0.11.4] — 2027-01-02
 
 - **Modèle**: yellow clickable slot spheres on the 3D preview; clicking a slot opens the

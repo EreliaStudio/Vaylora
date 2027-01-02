@@ -2,6 +2,34 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.8.0] — 2027-01-02
+
+- **Unified Passifs & Statuts content type**:
+  - Passives and statuses are now the same content (`status` / `statuses/`); the separate
+    `passive` content type, page and `passives/` folder are removed. Each entry carries a
+    `kind`: `passive` (infinite duration, permanent, never dispensable) or `status`
+    (temporary duration in turns or seconds).
+  - Single Studio page **Passifs & Statuts** (Combat group, hub row, browser) replaces the
+    separate Passifs and Statuts pages. A **Type** row after the names offers a
+    `Passif` / `Statut` combo; choosing `Statut` reveals **Durée : [value]
+    [Tours/Secondes]** on the same row. `Tours` only accepts integers (1–20, rounded on
+    entry), `Secondes` accepts decimals (0.1–999, step 0.1). Choosing `Passif` hides the
+    duration controls and stores `duration_unit: "infinite"`, `default_duration: 0`.
+  - Statuses keep manual FR/EN descriptions and status-only fields (stacking, max stacks,
+    tick phase, cleansable) hidden for passives; passives keep automatic effect-driven
+    descriptions. Effects use the unified timing list (including `on_apply` and
+    `before_attack_received`) and per-effect targets for both kinds. Restrictions and
+    appearance are shared. Entry header tag shows `Passif` or `Statut`.
+  - Cross-references enforce kind: status effects and capture `has_status` require
+    `kind = status`; Feat Board passive rewards require `kind = passive`. The unified
+    builder exposes `kind`, `permanent`, `duration_unit` (`infinite` for passives) and
+    normalized values; seed holds 7 entries (5 statuses + 2 passives) in `statuses/`.
+- **Effects editor buttons**: `+ Ratio` and `Ajouter un effet` are now centered, larger
+  light-blue primary buttons placed after their lists (attacks, passives & statuses).
+- **Capture tool**: `tools/capture.gd` accepts repeatable `--set-field key=value` to set
+  fields before taking a screenshot (e.g. seconds duration).
+- Tests: content **159**, creator **371** → **530 assertions** green. Starter pack **1.9.0**.
+
 ## [0.7.0] — 2027-01-02
 
 - **Passives are permanent (no cooldown)**:

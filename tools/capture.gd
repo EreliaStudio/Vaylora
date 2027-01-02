@@ -17,6 +17,7 @@ var _reveal := ""
 var _feat_node := ""
 var _scroll_inspector := -1
 var _search := ""
+var _set_fields: Array = []
 
 
 func _initialize() -> void:
@@ -59,8 +60,23 @@ func _initialize() -> void:
 			"--search":
 				index += 1
 				_search = args[index] if index < args.size() else ""
+			"--set-field":
+				index += 1
+				_set_fields.append(args[index] if index < args.size() else "")
 		index += 1
 	call_deferred("_run")
+
+
+func _parse_capture_value(text: String) -> Variant:
+	if text == "true":
+		return true
+	if text == "false":
+		return false
+	if text.is_valid_int():
+		return text.to_int()
+	if text.is_valid_float():
+		return text.to_float()
+	return text
 
 
 func _remove_tree(path: String) -> void:
@@ -107,6 +123,15 @@ func _run() -> void:
 				page._browser_search.text = _search
 				page._browser_search.text_changed.emit(_search)
 				await process_frame
+			if page != null and page.has_method("set_field_value"):
+				for assignment in _set_fields:
+					var parts := str(assignment).split("=", true, 1)
+					if parts.size() == 2:
+						page.set_field_value(parts[0], _parse_capture_value(parts[1]))
+						await process_frame
+				if not _set_fields.is_empty() and editor.has_method("save_pack"):
+					editor.save_pack()
+					await process_frame
 			if page != null and _feat_node != "" and page.has_method("open_feat_node"):
 				page.open_feat_node(_feat_node)
 				await process_frame

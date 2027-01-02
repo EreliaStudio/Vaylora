@@ -10,7 +10,7 @@ custom nested editors) plus the framework **Entités** page.
 Creator pages are grouped into categories displayed in the creator header as a compact
 **grouped navigation bar** (no truncated horizontal tab strip): a single-page group is a
 direct button, a multi-page group opens a radio-checked menu, and the active page title is
-shown next to the groups. Groups: **Accueil** (hub), **Combat** (Attaques, Passifs, Statuts),
+shown next to the groups. Groups: **Accueil** (hub), **Combat** (Attaques, Passifs & Statuts),
 **Créatures** (Espèces, Créatures, IA), **Monde** (Combats, Arènes, Villes, Biomes, Régions)
 and **Visuels** (Entités + built-in 3D resources: Matériaux, Forme, Collision, Voxel,
 Partie, Modèle, Animation). The Studio opens on the **Accueil** hub by default: four compact
@@ -57,18 +57,20 @@ extensions in `game/creator/vaylora_form_page.gd`:
 | `team_picker` | Array of 9 `{creatures: [creature_id]}` | Encounter composer: one card per team tier (0…8 badges), up to 6 creature slots, add/remove/clear/copy team 1/copy team 1 to all/clear all. |
 | `prefab_ref` | Prefab id string | Dropdown listing Studio prefabs from the prefab directory with a refresh button (and optional `+` create-prefab button); stale ids stay visible until fixed. |
 | `feat_board` | Array of feat node objects (species `feat_nodes`) | Embedded PoE-style graph editor: species-mode summary/selector, node-mode inspector (name, 4-type combo, tier, prerequisites, unlock conditions, rewards), interactive graph in the species workspace (click opens node, drag moves, Shift+click links, add/delete/auto-layout). |
-| `effects` | Array of effect objects | Dynamic effects list editor: add/remove effects, choose timing + effect type, then edit that type's values. Damage/heal/shield expose base power plus a multi-row **Ratios** editor (`{stat, ratio %}` on Force/Puissance); damage offers `Physique`/`Magique` only; status offers a dropdown of existing **Statuts** definitions. Used by attacks, passives and statuses (status pages pass their own timing choices). |
-| `auto_description` | Read-only computed text (stored `description`, `descriptions`, `description_formats` + `description_params` kept in sync) | Non-editable wrapped box showing the natural formula description generated from the current effects list, with a `Langue` combo (Français / English) that switches the displayed translation. Manual `set_field_value("description", …)` is refused on attacks/passives. |
-| `localized` | `{fr, en}` string dictionary | Two editors labelled Français / English (single-line `LineEdit`, or `TextEdit` when `multiline` is true), used for FR/EN content names/descriptions (statuses). |
-| `flags` | `{flag_id: bool}` dictionary | One `CheckBox` per choice from `choices`, used for declarative status restriction flags. |
+| `effects` | Array of effect objects | Dynamic effects list editor: add/remove effects, choose timing + effect type, then edit that type's values. Damage/heal/shield expose base power plus a multi-row **Ratios** editor (`{stat, ratio %}` on Force/Puissance) with a centered larger light-blue `+ Ratio` primary button after the ratio rows; damage offers `Physique`/`Magique` only; status offers a dropdown of status-kind Passifs & Statuts definitions (kind filter) and a duration spin + tours/seconds unit combo for timed effects. Used by attacks and Passifs & Statuts entries (the latter use `TRAIT_EFFECT_TIMING_CHOICES` and per-effect targets). A centered larger light-blue `Ajouter un effet` primary button sits after the effects list. |
+| `auto_description` | Read-only computed text (stored `description`, `descriptions`, `description_formats` + `description_params` kept in sync) | Non-editable wrapped box showing the natural formula description generated from the current effects list, with a `Langue` combo (Français / English) that switches the displayed translation. Manual `set_field_value("description", …)` is refused on attacks and Passifs & Statuts entries. Shown for attacks and passive-kind entries; hidden for status-kind entries (which use manual localized descriptions). |
+| `localized` | `{fr, en}` string dictionary | Two editors labelled Français / English (single-line `LineEdit`, or `TextEdit` when `multiline` is true), used for FR/EN content names/descriptions (Passifs & Statuts and other localized content). |
+| `flags` | `{flag_id: bool}` dictionary | One `CheckBox` per choice from `choices`, used for declarative restriction flags. |
+| `trait_kind` | `kind` string (`passive`/`status`) with virtual `duration_unit`/`default_duration` keys | Composite **Type** row: `Passif` / `Statut` combo; when `Statut` is selected, **Durée : [spinbox] [Tours/Secondes]** appears on the same row. `Tours` accepts integers 1–20 (step 1, decimal input rounded), `Secondes` accepts decimals 0.1–999 (step 0.1). `Passif` hides the duration controls and stores `duration_unit: "infinite"`, `default_duration: 0`. |
 
 Vaylora fields also accept inline-row metadata processed after section cards are built:
 `inline_with: <key>` moves a bool control (LoS checkbox) to the end of another field's
 compact row; `inline_pair: <key>` merges two numeric fields into one
 `Label : [min] - [max]` row (`range_min`/`range_max` as `Portée : [min] - [max]`);
 `inline_extra: <key>` appends an extra control to a field row with its own label, and
-`hidden_when: {field, value}` hides that extra control while the referenced option equals
-the value (`Zone d'effet` + conditional `Taille`).
+`hidden_when: {field, value}` hides a field (or an inline extra control) while the referenced
+option/kind equals the value (`Zone d'effet` + conditional `Taille`; Kind Passif/Statut hides
+behaviour fields, the inactive description editor and empty sections).
 
 Programmatic API for tools/tests: inherited `get_selected_id()`, `select_entry(id)`,
 `set_field_value(key, value)`, `_on_new()`, `_on_duplicate()`, `_on_delete()`, `refresh()`,
@@ -142,11 +144,6 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   `{kind: slope|stairs, voxel, rise}` for a level edge.
 - `pack.build_content(type, id)` / `pack.build_snapshot(true)["custom"]` — normalized runtime
   data via `game/content/vaylora_builders.gd`:
-  - `passive`: `permanent: true` (no `cooldown`; legacy `cooldown` stripped), normalized
-    `effects` (each with `timing`, `target` default `self`, timed-effect `duration_unit` and
-    type values), `description` (default French), `descriptions` (`{fr, en}`),
-    `description_formats` (`{fr, en}` templates) and `description_params`, all regenerated
-    from effects.
   - `ability`: `precision` (attack accuracy stat) and `max_precision` (never-miss flag),
     normalized targeting (`range_shape`,
     `line_of_sight`, `area_shape`, `area_radius`), AP/cooldown, `effects` (each with
@@ -154,10 +151,15 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
     `description` (default French), `descriptions`
     (`{fr, en}`), `description_formats` and `description_params`, all regenerated from
     effects with authored status names.
-  - `status`: `names`/`descriptions` `{fr, en}` (plus derived FR `name`/`description`),
-    `duration_unit` (`turns`/`seconds`), `default_duration` (int turns or float seconds),
-    `stacking`, `max_stacks`, `tick_phase`, `cleansable`, `color`, `icon`, normalized
-    `effects` (timed effects carry `duration_unit`) and `restrictions` flags.
+  - `status` (unified Passifs & Statuts): `kind` (`passive`/`status`), `permanent`
+    (`true` for passives), `names`/`descriptions` `{fr, en}` (plus derived FR
+    `name`/`description`), `duration_unit` (`infinite` for passives, `turns`/`seconds` for
+    statuses), `default_duration` (`0` for passives, int turns or float seconds for
+    statuses), `stacking`, `max_stacks`, `tick_phase`, `cleansable` (always `false` for
+    passives), `color`, `icon`, normalized `effects` (each with `timing`, `target` default
+    `self`, timed-effect `duration_unit`; may be empty) and `restrictions` flags. Passive
+    descriptions + `description_formats`/`description_params` are regenerated from effects
+    (legacy `cooldown` stripped); status-kinded entries keep authored descriptions.
   - `species`: `base_stats` with `force`, `puissance`, `defense`, `resistance`, `esquive`,
     `precision` and `crit_chance` (0–100, no element key), resolved `feat_index` with
     normalized node `rewards`/`tier`, granted abilities.
@@ -180,18 +182,20 @@ Validators return French messages, shown live in the inspector and prefixed in
 
 ### Effect schema (attacks, passives & statuses)
 
-Every effect is `{timing, type, ...values}` with `timing` in `EFFECT_TIMING_CHOICES`:
-`on_cast` (au lancement), `on_hit` (à l'impact), `on_attack_cast`, `on_attack_received`,
+Every effect is `{timing, type, ...values}`. Attacks use `timing` in
+`EFFECT_TIMING_CHOICES` (`on_cast`, `on_hit`, `on_attack_cast`, `on_attack_received`,
 `on_turn_start`, `on_turn_end`, `on_spend_ap`, `on_spend_mp`, `on_damage_dealt`,
 `on_damage_taken`, `on_heal_done`, `on_status_applied`, `on_enemy_ko`, `on_ally_damaged`,
-`on_low_hp`, `on_capture_ready`. Status definitions use `STATUS_EFFECT_TIMING_CHOICES`
-(`on_apply`, `before_attack_received` + the relevant turn/damage/attack/heal/status/KO timings).
+`on_low_hp`, `on_capture_ready`). Passifs & Statuts entries use
+`TRAIT_EFFECT_TIMING_CHOICES`, the union of those timings plus `on_apply` and
+`before_attack_received`, and every effect carries a `target` (`self` default,
+`trigger_target`, `event_source`, `all_allies`, `all_enemies`).
 
 | Effect `type` | Values / validation |
 | --- | --- |
 | `damage` | `power` 1–9999, `damage_type` (`physical`/`magical` only), `ratios` list `{stat, ratio}` (`stat` in `force`/`puissance`, ratio 0–999 %, max 4, no duplicate stat), `crit_allowed`, `hits` 1–10. Damage = base + Σ(ratio × stat); crit ×2 before mitigation by Défense (physical) or Résistance (magical). No per-effect hit chance; legacy `accuracy` is ignored/stripped. Attack hit resolution is deterministic: guaranteed evasion (Fantomatique) dodges everything, otherwise `max_precision` always hits, otherwise `attacker precision + attack precision > target esquive` (strict `>`, equality is dodged; see `VayloraDefs.attack_hits`). |
 | `heal` | `power` 1–9999, `ratios` (same rules). |
-| `status` | `status_id` referencing an existing `status` definition, `duration` + `duration_unit` (`turns` default: integer 1–20; `seconds`: number 0.1–999). Always applies (no `chance`; legacy `chance` is ignored/stripped). |
+| `status` | `status_id` referencing an existing `kind = status` definition (passive-kind ids are rejected), `duration` + `duration_unit` (`turns` default: integer 1–20; `seconds`: number 0.1–999). Always applies (no `chance`; legacy `chance` is ignored/stripped). |
 | `gauge` | `seconds` −30…30, `percent` −100…100 (not both zero). |
 | `shield` | `power` 1–9999, `ratios` (same rules), `duration` + `duration_unit` (turns or seconds, same rules as `status`). |
 | `buff` / `debuff` | `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds, crit_chance), `modifier` non-zero −999…999, `duration` + `duration_unit` (turns or seconds, same rules as `status`). Always applies (no `chance`; legacy `chance` is ignored/stripped). |
@@ -199,12 +203,13 @@ Every effect is `{timing, type, ...values}` with `timing` in `EFFECT_TIMING_CHOI
 | `swap` | no value. |
 | `cleanse` | `count` 1–10. |
 
-Effects lists allow at most 16 entries; attacks and passives require at least one, statuses
-may keep an empty list for pure marker/restriction statuses (e.g. Enracinement). The
-effects editor renders icon/text buttons to move an effect up/down and duplicate it (order
-drives resolution and the generated description). Passive effects also carry `target` in
-`self|trigger_target|event_source|all_allies|all_enemies` (default `self`, validated); attack
-and status effects ignore `target`. Legacy `accuracy` fields are ignored/stripped; there is
+Effects lists allow at most 16 entries; attacks require at least one, Passifs & Statuts
+entries may keep an empty list for pure marker/restriction entries (e.g. Enracinement or
+Fantomatique). The effects editor renders icon/text buttons to move an effect up/down and
+duplicate it (order drives resolution and the generated description). Passifs & Statuts
+effects also carry `target` in `self|trigger_target|event_source|all_allies|all_enemies`
+(default `self`, validated); attack effects ignore `target`. Legacy `accuracy` fields are
+ignored/stripped; there is
 no per-effect hit chance and `chance` on status/buff/debuff is ignored/stripped (no
 application RNG — only critical hits remain random). Legacy single-kind ability fields
 (`kind`, `power`, `scaling_stat`,
@@ -212,7 +217,7 @@ application RNG — only critical hits remain random). Legacy single-kind abilit
 
 ### Automatic descriptions (natural, localized FR/EN)
 
-Attacks and passives have **no manual description field**. `VayloraI18n` iterates the ordered
+Attacks and passive-kind Passifs & Statuts entries have **no manual description field**. `VayloraI18n` iterates the ordered
 `effects` list, groups consecutive effects sharing the same timing and writes one natural
 sentence per group as a **format template** (`description_formats`) plus parameter
 descriptors (`description_params`), e.g. template `À l'impact : inflige {damage_0} dégâts
@@ -223,7 +228,7 @@ applies Burn for 2 turns.`); multi-stat ratios use decimal multipliers like
 `(24 + 0,8 × Puissance + 0,3 × Force)` (locale decimal comma in FR, dot in EN). In the
 future runtime the same template renders real values from caster stats, e.g. `inflige 54
 dégâts magiques` with 24 Puissance. It handles singular/plural wording, stat/damage labels
-per language, multi-stat ratios, authored FR/EN status names from the Statuts definitions,
+per language, multi-stat ratios, authored FR/EN status names from status-kind entries,
 French decimal comma, positive/negative gauge phrasing, buffs vs reductions, no application
 chance, and concise timing labels.
 Passive effects with a non-self `target` add a localized suffix such as
@@ -242,36 +247,41 @@ attack/passive JSON are ignored by validators and stripped by builders; stray
 `visual_effects/` folders in old packs are unregistered and ignored. The effects editor and
 validators currently cover gameplay effects only.
 
-### `status` — Statuts
+### `status` — Passifs & Statuts (unified content type)
 
-Editable status definitions stored in `statuses/` and grouped in the **Combat** navigation
-group. Fields: `id` (auto), `names` `{fr, en}` (both required), `descriptions` `{fr, en}`,
-`duration_unit` (`turns` default / `seconds`) and `default_duration` (integer 1–20 turns, or
-number 0.1–999 seconds; the creator spin updates bounds, step and suffix when the unit
-changes), `stacking` (`refresh`/`stack`/`independent`), `max_stacks` (1–10),
-`tick_phase` (`turn_start`/`turn_end`), `cleansable` (bool), optional `color` (RGBA) and
-`icon` (string), `effects` (declarative effect list using status timings including
-`before_attack_received`, may be empty; timed effects carry their own `duration_unit`) and
-`restrictions` (dictionary of known boolean flags: `prevents_move`, `prevents_action`,
-`guaranteed_evasion` = « Esquive garantie (esquive toutes les attaques) »).
-Status display names use the FR name (browser/header) and generated descriptions use each
-language's authored name. Status ids are cross-validated in attack/passive/status `status`
-effects and species capture `has_status` conditions. The seeded statuses (`burn`,
-`guard`, `rooted`, `phantom` (Fantomatique, `guaranteed_evasion`), `chilled`) are seeded as
-editable content.
+Passives and statuses are the **same content** stored in `statuses/` and grouped in the
+**Combat** navigation group on the single page **Passifs & Statuts**. A `kind` field chooses
+`passive` (Passif) or `status` (Statut) via the **Type** row shown after the localized names.
 
-### `passive` — Passifs
+Common fields: `id` (auto), `kind` (`status` default, or `passive`), `names` `{fr, en}`
+(both required), optional `color` (RGBA) and `icon` (string),
+`effects` (ordered declarative effect list using `TRAIT_EFFECT_TIMING_CHOICES` with per-effect
+targets; may be empty; timed effects carry their own `duration_unit`) and `restrictions`
+(known boolean flags: `prevents_move`, `prevents_action`, `guaranteed_evasion` = « Esquive
+garantie (esquive toutes les attaques) »).
 
-A passive is **permanent**: always active in every combat, cannot be dispelled, and has no
-cooldown or duration of its own (`permanent: true` in the builder; legacy `cooldown` data is
-ignored by validators and stripped by builders; a `Permanent` tag is shown in the entry
-header). It is a list of **application moment (timing) + target + effect** pairs. Fields:
-`name`, `description` (automatic from effects, read-only in UI), `effects` (>= 1). Each
-effect has `timing`, `target` (`self` default, `trigger_target`, `event_source`,
-`all_allies`, `all_enemies`) and type/values per the effect schema; timed effects keep their
-own duration in turns or seconds. Passives are referenced by Feat Board passive rewards
-(`rewards[].passive` must exist). Each pair is edited as a timing combo + target combo +
-effect type combo + type-specific values, and can be moved up/down or duplicated.
+- **Kind `status` (Statut)** — temporary, finite duration:
+  - `duration_unit` `turns` (default) or `seconds`; `default_duration` integer 1–20 turns
+    or number 0.1–999 seconds. The Type row shows inline `Durée : [value] [Tours/Secondes]`;
+    `Tours` only stores integers (decimal input is rounded), `Secondes` accepts decimals
+    (step 0.1) and switching unit converts/rounds the value.
+  - `descriptions` `{fr, en}` manual localized descriptions (shown in the Description section).
+  - Status-only behaviour fields: `stacking` (`refresh`/`stack`/`independent`), `max_stacks`
+    (1–10), `tick_phase` (`turn_start`/`turn_end`), `cleansable` (bool). The Comportement
+    section is visible only for statuses.
+- **Kind `passive` (Passif)** — permanent, infinite duration:
+  - `duration_unit: "infinite"`, `default_duration: 0`; always active in every combat and
+    never dispensable (`cleansable` builder value `false`; legacy `cooldown` and duration/
+    behaviour data are ignored by validators and normalized/stripped by builders).
+  - Description is automatically generated from effects (FR/EN formula + parameterizable
+    `description_formats`/`description_params`); the manual Descriptions editor and the
+    Comportement section are hidden.
+- **References**: status effects (`status_id`) and species capture `has_status`/`no_status`
+  conditions require an existing `kind = status` entry (passive-kind ids are rejected);
+  Feat Board passive rewards (`rewards[].passive`) require an existing `kind = passive` entry.
+  Entry header tag shows `Passif` or `Statut`.
+- Seed: 7 entries — statuses `burn`, `guard`, `rooted`, `phantom` (Fantomatique,
+  `guaranteed_evasion`), `chilled` and passives `ember_instinct`, `tide_ward`.
 
 ### `ability` — Attaques
 
@@ -324,7 +334,7 @@ directly in the species). There is no element field.
   invalid positions are rejected. Form nodes require circle >= 1 and tier 1–8.
   - **rewards** (<= 16, multiple allowed): each `{type, ...}` with `type` in
     `passive|ability|stat|form`:
-    - `passive`: `passive` = existing passive id (unique per node);
+    - `passive`: `passive` = existing `kind = passive` Passifs & Statuts id (unique per node);
     - `ability`: `ability` = existing attack id (unique per node);
     - `stat`: `stat` in `STAT_CHOICES` (hp, force, puissance, defense, resistance, esquive,
       precision, ap, mp, readiness_seconds, crit_chance) + `modifier` non-zero −999…999
@@ -444,10 +454,13 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
 
 `game/content/vaylora_seed.gd` seeds a fresh pack only when every Vaylora type is empty:
 
-- **Statuses (5)**: burn (magical damage tick at turn end), guard, rooted
-  (`prevents_move`), phantom (Fantomatique, `guaranteed_evasion`, no effects), chilled
-  (readiness gauge slow at turn start) with FR/EN names and descriptions, default
-  durations, stacking, tick phases and declarative effects.
+- **Passifs & Statuts (7)**: 5 statuses — burn (magical damage tick at turn end), guard,
+  rooted (`prevents_move`), phantom (Fantomatique, `guaranteed_evasion`, no effects),
+  chilled (readiness gauge slow at turn start) with FR/EN names and manual descriptions,
+  turns durations, stacking, tick phases and declarative effects — plus 2 permanent passives
+  (`kind = passive`, infinite duration, automatic FR/EN descriptions): `ember_instinct`
+  (on_damage_dealt, target self → MP +1 buff for 1 turn) and `tide_ward` (on_ally_damaged,
+  target trigger_target → Force-ratio shield for 1 turn).
 - **Attaques (10)**: strike, ember_spit, bubble_jet, mend_aura, time_snare, haste_call,
   bulwark, cinder_lash (cone), root_snare, light_pulse (line) — timed effect lists
   (damage/status/push/heal/gauge/shield/etc.), physical/magical damage, single and multiple
@@ -456,9 +469,6 @@ Fields: `name`, `description`, `start_town` (existing town included in `towns`),
   element. Attack precision runs from 10 (`strike`) to 26 (`cinder_lash`): basic attacks
   are dodgeable with a small Esquive investment, advanced ones keep hitting, and
   `light_pulse` has `max_precision: true` (never misses except against Fantomatique).
-- **Passifs (2)**: ember_instinct (on_damage_dealt, target self → MP +1 buff for 1 turn),
-  tide_ward (on_ally_damaged, target trigger_target → Force-ratio shield for 1 turn) —
-  permanent passives with no cooldown and automatic FR/EN descriptions.
 - **Species (4)**: flameling (root reward + 3 nodes incl. one form → solarion), solarion
   (magical damage capture condition), tidepup (3 feats incl. passive), mosspod (2 feats) with
   Force/Puissance/Défense/Résistance stats, Esquive 10/12/9/4 and Précision 6/8/5/2,
@@ -493,13 +503,13 @@ importer only fills missing files so user-edited prefabs are preserved).
 
 ## Tests and tools
 
-- `tests/content_test.gd` — **158** assertions: registration/metadata, seed counts/validation
-  (incl. 5 statuses), builders/helpers (attack precision stat, max precision, phantom
-  guaranteed evasion and deterministic hit rule including strict equality and precedence,
-  attack effects/timing normalization with physical/magical types, turns/seconds duration
-  units on statuses and timed effects, passive pairs with effect targets, `permanent: true`
-  and legacy cooldown stripping, status builder with `duration_unit` and
-  `before_attack_received`, natural FR/EN
+- `tests/content_test.gd` — **159** assertions: registration/metadata, seed counts/validation
+  (incl. 7 unified Passifs & Statuts entries), builders/helpers (attack precision stat, max
+  precision, phantom guaranteed evasion and deterministic hit rule including strict equality
+  and precedence, attack effects/timing normalization with physical/magical types,
+  turns/seconds duration units on statuses and timed effects, unified passive builder with
+  `kind = passive`, infinite duration, `permanent: true`, legacy cooldown stripping, status
+  builder with `duration_unit`, per-effect targets and `before_attack_received`, natural FR/EN
   automatic effect descriptions with decimal-multiplier formulas for every effect type incl.
   ratios and custom status labels, description format templates/params and real rendering
   from caster stats for damage/heal/shield, legacy chance/accuracy fields ignored/stripped,
@@ -509,7 +519,7 @@ importer only fills missing files so user-edited prefabs are preserved).
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
   `damaged_by_damage_type`).
-- `tests/creator_test.gd` — **377** assertions: Studio page registration (hub first), hub by
+- `tests/creator_test.gd` — **371** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
   Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,
@@ -521,18 +531,19 @@ importer only fills missing files so user-edited prefabs are preserved).
   range-shape combo, paired Portée min/max row, conditional Taille on the Zone d'effet row),
   effects editor add/remove/type/
   timing/value edits with physical/magical type selector, multi-stat ratio add/edit/remove
-  (light-blue `+ Ratio` primary button placed after the ratio list), turns/seconds duration
-  unit combo, light-blue `Ajouter un effet` primary button after the effects list and status
-  dropdown, no accuracy/element/visual slot, effect reorder (↑/↓) and duplicate
+  (centered larger light-blue `+ Ratio` primary button after the ratio list), turns/seconds
+  duration unit combo, centered larger light-blue `Ajouter un effet` primary button after the
+  effects list and status dropdown, no accuracy/element/visual slot, effect reorder (↑/↓) and duplicate
   with description order refresh, natural FR/EN automatic description live regeneration +
   stored format templates/params (decimal multipliers, no chance) + formula-only display +
   language selector + manual-write refusal, no chance control on status/buff effects,
   attack precision field/default/edit, max precision checkbox, phantom guaranteed-evasion
-  flag, passive timing + target + effect editing with Permanent header tag and no cooldown
-  field, effect duration unit combo (turns/seconds), Statuts page (FR/EN localized
-  names/descriptions, turns/seconds duration unit with dynamic duration spin, mechanics,
-  status effect timings incl. `before_attack_received`, restriction flags, CRUD),
-  species/creature Esquive/Précision stats and
+  flag, Passifs & Statuts page (FR/EN localized names, Type row Passif/Statut with inline
+  Durée spin + Tours/Secondes combo, Passif infinite duration/header tag/hidden duration and
+  behaviour, Statut turns integers vs seconds decimals, switching round-trips, manual
+  descriptions for statuses, automatic descriptions for passives, per-effect target and
+  unified timings incl. `before_attack_received`, restriction flags, CRUD), species/creature
+  Esquive/Précision stats and
   modifiers, Feat Board graph editor + node-mode inspector
   (name, 4-type combo, tier, conditions, rewards add/type change/remove, form tier locks,
   links/cycle refusal, positions/auto-layout), new species/creature stat fields and capture
@@ -544,5 +555,6 @@ importer only fills missing files so user-edited prefabs are preserved).
   prefabs, snapshot types, hash, errors).
 - `tools/capture.gd` — captures reproducible Studio page screenshots into a new folder
   (windowed/Xvfb, e.g. `DISPLAY=:99`); options include `--page`, `--item`, `--feat-node`,
-  `--reveal`, `--scroll-field`, `--scroll-inspector`, `--search`, `--launcher`.
+  `--reveal`, `--scroll-field`, `--scroll-inspector`, `--search`, `--launcher` and the
+  repeatable `--set-field key=value` (applies fields before capture and saves the temp pack).
 - `scripts/test.sh` — runs everything plus the addon-generic check and main scene smoke.

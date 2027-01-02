@@ -161,22 +161,6 @@ static func build_ability(pack: VoxelContentPack, id: String, data: Dictionary) 
 	return result
 
 
-static func build_passive(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
-	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start", true)
-	var description_data := D.description_data(normalized_effects, "on_turn_start", D.localized_status_labels(pack))
-	var descriptions: Dictionary = description_data.get("descriptions", {})
-	return {
-		"id": id,
-		"name": str(data.get("name", id)),
-		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
-		"descriptions": descriptions,
-		"description_formats": description_data.get("formats", {}),
-		"description_params": description_data.get("params", {}),
-		"permanent": true,
-		"effects": normalized_effects,
-	}
-
-
 static func _localized_map(raw, fallback_text: String = "") -> Dictionary:
 	var result := {"fr": "", "en": ""}
 	if raw is Dictionary:
@@ -185,34 +169,56 @@ static func _localized_map(raw, fallback_text: String = "") -> Dictionary:
 	return result
 
 
-static func build_status(id: String, data: Dictionary) -> Dictionary:
+## Unified builder for passive/status definitions (kind = passive | status). Passives have an
+## infinite duration and are never dispensable; statuses use a finite duration in turns or
+## seconds. Passive descriptions are auto-generated from effects; status descriptions are
+## authored per locale.
+static func build_status(pack: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
+	var kind := D.trait_kind(data)
 	var names := _localized_map(data.get("names", {}))
-	var descriptions := _localized_map(data.get("descriptions", {}))
 	if names["fr"] == "":
 		names["fr"] = str(data.get("name", id))
 	if names["en"] == "":
 		names["en"] = str(names["fr"])
-	if descriptions["fr"] == "":
-		descriptions["fr"] = str(data.get("description", ""))
-	if descriptions["en"] == "":
-		descriptions["en"] = str(descriptions["fr"])
-	var normalized_effects := _normalize_effects(data.get("effects", []), "on_apply")
+	var normalized_effects := _normalize_effects(data.get("effects", []), "on_turn_start" if kind == D.TRAIT_KIND_PASSIVE else "on_apply", true)
+	var descriptions: Dictionary = {}
+	var description_formats: Dictionary = {}
+	var description_params: Dictionary = {}
+	if kind == D.TRAIT_KIND_PASSIVE:
+		var description_data := D.description_data(normalized_effects, "on_turn_start", D.localized_status_labels(pack))
+		descriptions = description_data.get("descriptions", {})
+		description_formats = description_data.get("formats", {})
+		description_params = description_data.get("params", {})
+	else:
+		descriptions = _localized_map(data.get("descriptions", {}))
+		if descriptions["fr"] == "":
+			descriptions["fr"] = str(data.get("description", ""))
+		if descriptions["en"] == "":
+			descriptions["en"] = str(descriptions["fr"])
 	var restrictions: Dictionary = {}
 	for flag_id in D.choice_ids(D.STATUS_RESTRICTION_CHOICES):
 		restrictions[flag_id] = bool((data.get("restrictions", {}) as Dictionary).get(flag_id, false)) if data.get("restrictions", {}) is Dictionary else false
-	var duration_unit := D.normalize_duration_unit(data.get("duration_unit", "turns"))
+	var is_passive := kind == D.TRAIT_KIND_PASSIVE
+	var duration_unit := D.DURATION_UNIT_INFINITE if is_passive else D.normalize_duration_unit(data.get("duration_unit", "turns"))
+	var default_duration: Variant = 0
+	if not is_passive:
+		default_duration = _normalize_duration(data.get("default_duration", 2), duration_unit, 2.0)
 	return {
 		"id": id,
+		"kind": kind,
+		"permanent": is_passive,
 		"names": names,
 		"descriptions": descriptions,
 		"name": names["fr"],
-		"description": descriptions["fr"],
-		"default_duration": _normalize_duration(data.get("default_duration", 2), duration_unit, 2.0),
+		"description": str(descriptions.get(D.I18n.DEFAULT_LOCALE, "")),
+		"description_formats": description_formats,
+		"description_params": description_params,
 		"duration_unit": duration_unit,
-		"stacking": str(data.get("stacking", "refresh")),
-		"max_stacks": _int(data.get("max_stacks", 1), 1),
-		"tick_phase": str(data.get("tick_phase", "turn_end")),
-		"cleansable": bool(data.get("cleansable", true)),
+		"default_duration": default_duration,
+		"stacking": "refresh" if is_passive else str(data.get("stacking", "refresh")),
+		"max_stacks": 1 if is_passive else _int(data.get("max_stacks", 1), 1),
+		"tick_phase": "turn_end" if is_passive else str(data.get("tick_phase", "turn_end")),
+		"cleansable": false if is_passive else bool(data.get("cleansable", true)),
 		"color": data.get("color", [0.65, 0.72, 0.82, 1.0]),
 		"icon": str(data.get("icon", "")),
 		"effects": normalized_effects,

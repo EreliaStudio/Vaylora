@@ -56,8 +56,8 @@ func _run() -> void:
 	_check(pack.has_content_type("entity"), "framework visual entity catalogue is installed for species visuals")
 	_check(not VayloraContent.is_content_empty(pack), "seeded pack is not empty")
 	_check(pack.get_content_defs("ability").size() == 10, "10 starter attacks seeded")
-	_check(pack.get_content_defs("passive").size() == 2 and pack.has_content("passive", "ember_instinct") and pack.has_content("passive", "tide_ward"), "2 starter passives seeded")
-	_check(pack.get_content_defs("status").size() == 5 and pack.has_content("status", "burn") and pack.has_content("status", "guard") and pack.has_content("status", "rooted") and pack.has_content("status", "phantom") and pack.has_content("status", "chilled"), "5 starter statuses seeded as editable content including phantom")
+	_check(pack.get_content_defs("status").size() == 7 and pack.has_content("status", "ember_instinct") and pack.has_content("status", "tide_ward"), "2 starter passives seeded in the unified passives & statuses content type")
+	_check(pack.has_content("status", "burn") and pack.has_content("status", "guard") and pack.has_content("status", "rooted") and pack.has_content("status", "phantom") and pack.has_content("status", "chilled") and VayloraDefs.trait_kind(pack.get_content_def("status", "burn")) == "status" and VayloraDefs.trait_kind(pack.get_content_def("status", "ember_instinct")) == "passive", "5 starter statuses and 2 passives share kind status/passive in the unified content type")
 	_check(pack.get_content_defs("species").size() == 4, "4 starter species seeded")
 	_check(pack.get_content_defs("ai_profile").size() == 4, "4 starter AI profiles seeded")
 	_check(pack.get_content_defs("creature").size() == 10, "10 starter unique creatures seeded")
@@ -94,11 +94,11 @@ func _run() -> void:
 	_check(str(built_bubble.get("effects", [])[0].get("damage_type", "")) == "magical" and bubble_ratios.size() == 2 and str(bubble_ratios[0].get("stat", "")) == "puissance" and str(bubble_ratios[1].get("stat", "")) == "force", "attack builder keeps multiple stat ratios on a damage effect")
 	_check(str(attack_effects[1].get("type", "")) == "status" and str(attack_effects[1].get("status_id", "")) == "burn" and int(attack_effects[1].get("duration", 0)) == 2 and not attack_effects[1].has("chance"), "attack status effect keeps status and duration with no application chance")
 	_check(pack.get_content_def("ability", "cinder_lash").get("range_shape", "") == "cone" and pack.get_content_def("ability", "light_pulse").get("range_shape", "") == "line" and pack.get_content_def("ability", "mend_aura").get("area_shape", "") == "circle", "starter attacks expose varied range shapes and area of effect")
-	var built_passive: Dictionary = pack.build_content("passive", "ember_instinct")
+	var built_passive: Dictionary = pack.build_content("status", "ember_instinct")
 	var passive_effects: Array = built_passive.get("effects", [])
-	_check(passive_effects.size() == 1 and str(passive_effects[0].get("timing", "")) == "on_damage_dealt" and str(passive_effects[0].get("type", "")) == "buff" and str(passive_effects[0].get("stat", "")) == "mp" and bool(built_passive.get("permanent", false)) and not built_passive.has("cooldown"), "passive builder normalizes timing + effect pairs as permanent without cooldown")
-	var built_tide_ward: Dictionary = pack.build_content("passive", "tide_ward")
-	_check(str(passive_effects[0].get("target", "")) == "self" and str(built_tide_ward.get("effects", [])[0].get("target", "")) == "trigger_target" and not (built_attack.get("effects", [])[0] as Dictionary).has("target"), "passive builder normalizes effect targets (self / trigger target) while attacks stay target-agnostic")
+	_check(passive_effects.size() == 1 and str(passive_effects[0].get("timing", "")) == "on_damage_dealt" and str(passive_effects[0].get("type", "")) == "buff" and str(passive_effects[0].get("stat", "")) == "mp" and str(built_passive.get("kind", "")) == "passive" and bool(built_passive.get("permanent", false)) and str(built_passive.get("duration_unit", "")) == "infinite" and int(built_passive.get("default_duration", -1)) == 0 and not bool(built_passive.get("cleansable", true)) and not built_passive.has("cooldown") and built_passive.get("names", {}).get("fr", "") == "Instinct de braise" and built_passive.get("names", {}).get("en", "") == "Ember Instinct", "unified builder normalizes passive kind with infinite duration, localized names, never-cleanable and no cooldown")
+	var built_tide_ward: Dictionary = pack.build_content("status", "tide_ward")
+	_check(str(passive_effects[0].get("target", "")) == "self" and str(built_tide_ward.get("effects", [])[0].get("target", "")) == "trigger_target" and not (built_attack.get("effects", [])[0] as Dictionary).has("target"), "unified builder normalizes effect targets (self / trigger target) while attacks stay target-agnostic")
 	_check(str(built_tide_ward.get("description", "")).contains("(sur la cible du déclencheur)") and str(built_tide_ward.get("descriptions", {}).get("en", "")).contains("(on the trigger target)") and not str(built_passive.get("description", "")).contains("(sur le porteur)"), "passive descriptions mention non-self effect targets in FR/EN")
 	_check(str(built_attack.get("description", "")) == "À l'impact : inflige (30 + 1 × Puissance) dégâts magiques, puis applique Brûlure pendant 2 tours." and str(built_attack.get("descriptions", {}).get("fr", "")) == str(built_attack.get("description", "")) and str(built_attack.get("descriptions", {}).get("en", "")) == "On hit: deals (30 + 1 × Power) magical damage, then applies Burn for 2 turns." and not str(built_attack.get("description", "")).contains("précision") and not str(built_attack.get("descriptions", {}).get("en", "")).contains("accuracy") and not str(built_attack.get("description", "")).contains("chance"), "attack builder generates natural fr/en formula descriptions grouped by timing with status labels and no RNG chance")
 	var attack_formats: Dictionary = built_attack.get("description_formats", {})
@@ -120,12 +120,13 @@ func _run() -> void:
 	_check(VayloraDefs.attack_hits(6, 10, 15) and not VayloraDefs.attack_hits(6, 10, 16) and VayloraDefs.attack_hits(8, 26, 30) and not VayloraDefs.attack_hits(8, 26, 34) and not VayloraDefs.attack_hits(0, 0, 0), "deterministic hit rule: creature precision + attack precision must be strictly greater than target esquive (equality is dodged)")
 	_check(VayloraDefs.attack_hits(0, 0, 999, true) and not VayloraDefs.attack_hits(0, 0, 0, false, true) and not VayloraDefs.attack_hits(6, 10, 15, true, true) and not VayloraDefs.attack_hits(999, 999, 0, true, true), "max-precision attacks ignore Esquive while guaranteed-evasion (phantom) targets dodge every attack including max precision")
 	var built_burn: Dictionary = pack.build_content("status", "burn")
-	_check(built_burn.get("names", {}).get("fr", "") == "Brûlure" and built_burn.get("names", {}).get("en", "") == "Burn" and str(built_burn.get("descriptions", {}).get("en", "")).contains("magical") and int(built_burn.get("default_duration", 0)) == 2 and str(built_burn.get("duration_unit", "")) == "turns" and str(built_burn.get("tick_phase", "")) == "turn_end" and bool(built_burn.get("cleansable", false)) and (built_burn.get("effects", []) as Array).size() == 1 and str(built_burn["effects"][0].get("damage_type", "")) == "magical" and built_burn["effects"][0].get("ratios", null) == [], "status builder normalizes names/descriptions, mechanics, duration unit and declarative effects")
+	_check(str(built_burn.get("kind", "")) == "status" and not bool(built_burn.get("permanent", true)) and built_burn.get("names", {}).get("fr", "") == "Brûlure" and built_burn.get("names", {}).get("en", "") == "Burn" and str(built_burn.get("descriptions", {}).get("en", "")).contains("magical") and int(built_burn.get("default_duration", 0)) == 2 and str(built_burn.get("duration_unit", "")) == "turns" and str(built_burn.get("tick_phase", "")) == "turn_end" and bool(built_burn.get("cleansable", false)) and (built_burn.get("effects", []) as Array).size() == 1 and str(built_burn["effects"][0].get("target", "")) == "self" and str(built_burn["effects"][0].get("damage_type", "")) == "magical" and built_burn["effects"][0].get("ratios", null) == [], "unified builder normalizes status kind, manual descriptions, mechanics, duration unit, effect target and declarative effects")
 	var built_rooted: Dictionary = pack.build_content("status", "rooted")
 	_check(bool(built_rooted.get("restrictions", {}).get("prevents_move", false)) and not bool(built_rooted.get("restrictions", {}).get("prevents_action", true)) and (built_rooted.get("effects", []) as Array).is_empty(), "status builder exposes restriction flags")
 	var built_phantom: Dictionary = pack.build_content("status", "phantom")
 	_check(built_phantom.get("names", {}).get("fr", "") == "Fantomatique" and built_phantom.get("names", {}).get("en", "") == "Phantom" and bool(built_phantom.get("restrictions", {}).get("guaranteed_evasion", false)) and not bool(built_phantom.get("restrictions", {}).get("prevents_move", true)) and not bool(built_phantom.get("restrictions", {}).get("prevents_action", true)) and (built_phantom.get("effects", []) as Array).is_empty(), "phantom status exposes the guaranteed_evasion restriction flag")
 	pack.set_content_def("status", "test_seconds_status", {
+		"kind": "status",
 		"names": {"fr": "Voile", "en": "Veil"},
 		"descriptions": {"fr": "Voile temporaire.", "en": "Temporary veil."},
 		"duration_unit": "seconds", "default_duration": 12.5, "stacking": "refresh", "max_stacks": 1,
@@ -136,7 +137,7 @@ func _run() -> void:
 		],
 	})
 	var built_seconds_status: Dictionary = pack.build_content("status", "test_seconds_status")
-	_check(pack.validate_content_entry("status", "test_seconds_status").is_empty() and str(built_seconds_status.get("duration_unit", "")) == "seconds" and is_equal_approx(float(built_seconds_status.get("default_duration", 0.0)), 12.5) and str(built_seconds_status["effects"][0].get("timing", "")) == "before_attack_received" and is_equal_approx(float(built_seconds_status["effects"][0].get("duration", 0.0)), 2.5) and str(built_seconds_status["effects"][0].get("duration_unit", "")) == "seconds" and VayloraDefs.is_choice(VayloraDefs.STATUS_EFFECT_TIMING_CHOICES, "before_attack_received"), "status builder accepts seconds duration, before-attack timing and timed effect units")
+	_check(pack.validate_content_entry("status", "test_seconds_status").is_empty() and str(built_seconds_status.get("duration_unit", "")) == "seconds" and is_equal_approx(float(built_seconds_status.get("default_duration", 0.0)), 12.5) and str(built_seconds_status["effects"][0].get("timing", "")) == "before_attack_received" and is_equal_approx(float(built_seconds_status["effects"][0].get("duration", 0.0)), 2.5) and str(built_seconds_status["effects"][0].get("duration_unit", "")) == "seconds" and VayloraDefs.is_choice(VayloraDefs.TRAIT_EFFECT_TIMING_CHOICES, "before_attack_received"), "status builder accepts seconds duration, before-attack timing, effect targets and timed effect units")
 	pack.delete_content("status", "test_seconds_status")
 	pack.set_content_def("ability", "test_seconds_attack", {
 		"name": "Secondes", "target_type": "enemy", "precision": 10, "range_shape": "single",
@@ -184,13 +185,13 @@ func _run() -> void:
 	pack.set_content_def("ability", "desc_test", manual_attack_def)
 	var built_manual: Dictionary = pack.build_content("ability", "desc_test")
 	_check(str(built_manual.get("description", "")) == VayloraDefs.describe_effects(built_manual.get("effects", [])) and not str(built_manual.get("description", "")).contains("manuelle"), "builder ignores stored manual attack description and regenerates it from effects")
-	manual_attack_def = pack.get_content_def("passive", "tide_ward").duplicate(true)
-	manual_attack_def["description"] = "Ancienne description manuelle."
-	pack.set_content_def("passive", "desc_test", manual_attack_def)
-	var built_manual_passive: Dictionary = pack.build_content("passive", "desc_test")
-	_check(str(built_manual_passive.get("description", "")) == VayloraDefs.describe_effects(built_manual_passive.get("effects", []), "on_turn_start") and not str(built_manual_passive.get("description", "")).contains("manuelle"), "builder ignores stored manual passive description and regenerates it from effects")
+	manual_attack_def = pack.get_content_def("status", "tide_ward").duplicate(true)
+	manual_attack_def["descriptions"] = {"fr": "Ancienne description manuelle.", "en": "Old manual description."}
+	pack.set_content_def("status", "desc_test", manual_attack_def)
+	var built_manual_passive: Dictionary = pack.build_content("status", "desc_test")
+	_check(str(built_manual_passive.get("description", "")) == VayloraDefs.describe_effects(built_manual_passive.get("effects", []), "on_turn_start") and not str(built_manual_passive.get("description", "")).contains("manuelle"), "unified builder ignores stored manual passive descriptions and regenerates them from effects")
 	pack.delete_content("ability", "desc_test")
-	pack.delete_content("passive", "desc_test")
+	pack.delete_content("status", "desc_test")
 	var built_species: Dictionary = custom["species"].get("flameling", {})
 	_check(built_species.get("base_stats", {}).get("readiness_seconds", 0.0) == 4.2 and built_species.get("feat_index", {}).has("ember_heart"), "species builder resolves base stats and feat index")
 	var root_rewards: Array = built_species.get("feat_index", {}).get("root", {}).get("rewards", [])
@@ -281,12 +282,12 @@ func _run() -> void:
 	_check(reloaded.get_content_defs("species").is_empty(), "custom folders are ignored until the types are registered")
 	VayloraContent.ensure_types(reloaded)
 	var reload_errors := reloaded.validate()
-	_check(reload_errors.is_empty() and reloaded.get_content_defs("species").size() == 4 and reloaded.get_content_defs("status").size() == 5 and reloaded.has_content("status", "burn") and reloaded.has_content("status", "phantom"), "reloaded pack validates after registering types and keeps statuses")
+	_check(reload_errors.is_empty() and reloaded.get_content_defs("species").size() == 4 and reloaded.get_content_defs("status").size() == 7 and reloaded.has_content("status", "burn") and reloaded.has_content("status", "phantom") and reloaded.has_content("status", "ember_instinct") and reloaded.has_content("status", "tide_ward"), "reloaded pack validates after registering types and keeps passives & statuses")
 	_check(bool(reloaded.get_content_def("status", "phantom").get("restrictions", {}).get("guaranteed_evasion", false)) and bool(reloaded.get_content_def("ability", "light_pulse").get("max_precision", false)), "phantom guaranteed evasion and max-precision attack survive save/reload")
 	var reloaded_biome: Dictionary = reloaded.get_content_def("biome", "verdant_meadow")
 	_check((reloaded_biome.get("sub_biomes", []) as Array).size() == 2 and (reloaded_biome["sub_biomes"][1]["wild_encounters"] as Array).size() == 2, "nested sub-biomes and wild tables survive save/reload")
 	_check((reloaded.get_content_def("encounter", "champion_ignis").get("teams", []) as Array).size() == 9, "9-team encounter data survives save/reload")
-	_check(str(reloaded.get_content_def("passive", "tide_ward")["effects"][0].get("target", "")) == "trigger_target" and str(reloaded.get_content_def("ability", "ember_spit")["effects"][0].get("type", "")) == "damage", "passive effect targets and attack effects survive save/reload")
+	_check(str(reloaded.get_content_def("status", "tide_ward")["effects"][0].get("target", "")) == "trigger_target" and VayloraDefs.trait_kind(reloaded.get_content_def("status", "tide_ward")) == "passive" and str(reloaded.get_content_def("ability", "ember_spit")["effects"][0].get("type", "")) == "damage", "unified passive targets/kind and attack effects survive save/reload")
 
 	# Empty pack: ensure_types only, no seed.
 	var empty_dir := "user://vaylora_test_empty"
@@ -355,6 +356,14 @@ func _run() -> void:
 		],
 	})
 	_check(pack.validate_content_entry("ability", "test_bad_ability").is_empty() and bool(pack.build_content("ability", "test_bad_ability").get("max_precision", false)), "attack validator accepts a valid multi-effect attack with ratios, diagonal range, max precision and area")
+	pack.set_content_def("ability", "test_status_kind_ref", {
+		"name": "Réf passif", "target_type": "enemy", "precision": 10, "range_shape": "single",
+		"area_shape": "none", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 1,
+		"line_of_sight": false, "cooldown": 0,
+		"effects": [{"timing": "on_hit", "type": "status", "status_id": "ember_instinct", "duration": 1}],
+	})
+	_check(_has_error(pack.validate_content_entry("ability", "test_status_kind_ref"), "n'est pas un statut : ember_instinct"), "status effects reject passive-kind definitions")
+	pack.delete_content("ability", "test_status_kind_ref")
 	pack.set_content_def("ability", "test_legacy_accuracy", {
 		"name": "Sans hasard", "target_type": "enemy", "range_shape": "single",
 		"area_shape": "none", "area_radius": 0, "ap_cost": 1, "range_min": 0, "range_max": 2,
@@ -393,31 +402,33 @@ func _run() -> void:
 	_check(_has_error(errs, "Au moins un effet est requis") and _has_error(errs, "au moins 1"), "attack requires at least one effect and a non-zero area radius when an area shape is set")
 	pack.delete_content("ability", "test_bad_ability")
 
-	# Passive
-	pack.set_content_def("passive", "test_bad_passive", {
-		"name": "", "cooldown": 25,
+	# Passive (unified entry, kind = passive; duration/mechanics ignored, legacy cooldown ignored)
+	pack.set_content_def("status", "test_bad_passive", {
+		"kind": "passive", "names": {"fr": "", "en": ""}, "cooldown": 25,
+		"duration_unit": "bogus", "default_duration": 0, "stacking": "bogus", "cleansable": "yes",
 		"effects": [
 			{"timing": "sometime", "target": "bogus", "type": "buff", "stat": "luck", "modifier": 0.0, "duration": 0},
 			{"timing": "on_turn_start", "type": "shield", "power": 0, "ratios": "bad", "duration": 0},
 		],
 	})
-	errs = pack.validate_content_entry("passive", "test_bad_passive")
-	_check(errs.size() >= 9 and _has_error(errs, "nom") and not _has_error(errs, "cooldown") and _has_error(errs, "timing") and _has_error(errs, "cible d'effet invalide : bogus") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "ratios doit être une liste"), "passive validator rejects invalid timing/effect pairs and targets while ignoring legacy cooldown")
-	pack.set_content_def("passive", "test_bad_passive", {
-		"name": "Valide", "cooldown": 1,
+	errs = pack.validate_content_entry("status", "test_bad_passive")
+	_check(errs.size() >= 10 and _has_error(errs, "nom FR") and _has_error(errs, "nom EN") and not _has_error(errs, "cooldown") and not _has_error(errs, "Unité de durée") and not _has_error(errs, "empilement") and _has_error(errs, "timing") and _has_error(errs, "cible d'effet invalide : bogus") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "puissance du bouclier") and _has_error(errs, "ratios doit être une liste"), "unified validator rejects invalid passive effects/names/targets while ignoring duration, mechanics and legacy cooldown")
+	pack.set_content_def("status", "test_bad_passive", {
+		"kind": "passive", "names": {"fr": "Valide", "en": "Valid"}, "cooldown": 1,
+		"duration_unit": "bogus", "default_duration": 0, "stacking": "bogus", "cleansable": "yes",
 		"effects": [
 			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 2.0, "duration": 1},
 			{"timing": "on_attack_received", "target": "event_source", "type": "shield", "power": 10, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 1},
 			{"timing": "on_spend_ap", "type": "gauge", "seconds": 1.0, "percent": 0.0},
 		],
 	})
-	var built_valid_passive: Dictionary = pack.build_content("passive", "test_bad_passive")
-	_check(pack.validate_content_entry("passive", "test_bad_passive").is_empty() and bool(built_valid_passive.get("permanent", false)) and not built_valid_passive.has("cooldown"), "passive validator accepts timing + target + effect pairs, ignores legacy cooldown and the builder strips it (permanent true)")
-	pack.delete_content("passive", "test_bad_passive")
+	var built_valid_passive: Dictionary = pack.build_content("status", "test_bad_passive")
+	_check(pack.validate_content_entry("status", "test_bad_passive").is_empty() and str(built_valid_passive.get("kind", "")) == "passive" and bool(built_valid_passive.get("permanent", false)) and str(built_valid_passive.get("duration_unit", "")) == "infinite" and int(built_valid_passive.get("default_duration", -1)) == 0 and not bool(built_valid_passive.get("cleansable", true)) and not built_valid_passive.has("cooldown"), "unified validator accepts passive timing+target effects, ignores legacy cooldown/duration/mechanics and builder normalizes infinite permanent")
+	pack.delete_content("status", "test_bad_passive")
 
 	# Status (new content type)
 	pack.set_content_def("status", "test_bad_status", {
-		"names": {"fr": "", "en": ""}, "descriptions": "bad",
+		"kind": "status", "names": {"fr": "", "en": ""}, "descriptions": "bad",
 		"default_duration": 0, "stacking": "bogus", "max_stacks": 0, "tick_phase": "noon",
 		"cleansable": "yes", "color": "red", "icon": 5,
 		"restrictions": {"prevents_move": "yes", "guaranteed_evasion": "yes", "bogus": true},
@@ -429,7 +440,7 @@ func _run() -> void:
 	_check(errs.size() >= 17 and _has_error(errs, "nom FR") and _has_error(errs, "nom EN") and _has_error(errs, "descriptions doit être un objet") and _has_error(errs, "durée par défaut") and _has_error(errs, "empilement") and _has_error(errs, "nombre maximal d'empilements") and _has_error(errs, "Phase de tick") and _has_error(errs, "cleansable") and _has_error(errs, "couleur") and _has_error(errs, "icône"), "status validator rejects invalid identity, mechanics, appearance and restrictions")
 	_check(_has_error(errs, "Restriction inconnue") and _has_error(errs, "restriction prevents_move doit être un booléen") and _has_error(errs, "restriction guaranteed_evasion doit être un booléen") and _has_error(errs, "moment d'application (timing) invalide") and _has_error(errs, "type de dégâts invalide") and _has_error(errs, "ratios doit être une liste") and _has_error(errs, "nombre de coups"), "status validator validates declarative effects, restrictions and status-only timings")
 	pack.set_content_def("status", "test_bad_status", {
-		"names": {"fr": "Test", "en": "Test"},
+		"kind": "status", "names": {"fr": "Test", "en": "Test"},
 		"descriptions": {"fr": "Desc FR", "en": "Desc EN"},
 		"default_duration": 2, "stacking": "stack", "max_stacks": 3, "tick_phase": "turn_start",
 		"cleansable": true, "color": [0.2, 0.3, 0.4, 1.0], "icon": "burn",
@@ -442,7 +453,7 @@ func _run() -> void:
 	_check(pack.validate_content_entry("status", "test_bad_status").is_empty(), "status validator accepts a complete valid status definition")
 	pack.delete_content("status", "test_bad_status")
 	pack.set_content_def("status", "test_bad_status_seconds", {
-		"names": {"fr": "Test", "en": "Test"}, "descriptions": {"fr": "", "en": ""},
+		"kind": "status", "names": {"fr": "Test", "en": "Test"}, "descriptions": {"fr": "", "en": ""},
 		"duration_unit": "seconds", "default_duration": 0.05, "stacking": "refresh", "max_stacks": 1,
 		"tick_phase": "turn_end", "cleansable": true, "restrictions": {},
 		"effects": [
@@ -453,6 +464,14 @@ func _run() -> void:
 	errs = pack.validate_content_entry("status", "test_bad_status_seconds")
 	_check(_has_error(errs, "durée par défaut doit être un nombre entre 0,1 et 999 secondes") and _has_error(errs, "durée du bouclier doit être un nombre entre 0,1 et 999 secondes") and _has_error(errs, "unité de durée invalide : minutes"), "status validator rejects invalid seconds durations and unknown effect duration units")
 	pack.delete_content("status", "test_bad_status_seconds")
+	pack.set_content_def("status", "test_bad_kind", {
+		"kind": "trait", "names": {"fr": "Test", "en": "Test"}, "descriptions": {"fr": "", "en": ""},
+		"duration_unit": "turns", "default_duration": 2, "stacking": "refresh", "max_stacks": 1,
+		"tick_phase": "turn_end", "cleansable": true, "restrictions": {}, "effects": [],
+	})
+	errs = pack.validate_content_entry("status", "test_bad_kind")
+	_check(_has_error(errs, "Type invalide : trait"), "unified validator rejects unknown kind values")
+	pack.delete_content("status", "test_bad_kind")
 
 	# AI profile
 	pack.set_content_def("ai_profile", "test_bad_ai", {
@@ -497,6 +516,7 @@ func _run() -> void:
 			{"type": "hp_below", "value": "abc"},
 			{"type": "has_status", "value": ""},
 			{"type": "has_status", "value": "ghost_status"},
+			{"type": "has_status", "value": "ember_instinct"},
 			{"type": "damaged_by_element", "value": "fire"},
 			{"type": "damaged_by_damage_type", "value": "fire"},
 			{"type": "used_ability", "value": "nope"},
@@ -505,7 +525,7 @@ func _run() -> void:
 		"feat_nodes": [
 			{"id": "root", "name": "Base", "circle": 0, "kind": "ability", "tier": 1, "description": "", "requires": [], "feat_conditions": [], "rewards": []},
 			{"id": "dup", "name": "A", "circle": 1, "kind": "ability", "requires": [], "feat_conditions": []},
-			{"id": "dup", "name": "B", "circle": 1, "kind": "passive", "requires": ["ghost"], "feat_conditions": [], "rewards": [{"type": "passive", "passive": "missing_passive"}]},
+			{"id": "dup", "name": "B", "circle": 1, "kind": "passive", "requires": ["ghost"], "feat_conditions": [], "rewards": [{"type": "passive", "passive": "missing_passive"}, {"type": "passive", "passive": "burn"}]},
 			{"id": "stat0", "name": "S", "circle": 1, "kind": "stat", "tier": 0, "pos": "bad", "requires": ["root"],
 				"feat_conditions": [{"event": "bogus", "count": 0, "scope": "bogus", "target": "bogus"}],
 				"rewards": [
@@ -524,8 +544,8 @@ func _run() -> void:
 		],
 	})
 	errs = pack.validate_content_entry("species", "test_bad_species")
-	_check(_has_error(errs, "pourcentage de PV") and _has_error(errs, "statut obligatoire") and _has_error(errs, "statut introuvable : ghost_status") and _has_error(errs, "type inconnu « damaged_by_element »") and _has_error(errs, "type de dégâts invalide « fire »") and _has_error(errs, "attaque introuvable"), "species capture-condition validator checks type-specific values and status/damage-type references")
-	_check(_has_error(errs, "identifiant de nœud en double") and _has_error(errs, "prérequis introuvable") and _has_error(errs, "conditions de déblocage") and _has_error(errs, "au moins une récompense") and _has_error(errs, "passif introuvable") and _has_error(errs, "impossible de débloquer sa propre forme") or _has_error(errs, "sa propre forme"), "Feat Board validator rejects broken nodes, prerequisites, conditions and missing rewards")
+	_check(_has_error(errs, "pourcentage de PV") and _has_error(errs, "statut obligatoire") and _has_error(errs, "statut introuvable : ghost_status") and _has_error(errs, "n'est pas un statut : ember_instinct") and _has_error(errs, "type inconnu « damaged_by_element »") and _has_error(errs, "type de dégâts invalide « fire »") and _has_error(errs, "attaque introuvable"), "species capture-condition validator checks type-specific values, status kind and damage-type references")
+	_check(_has_error(errs, "identifiant de nœud en double") and _has_error(errs, "prérequis introuvable") and _has_error(errs, "conditions de déblocage") and _has_error(errs, "au moins une récompense") and _has_error(errs, "passif introuvable") and _has_error(errs, "n'est pas un passif : burn") and _has_error(errs, "impossible de débloquer sa propre forme") or _has_error(errs, "sa propre forme"), "Feat Board validator rejects broken nodes, prerequisites, conditions, wrong passive kind and missing rewards")
 	_check(_has_error(errs, "type de récompense invalide") and _has_error(errs, "attaque obligatoire") and _has_error(errs, "attaque introuvable") and _has_error(errs, "statistique invalide") and _has_error(errs, "modificateur") and _has_error(errs, "statistique en double") and _has_error(errs, "tier") and _has_error(errs, "nouvelle forme doit être placé") and _has_error(errs, "espèce de nouvelle forme introuvable") and _has_error(errs, "se requérir lui-même"), "Feat Board validator validates reward types, stats, attacks, forms, tier and prerequisites")
 	_check(_has_error(errs, "cycle de prérequis") and _has_error(errs, "position invalide"), "Feat Board validator rejects prerequisite cycles and invalid node positions")
 	pack.delete_content("species", "test_bad_species")

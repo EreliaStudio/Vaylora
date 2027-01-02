@@ -10,7 +10,6 @@ const D = preload("res://game/content/vaylora_defs.gd")
 static func all_page_specs() -> Array:
 	return [
 		ability_page_spec(),
-		passive_page_spec(),
 		status_page_spec(),
 		species_page_spec(),
 		creature_page_spec(),
@@ -93,48 +92,16 @@ static func ability_page_spec() -> Dictionary:
 	return _wrap(D.PAGE_ABILITY, "Attaques", "Attaques : portée/ligne/diagonale/cercle, LoS, zone, coût AP, cooldown et effets configurables", 10, config, 440, "combat", "Combat", 10)
 
 
-static func passive_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_PASSIVE, "Nouveau passif", "passive", "Passifs")
-	config["hint"] = "Créez un passif permanent : toujours actif dans tous les combats et non dissipable. C'est une liste de couples « moment d'application (timing) + effet » (début de tour, dépense d'AP/MP, lancement/réception d'attaque, dégâts, soin, statut...), chacun avec sa cible ; les effets déclenchés gardent leur propre durée. La description est générée automatiquement. Les passifs sont référencés comme récompenses des nœuds de Feat Board."
-	config["header_tag"] = "Permanent"
-	config["new_defaults"] = {
-		"effects": [
-			{"timing": "on_turn_start", "target": "self", "type": "buff", "stat": "force", "modifier": 1.0, "duration": 2},
-		],
-	}
-	config["fields"] = [
-		{
-			"key": "effects",
-			"label": "Couples moment d'application + effet",
-			"type": "effects",
-			"default": [],
-			"default_timing": "on_turn_start",
-			"effect_target": true,
-			"section": "Effets",
-			"hint": "Chaque entrée associe un moment d'application (début de tour, dépense d'AP/MP, lancement ou réception d'attaque, dégâts...) à un effet et ses valeurs.",
-		},
-		{
-			"key": "description",
-			"label": "Description automatique (générée depuis les effets)",
-			"type": "auto_description",
-			"default": "",
-			"default_timing": "on_turn_start",
-			"section": "Description",
-			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
-		},
-	]
-	return _wrap(D.PAGE_PASSIVE, "Passifs", "Passifs permanents : couples moment d'application + cible + effet, réordonnables et duplicables", 15, config, 440, "combat", "Combat", 10)
-
-
 static func status_page_spec() -> Dictionary:
-	var config := _common(D.TYPE_STATUS, "Nouveau statut", "status", "Statuts")
+	var config := _common(D.TYPE_STATUS, "Nouveau passif / statut", "status", "Passifs & Statuts")
 	config["hide_name"] = true
-	config["hint"] = "Créez un statut temporaire (dissipable, limité à une durée en tours ou en secondes) : noms et descriptions FR/EN, unité et durée par défaut, empilement, phase de tick, effets déclaratifs et restrictions."
+	config["hint"] = "Créez un passif (type Passif : durée infinie, toujours actif et non dissipable) ou un statut temporaire (type Statut : durée en tours ou en secondes). Noms et descriptions FR/EN, effets déclaratifs, restrictions."
 	config["new_defaults"] = {
-		"names": {"fr": "Nouveau statut", "en": "New status"},
-		"descriptions": {"fr": "", "en": ""},
+		"names": {"fr": "Nouveau passif / statut", "en": "New passive / status"},
+		"kind": "status",
 		"duration_unit": "turns",
 		"default_duration": 2,
+		"descriptions": {"fr": "", "en": ""},
 		"stacking": "refresh",
 		"max_stacks": 1,
 		"tick_phase": "turn_end",
@@ -146,35 +113,45 @@ static func status_page_spec() -> Dictionary:
 	}
 	config["fields"] = [
 		{"key": "names", "label": "Noms (FR / EN)", "type": "localized", "default": {"fr": "", "en": ""}, "section": "Général"},
-		{"key": "descriptions", "label": "Descriptions (FR / EN)", "type": "localized", "multiline": true, "default": {"fr": "", "en": ""}},
-		{"key": "duration_unit", "label": "Unité de durée", "type": "option", "choices": D.STATUS_DURATION_UNIT_CHOICES, "default": "turns", "section": "Comportement"},
-		{"key": "default_duration", "label": "Durée par défaut", "type": "float", "min": 1.0, "max": 20.0, "step": 1.0, "decimals": 0, "default": 2, "suffix": " tours"},
-		{"key": "stacking", "label": "Empilement", "type": "option", "choices": D.STATUS_STACKING_CHOICES, "default": "refresh"},
-		{"key": "max_stacks", "label": "Empilements max", "type": "int", "min": 1, "max": 10, "default": 1},
-		{"key": "tick_phase", "label": "Phase de tick", "type": "option", "choices": D.STATUS_TICK_PHASE_CHOICES, "default": "turn_end"},
-		{"key": "cleansable", "label": "Dissipable", "type": "bool", "default": true},
+		{"key": "kind", "label": "Type", "type": "trait_kind", "default": "status", "hint": "Passif : durée infinie, toujours actif et non dissipable. Statut : durée temporaire en tours (nombres entiers) ou en secondes (nombres à virgule)."},
+		{"key": "descriptions", "label": "Descriptions (FR / EN)", "type": "localized", "multiline": true, "default": {"fr": "", "en": ""}, "section": "Description", "hidden_when": {"field": "kind", "value": "passive"}},
+		{
+			"key": "description",
+			"label": "Description automatique (générée depuis les effets)",
+			"type": "auto_description",
+			"default": "",
+			"default_timing": "on_turn_start",
+			"section": "Description",
+			"hint": "Construite automatiquement en parcourant la liste des effets ci-dessus ; aucune saisie manuelle.",
+			"hidden_when": {"field": "kind", "value": "status"},
+		},
+		{"key": "stacking", "label": "Empilement", "type": "option", "choices": D.STATUS_STACKING_CHOICES, "default": "refresh", "section": "Comportement", "hidden_when": {"field": "kind", "value": "passive"}},
+		{"key": "max_stacks", "label": "Empilements max", "type": "int", "min": 1, "max": 10, "default": 1, "hidden_when": {"field": "kind", "value": "passive"}},
+		{"key": "tick_phase", "label": "Phase de tick", "type": "option", "choices": D.STATUS_TICK_PHASE_CHOICES, "default": "turn_end", "hidden_when": {"field": "kind", "value": "passive"}},
+		{"key": "cleansable", "label": "Dissipable", "type": "bool", "default": true, "hidden_when": {"field": "kind", "value": "passive"}},
 		{"key": "color", "label": "Couleur", "type": "color", "alpha": true, "default": [0.65, 0.72, 0.82, 1.0], "section": "Apparence"},
 		{"key": "icon", "label": "Icône", "type": "string", "default": "", "placeholder": "identifiant d'icône (optionnel)"},
 		{
 			"key": "effects",
-			"label": "Effets du statut",
+			"label": "Effets du passif / statut",
 			"type": "effects",
 			"default": [],
 			"default_timing": "on_apply",
-			"timing_choices": D.STATUS_EFFECT_TIMING_CHOICES,
+			"effect_target": true,
+			"timing_choices": D.TRAIT_EFFECT_TIMING_CHOICES,
 			"section": "Effets",
-			"hint": "Effets mécaniques déclaratifs appliqués par le statut (dégâts par tour, soin, jauge, bouclier, bonus/malus...), avec leur moment d'application. La cible est le porteur du statut.",
+			"hint": "Effets mécaniques déclaratifs (dégâts par tour, soin, jauge, bouclier, bonus/malus, statut...) avec leur moment d'application et leur cible.",
 		},
 		{
 			"key": "restrictions",
 			"label": "Restrictions",
 			"type": "flags",
 			"choices": D.STATUS_RESTRICTION_CHOICES,
-			"default": {"prevents_move": false, "prevents_action": false},
+			"default": {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false},
 			"section": "Restrictions",
 		},
 	]
-	return _wrap(D.PAGE_STATUS, "Statuts", "Statuts temporaires : noms/descriptions FR/EN, durée en tours ou secondes, empilement, tick, effets déclaratifs et restrictions", 18, config, 440, "combat", "Combat", 10)
+	return _wrap(D.PAGE_STATUS, "Passifs & Statuts", "Passifs (durée infinie) et statuts temporaires (durée en tours ou secondes)", 15, config, 440, "combat", "Combat", 10)
 
 
 static func species_page_spec() -> Dictionary:

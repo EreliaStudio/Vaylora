@@ -12,7 +12,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   `scripts/test.sh` checks this.
 - Vaylora is a consumer layer under `game/`:
   - custom content types are registered through `VoxelContentPack.register_content_type()`
-    (folders: `abilities/`, `passives/`, `statuses/`, `species/`, `ai_profiles/`,
+    (folders: `abilities/`, `statuses/`, `species/`, `ai_profiles/`,
     `creatures/`, `encounters/`, `arenas/`, `towns/`, `biomes/`, `regions/` in the
     data-only pack at `user://pack`);
   - creator pages are registered through `VoxelStudio.register_content_page()` via
@@ -58,22 +58,27 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   keys are ignored by validators and stripped by builders. AI target policies expose no
   `random` choice. Critical hits keep `crit_chance` / `crit_allowed`; no other application
   RNG is allowed. `Esquive`/`Précision` stats feed the deterministic hit rule above.
-- **Statuses vs passives**: statuses (`status` / `statuses/`) are temporary and
-  dispellable (`cleansable`); passives (`passive` / `passives/`) are **permanent** (always
-  active in every combat, cannot be removed except special cases, no cooldown/duration on
-  the passive itself; builders expose `permanent: true` and strip legacy `cooldown`; the
-  Passifs header shows a `Permanent` tag). A passive's triggered effects keep their own
-  duration when timed.
-- **Statuses** (`status` / `statuses/`) are editable temporary content: `names`/`descriptions`
-  `{fr, en}`, `duration_unit` `turns` (default) or `seconds`, `default_duration` (integer
-  1–20 turns or number 0.1–999 seconds), `stacking` refresh/stack/independent, `max_stacks`
-  1–10, `tick_phase` turn_start/turn_end, `cleansable`, optional color/icon, declarative
-  `effects` (status timings `STATUS_EFFECT_TIMING_CHOICES` incl. `on_apply` and
-  `before_attack_received`) and `restrictions` flags (`prevents_move`, `prevents_action`,
-  `guaranteed_evasion`). Timed effects (`status`, `shield`, `buff`, `debuff`) carry their own
-  `duration_unit` (`turns`/`seconds`). Seeded `phantom` (FR « Fantomatique », EN « Phantom »)
-  carries `guaranteed_evasion: true` and no effects; status effects and capture `has_status`
-  conditions require existing status ids.
+- **Passifs & Statuts (unified content type)** `status` / `statuses/`: passives and statuses
+  are the same content with a `kind` (`passive` | `status`) chosen by the **Type** combo after
+  the localized names on the single **Passifs & Statuts** page (no separate `passive` type,
+  page or `passives/` folder). `kind = passive` means infinite duration (`duration_unit:
+  "infinite"`, `default_duration: 0`), permanent, never dispensable, automatic effect-driven
+  descriptions; `kind = status` means temporary duration (`duration_unit` `turns` 1–20 integer
+  or `seconds` 0.1–999 decimal) with manual FR/EN descriptions, stacking, max stacks, tick
+  phase and `cleansable`. The Type row shows inline `Durée : [value] [Tours/Secondes]` only for
+  statuses; `Tours` accepts integers only, `Secondes` accepts decimals. Behaviour fields are
+  hidden for passives; appearance and `restrictions` flags (`prevents_move`,
+  `prevents_action`, `guaranteed_evasion`) are shared. Unified effects use
+  `TRAIT_EFFECT_TIMING_CHOICES` (incl. `on_apply`, `before_attack_received`, turn/damage/
+  attack/heal/status/KO/ally/low-HP/capture timings), per-effect `target` (`self` default,
+  `trigger_target`, `event_source`, `all_allies`, `all_enemies`) and may be empty; timed
+  effects (`status`, `shield`, `buff`, `debuff`) carry their own `duration_unit`
+  (`turns`/`seconds`). Validators enforce kind on references: status effects and capture
+  `has_status` require `kind = status`; Feat Board passive rewards require `kind = passive`.
+  Builders expose `kind`, `permanent`, normalized duration/mechanics/effects/restrictions;
+  passives strip legacy `cooldown`. Seeded `phantom` (FR « Fantomatique », EN « Phantom »)
+  carries `guaranteed_evasion: true` and no effects; seed holds 7 entries (5 statuses + 2
+  passives).
 - **Species** capture conditions are all required (AND); `damaged_by_element` is replaced by
   `damaged_by_damage_type` (`physical`/`magical`). The Feat Board lives inside the
   species (`feat_nodes`) as an acyclic tree/graph with `requires` links and optional `pos`:
@@ -133,9 +138,9 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - **Attacks** (`ability`) are presented as **Attaques**: targeting fields `target_type`,
   `range_shape` (single/line/diagonal/circle/cone/cross), `range_min/max`, `line_of_sight`,
   `area_shape` (none/circle/line/diagonal/cone/cross) + `area_radius`, AP/cooldown, and an
-  ordered `effects` list. There is no element field. **Passives** (`passive`) are permanent
-  and a list of `timing + target + effect` pairs (no cooldown; legacy `cooldown` is ignored
-  and stripped). Every effect carries `timing` from
+  ordered `effects` list. There is no element field. **Passifs & Statuts** entries are lists
+  of `timing + target + effect` pairs (no passive cooldown; legacy `cooldown` is ignored and
+  stripped). Every effect carries `timing` from
   `EFFECT_TIMING_CHOICES` (turn start/end, spend AP/MP, attack cast/received, cast/hit,
   damage dealt/taken, heal, status, enemy KO, ally damaged, low HP, capture ready) and a type
   (`damage`, `heal`, `status`, `gauge`, `shield`, `buff`, `debuff`, `push`, `pull`, `swap`,
@@ -144,11 +149,13 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   `physical|magical`, `crit_allowed` and `hits` 1–10. Status effects reference existing
   `status` ids. Buff/debuff `stat` and Feat stat rewards use `STAT_CHOICES` (hp, force,
   puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds,
-  crit_chance). Passive effects
+  crit_chance). Passifs & Statuts effects
   also carry `target` (`self` default, `trigger_target`, `event_source`, `all_allies`,
   `all_enemies`), validated and normalized by builders, and descriptions mention non-self
-  targets. Effects editor supports ↑/↓ reorder and duplicate (order is significant). Feat
-  Board passive rewards must reference an existing `passive` definition. Legacy single-kind
+  targets. Effects editor supports ↑/↓ reorder and duplicate (order is significant); the
+  `+ Ratio` and `Ajouter un effet` primary buttons are centered, larger and placed after their
+  lists. Feat Board passive rewards must reference an existing `kind = passive` definition.
+  Legacy single-kind
   ability fields (and legacy `scaling_stat`/`attack` stats in old data) migrate automatically
   in validators/builders.
 - **Biomes** define ordered `strata` (voxel + thickness, `0` only on the last layer), at least
@@ -170,12 +177,12 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 158 content assertions, 377 creator assertions, starter validation, main smoke,
+  (import, 159 content assertions, 371 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include
   `--page`, `--item`, `--search`, `--feat-node`, `--reveal`, `--scroll-field`,
-  `--scroll-inspector`, `--launcher`).
+  `--scroll-inspector`, `--launcher`, repeatable `--set-field key=value`).
 - Commit messages in English; push to `origin/main` on `EreliaStudio/Vaylora`.
 - If the generic addon must change, make the change in `GodotVoxelFramework` first (tests,
   docs/changelog/version, commit/push there), then copy the updated addon into Vaylora.

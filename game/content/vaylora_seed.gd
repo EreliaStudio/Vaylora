@@ -131,20 +131,24 @@ static func _seed_statuses(pack: VoxelContentPack) -> void:
 	for id in defs:
 		if not defs[id].has("duration_unit"):
 			defs[id]["duration_unit"] = "turns"
+		if not defs[id].has("kind"):
+			defs[id]["kind"] = "status"
 	for id in defs:
 		pack.set_content_def(D.TYPE_STATUS, id, defs[id])
 
 
 static func _seed_passives(pack: VoxelContentPack) -> void:
+	# Passives are permanent entries of the unified status/passive content type: kind =
+	# passive, infinite duration, never dispensable.
 	var defs := {
 		"ember_instinct": {
-			"name": "Instinct de braise",
+			"names": {"fr": "Instinct de braise", "en": "Ember Instinct"},
 			"effects": [
 				_effect("buff", {"timing": "on_damage_dealt", "target": "self", "stat": "mp", "modifier": 1.0, "duration": 1}),
 			],
 		},
 		"tide_ward": {
-			"name": "Écume protectrice",
+			"names": {"fr": "Écume protectrice", "en": "Tide Ward"},
 			"effects": [
 				_effect("shield", {"timing": "on_ally_damaged", "target": "trigger_target", "power": 12, "ratios": [{"stat": "force", "ratio": 50.0}], "duration": 1}),
 			],
@@ -152,12 +156,23 @@ static func _seed_passives(pack: VoxelContentPack) -> void:
 	}
 	var status_labels := D.localized_status_labels(pack)
 	for id in defs:
-		var desc_data := D.description_data(defs[id].get("effects", []), "on_turn_start", status_labels)
-		defs[id]["descriptions"] = desc_data.get("descriptions", {})
-		defs[id]["description"] = str((desc_data.get("descriptions", {}) as Dictionary).get("fr", ""))
-		defs[id]["description_formats"] = desc_data.get("formats", {})
-		defs[id]["description_params"] = desc_data.get("params", {})
-		pack.set_content_def(D.TYPE_PASSIVE, id, defs[id])
+		var entry: Dictionary = defs[id]
+		entry["kind"] = D.TRAIT_KIND_PASSIVE
+		entry["duration_unit"] = D.DURATION_UNIT_INFINITE
+		entry["default_duration"] = 0
+		entry["stacking"] = "refresh"
+		entry["max_stacks"] = 1
+		entry["tick_phase"] = "turn_end"
+		entry["cleansable"] = false
+		entry["color"] = [0.7, 0.8, 0.95, 1.0]
+		entry["icon"] = ""
+		entry["restrictions"] = _restrictions()
+		var desc_data := D.description_data(entry.get("effects", []), "on_turn_start", status_labels)
+		entry["descriptions"] = desc_data.get("descriptions", {})
+		entry["description"] = str((desc_data.get("descriptions", {}) as Dictionary).get("fr", ""))
+		entry["description_formats"] = desc_data.get("formats", {})
+		entry["description_params"] = desc_data.get("params", {})
+		pack.set_content_def(D.TYPE_STATUS, id, entry)
 
 
 static func _feat(id: String, name: String, circle: int, kind: String, requires: Array, extra: Dictionary = {}) -> Dictionary:

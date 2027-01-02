@@ -133,8 +133,8 @@ func _run() -> void:
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install registers pages on the studio")
 	_check(VayloraCreator.install(studio, pack), "VayloraCreator.install is idempotent")
 	var custom_ids: Array = studio.get_custom_content_page_ids()
-	_check(custom_ids == ["home", "entities", "abilities", "passives", "statuses", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + home hub, visual entities and statuses page are registered in order")
-	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques" and VayloraPages.passive_page_spec().get("title", "") == "Passifs" and VayloraPages.status_page_spec().get("title", "") == "Statuts" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_STATUS]["folder"] == "statuses" and not VayloraDefs.ALL_TYPES.has("visual_effect"), "ability/passive/status pages are presented as Attaques, Passifs and Statuts and visual effects stay WIP/removed")
+	_check(custom_ids == ["home", "entities", "abilities", "statuses", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"], "all Vaylora pages + home hub, visual entities and unified Passifs & Statuts page are registered in order")
+	_check(VayloraPages.ability_page_spec().get("title", "") == "Attaques" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_ABILITY]["plural"] == "Attaques" and VayloraPages.status_page_spec().get("title", "") == "Passifs & Statuts" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_STATUS]["plural"] == "Passifs & Statuts" and VayloraDefs.TYPE_SPECS[VayloraDefs.TYPE_STATUS]["folder"] == "statuses" and not VayloraDefs.ALL_TYPES.has("passive") and not VayloraDefs.ALL_TYPES.has("visual_effect"), "ability page is Attaques and passives/statuses are unified on the Passifs & Statuts page while visual effects stay WIP/removed")
 	studio.open_studio()
 	await process_frame
 	var editor: VoxelCreator = studio.get_pack_editor()
@@ -150,7 +150,7 @@ func _run() -> void:
 	var hub_page: VayloraHubPage = editor.get_page("home")
 	_check(hub_page.is_built and hub_page._body.find_child("HubCategories", true, false) != null and hub_page._body.find_child("HubHero", true, false) == null and hub_page._body.find_child("HubValidationErrors", true, false) == null, "home hub renders category cards directly without hero panel or validation card")
 	var hub_grid: Control = hub_page._body.find_child("HubCategories", true, false)
-	_check(hub_page._body.find_child("HubRow_abilities", true, false) != null and hub_page._body.find_child("HubRow_passives", true, false) != null and hub_page._body.find_child("HubRow_statuses", true, false) != null and hub_page._body.find_child("HubRow_species", true, false) != null and hub_page._body.find_child("HubRow_encounters", true, false) != null and hub_page._body.find_child("HubRow_entities", true, false) != null and hub_page._body.find_child("HubOpen_shape", true, false) != null and _count_labels_with_variation(hub_grid, "MutedLabel") == 0, "home hub lists every Vaylora content page, visual entities and 3D resources without subtitles or summaries")
+	_check(hub_page._body.find_child("HubRow_abilities", true, false) != null and hub_page._body.find_child("HubRow_statuses", true, false) != null and hub_page._body.find_child("HubRow_passives", true, false) == null and hub_page._body.find_child("HubRow_species", true, false) != null and hub_page._body.find_child("HubRow_encounters", true, false) != null and hub_page._body.find_child("HubRow_entities", true, false) != null and hub_page._body.find_child("HubOpen_shape", true, false) != null and _count_labels_with_variation(hub_grid, "MutedLabel") == 0, "home hub lists every Vaylora content page (single Passifs & Statuts row), visual entities and 3D resources without subtitles or summaries")
 	_check(hub_page._body.get_child_count() == 1 and hub_page._body.get_child(0) == hub_grid, "home hub only shows the compact category grid when the pack is valid")
 	var hub_open_abilities: Button = hub_page._body.find_child("HubOpen_abilities", true, false)
 	hub_open_abilities.pressed.emit()
@@ -158,24 +158,23 @@ func _run() -> void:
 	_check(editor.current_page_id == "abilities" and editor.get_page("abilities").visible and str(editor._page_label.text) == "Attaques" and (editor._group_buttons["combat"] as BaseButton).button_pressed, "home hub Ouvrir button opens the target page and highlights its navigation group")
 	var combat_popup: PopupMenu = editor._group_buttons["combat"].get_node("GroupMenu") as PopupMenu
 	editor._populate_group_menu("combat", combat_popup)
-	_check(combat_popup.item_count == 3 and str(combat_popup.get_item_metadata(0)) == "abilities" and str(combat_popup.get_item_metadata(1)) == "passives" and str(combat_popup.get_item_metadata(2)) == "statuses" and combat_popup.is_item_checked(0) and not combat_popup.is_item_checked(1), "multi-page group popup lists its pages in order with the active page checked")
+	_check(combat_popup.item_count == 2 and str(combat_popup.get_item_metadata(0)) == "abilities" and str(combat_popup.get_item_metadata(1)) == "statuses" and combat_popup.is_item_checked(0) and not combat_popup.is_item_checked(1), "multi-page group popup lists its pages in order with the active page checked")
 	editor._on_group_menu_pressed(1, combat_popup)
 	await process_frame
-	_check(editor.current_page_id == "passives" and str(editor._page_label.text) == "Passifs" and (editor._group_buttons["combat"] as Button).button_pressed, "selecting a group popup entry opens that page and keeps the group highlighted")
+	_check(editor.current_page_id == "statuses" and str(editor._page_label.text) == "Passifs & Statuts" and (editor._group_buttons["combat"] as Button).button_pressed, "selecting a group popup entry opens the Passifs & Statuts page and keeps the group highlighted")
 	editor.open_page("home")
 	await process_frame
-	var hub_new_passives: Button = hub_page._body.find_child("HubNew_passives", true, false)
-	hub_new_passives.pressed.emit()
+	var hub_new_traits: Button = hub_page._body.find_child("HubNew_statuses", true, false)
+	hub_new_traits.pressed.emit()
 	await process_frame
-	_check(editor.current_page_id == "passives" and pack.get_content_defs("passive").size() == 3 and editor.get_page("passives").get_selected_id() == "passive", "home hub Nouveau button opens the page and creates a new entry")
-	editor.get_page("passives")._on_delete()
-	_check(pack.get_content_defs("passive").size() == 2, "deleting the hub-created passive restores the seeded passives")
+	_check(editor.current_page_id == "statuses" and pack.get_content_defs("status").size() == 8 and editor.get_page("statuses").get_selected_id() == "status", "home hub Nouveau button opens Passifs & Statuts and creates a new entry")
+	editor.get_page("statuses")._on_delete()
+	_check(pack.get_content_defs("status").size() == 7, "deleting the hub-created entry restores the seeded passives and statuses")
 	editor.open_page("home")
 	await process_frame
 
 	var expected_types := {
 		"abilities": "ability",
-		"passives": "passive",
 		"statuses": "status",
 		"species": "species",
 		"creatures": "creature",
@@ -214,7 +213,7 @@ func _run() -> void:
 		var entry_count := pack.get_content_defs(type_id).size()
 		var selected_def: Dictionary = pack.get_content_def(type_id, page.get_selected_id())
 		_check(page._entry_rows.size() == entry_count and page._browser_rows.get_child_count() == entry_count and page._entry_title_label.text == VayloraDefs.display_name(selected_def, page.get_selected_id()) and page._entry_position_label.text.ends_with("/ %d" % entry_count), "page %s content browser lists every entry and the header shows name and position" % page_id)
-	for page_id in ["abilities", "passives", "statuses", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
+	for page_id in ["abilities", "statuses", "species", "creatures", "ai_profiles", "encounters", "arenas", "towns", "biomes", "regions"]:
 		_check(editor.get_page_ids().has(page_id), "creator exposes custom page %s" % page_id)
 
 	# ------------------------------------------------------------------
@@ -343,9 +342,9 @@ func _run() -> void:
 	_check((pack.get_content_def("ability", "ember_spit")["effects"] as Array).size() == 2 and _find_option(effects_root, "EffectTiming_0") != null and _find_option(effects_root, "EffectType_0") != null and _find_control(effects_root, "EffectPower_0") is SpinBox and _find_control(effects_root, "EffectHits_0") is SpinBox and _find_control(effects_root, "EffectAccuracy_0") == null and _find_control(effects_root, "EffectScaling_0") == null and _find_option(effects_root, "EffectDamageType_0") != null and _find_option(effects_root, "EffectDamageType_0").item_count == 2 and _find_option(effects_root, "EffectRatioStat_0_0") != null and _find_spinbox(effects_root, "EffectRatioValue_0_0") != null and _find_button(effects_root, "EffectAddRatio_0") != null and _find_option(effects_root, "EffectTarget_0") == null and not (pack.get_content_def("ability", "ember_spit")["effects"][0] as Dictionary).has("accuracy") and not (pack.get_content_def("ability", "ember_spit")["effects"][0] as Dictionary).has("target"), "effects editor renders timing, type, physical/magical damage type and multiple ratio controls without scaling_stat, accuracy or passive targets")
 	var add_ratio_button := _find_button(effects_root, "EffectAddRatio_0")
 	var ratio_stat_option := _find_option(effects_root, "EffectRatioStat_0_0")
-	_check(add_ratio_button != null and add_ratio_button.theme_type_variation == "PrimaryButton" and ratio_stat_option != null and add_ratio_button.get_parent().get_index() > ratio_stat_option.get_parent().get_index(), "ratio add button is a light-blue primary button placed after the ratio list")
+	_check(add_ratio_button != null and add_ratio_button.theme_type_variation == "PrimaryButton" and add_ratio_button.size_flags_horizontal == Control.SIZE_SHRINK_CENTER and add_ratio_button.custom_minimum_size.y >= 36.0 and ratio_stat_option != null and add_ratio_button.get_parent() == ratio_stat_option.get_parent().get_parent() and add_ratio_button.get_index() > ratio_stat_option.get_parent().get_index(), "ratio add button is a centered larger light-blue primary button placed after the ratio list")
 	var add_effect_button := _find_button(effects_root, "EffectAdd")
-	_check(add_effect_button != null and add_effect_button.theme_type_variation == "PrimaryButton" and add_effect_button.size_flags_horizontal == Control.SIZE_SHRINK_BEGIN and add_effect_button.get_index() == effects_root.get_child_count() - 1, "add effect button is a light-blue primary button placed after the effects list")
+	_check(add_effect_button != null and add_effect_button.theme_type_variation == "PrimaryButton" and add_effect_button.size_flags_horizontal == Control.SIZE_SHRINK_CENTER and add_effect_button.custom_minimum_size.y >= 36.0 and add_effect_button.get_index() == effects_root.get_child_count() - 1, "add effect button is a centered larger light-blue primary button placed after the effects list")
 	var damage_type_option := _find_option(effects_root, "EffectDamageType_0")
 	_check(damage_type_option != null and damage_type_option.get_item_text(0) == "Physique" and damage_type_option.get_item_text(1) == "Magique" and _select_option(damage_type_option, "physical") and str(pack.get_content_def("ability", "ember_spit")["effects"][0].get("damage_type", "")) == "physical" and (_find_control(attack_page, "AutoDescription_description") as Label).text.contains("dégâts physiques") and pack.validate_content_entry("ability", "ember_spit").is_empty(), "damage type dropdown offers Physique/Magique only and regenerates the description")
 	effects_root = attack_page._field_nodes["effects"]["custom"]["root"]
@@ -412,102 +411,113 @@ func _run() -> void:
 	attack_page._on_delete()
 	_check(pack.get_content_defs("ability").size() == 10, "deleting the default attack restores the seeded attacks")
 
-	editor.open_page("passives")
-	await process_frame
-	var passive_page: VayloraFormPage = editor.get_page("passives")
-	passive_page.select_entry("ember_instinct")
-	_check(passive_page._field_nodes.has("effects") and not passive_page._field_nodes.has("trigger") and not passive_page._field_nodes.has("cooldown") and not passive_page._field_nodes.has("visual_caster") and not passive_page._field_nodes.has("visual_target") and bool(passive_page._field_nodes["effects"]["field"].get("effect_target", false)) and passive_page._section_order == ["GÉNÉRAL", "EFFETS", "DESCRIPTION"], "passive page exposes timing+effect list with per-effect target, has no cooldown field and no WIP visual slots")
-	_check(passive_page._field_nodes.has("description") and str(passive_page._field_nodes["description"]["type"]) == "auto_description", "passive page replaces the manual description with an automatic description field")
-	var passive_tag := _find_control(passive_page, "EntryTag") as Label
-	_check(passive_tag != null and passive_tag.visible and passive_tag.text == "Permanent", "passive entry header shows a Permanent tag")
-	var passive_desc_label := _find_control(passive_page, "AutoDescription_description") as Label
-	_check(passive_desc_label != null and passive_desc_label.text == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and str(pack.get_content_def("passive", "ember_instinct").get("descriptions", {}).get("en", "")) == "After dealing damage: grants +1 MP for 1 turn.", "automatic passive description is rendered with natural French and English text")
-	var passive_locale := _find_control(passive_page, "AutoDescriptionLocale") as OptionButton
-	_check(passive_locale != null and _select_option(passive_locale, "en") and (_find_control(passive_page, "AutoDescription_description") as Label).text == "After dealing damage: grants +1 MP for 1 turn.", "passive description language selector switches to English")
-	_select_option(_find_control(passive_page, "AutoDescriptionLocale") as OptionButton, "fr")
-	var passive_effects_root: VBoxContainer = passive_page._field_nodes["effects"]["custom"]["root"]
-	_check((pack.get_content_def("passive", "ember_instinct")["effects"] as Array).size() == 1 and str(pack.get_content_def("passive", "ember_instinct")["effects"][0].get("timing", "")) == "on_damage_dealt" and str(pack.get_content_def("passive", "ember_instinct")["effects"][0].get("target", "")) == "self" and not (pack.get_content_def("passive", "ember_instinct")["effects"][0] as Dictionary).has("chance") and _find_control(passive_effects_root, "EffectChance_0") == null, "passive effects carry their own application timing and target with no application chance")
-	var passive_effect_target := _find_option(passive_effects_root, "EffectTarget_0")
-	_check(passive_effect_target != null and passive_effect_target.item_count == 5 and VoxelCreatorUi.option_value(passive_effect_target) == "self", "passive effects editor exposes the target combo with 5 choices")
-	_check(_select_option(passive_effect_target, "trigger_target") and str(pack.get_content_def("passive", "ember_instinct")["effects"][0].get("target", "")) == "trigger_target" and pack.validate_content_entry("passive", "ember_instinct").is_empty() and (_find_control(passive_page, "AutoDescription_description") as Label).text.contains("(sur la cible du déclencheur)"), "changing a passive effect target updates the definition, validation and description")
-	passive_effect_target = _find_option(passive_page._field_nodes["effects"]["custom"]["root"], "EffectTarget_0")
-	_select_option(passive_effect_target, "self")
-	passive_effects_root = passive_page._field_nodes["effects"]["custom"]["root"]
-	var passive_timing := _find_option(passive_effects_root, "EffectTiming_0")
-	_check(passive_timing != null and _select_option(passive_timing, "on_turn_end") and str(pack.get_content_def("passive", "ember_instinct")["effects"][0].get("timing", "")) == "on_turn_end" and pack.validate_content_entry("passive", "ember_instinct").is_empty(), "passive timing dropdown edits the application moment of an effect pair")
-	passive_desc_label = _find_control(passive_page, "AutoDescription_description") as Label
-	_check(passive_desc_label != null and passive_desc_label.text.begins_with("À la fin du tour :") and str(pack.get_content_def("passive", "ember_instinct").get("description", "")).begins_with("À la fin du tour :"), "editing a passive timing regenerates its automatic description live")
-	passive_timing = _find_option(passive_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_0")
-	_select_option(passive_timing, "on_damage_dealt")
-	passive_page._on_new()
-	_check(passive_page.get_selected_id() == "passive" and pack.validate_content_entry("passive", "passive").is_empty() and not pack.get_content_def("passive", "passive").has("cooldown") and bool(pack.build_content("passive", "passive").get("permanent", false)) and str(pack.get_content_def("passive", "passive")["effects"][0].get("timing", "")) == "on_turn_start" and str(pack.get_content_def("passive", "passive")["effects"][0].get("target", "")) == "self" and str(pack.get_content_def("passive", "passive")["effects"][0].get("stat", "")) == "force", "new passive defaults to a permanent, cooldown-free turn-start self-targeted buff on Force")
-	passive_page._on_delete()
-	_check(pack.get_content_defs("passive").size() == 2, "deleting the new passive restores the seeded passives")
-
 	# ------------------------------------------------------------------
-	# 1c. Statuts: localized names/descriptions, mechanics, effects and restrictions.
+	# 1b. Passifs & Statuts (unified content): Type combo + inline duration, descriptions, effects, restrictions.
 	# ------------------------------------------------------------------
 	editor.open_page("statuses")
 	await process_frame
-	var status_page: VayloraFormPage = editor.get_page("statuses")
-	_check(status_page._field_nodes.has("names") and str(status_page._field_nodes["names"]["type"]) == "localized" and str(status_page._field_nodes["descriptions"]["type"]) == "localized" and not status_page._field_nodes.has("name") and status_page._field_nodes.has("duration_unit") and status_page._field_nodes.has("default_duration") and status_page._field_nodes.has("stacking") and status_page._field_nodes.has("max_stacks") and status_page._field_nodes.has("tick_phase") and status_page._field_nodes.has("cleansable") and status_page._field_nodes.has("effects") and status_page._field_nodes.has("restrictions"), "status page exposes localized names/descriptions, duration unit + default duration, mechanics, effects and restrictions without a single name field")
-	status_page.select_entry("burn")
-	_check(status_page._entry_title_label.text == "Brûlure" and status_page._entry_rows["burn"]["name_label"].text == "Brûlure" and not pack.get_content_def("status", "burn").has("name"), "status browser and header use localized names without a legacy name field")
-	var name_fr_edit := _find_control(status_page, "Localized_names_fr") as LineEdit
-	var name_en_edit := _find_control(status_page, "Localized_names_en") as LineEdit
-	_check(name_fr_edit != null and name_fr_edit.text == "Brûlure" and name_en_edit != null and name_en_edit.text == "Burn", "status localized names expose FR and EN editors")
+	var trait_page: VayloraFormPage = editor.get_page("statuses")
+	trait_page.select_entry("ember_instinct")
+	_check(trait_page._field_nodes.has("names") and trait_page._field_nodes.has("kind") and str(trait_page._field_nodes["kind"]["type"]) == "trait_kind" and trait_page._field_nodes.has("descriptions") and trait_page._field_nodes.has("description") and trait_page._field_nodes.has("stacking") and trait_page._field_nodes.has("max_stacks") and trait_page._field_nodes.has("tick_phase") and trait_page._field_nodes.has("cleansable") and trait_page._field_nodes.has("effects") and trait_page._field_nodes.has("restrictions") and not trait_page._field_nodes.has("name") and not trait_page._field_nodes.has("cooldown") and not trait_page._field_nodes.has("duration_unit") and not trait_page._field_nodes.has("default_duration") and not trait_page._field_nodes.has("visual_caster") and trait_page._section_order == ["GÉNÉRAL", "DESCRIPTION", "COMPORTEMENT", "APPARENCE", "EFFETS", "RESTRICTIONS"], "Passifs & Statuts page exposes unified names/kind/descriptions/behaviour/effects/restrictions without separate cooldown or duration rows")
+	var trait_tag := _find_control(trait_page, "EntryTag") as Label
+	var trait_kind_option := _find_option(trait_page, "TraitKindOption")
+	var duration_box := trait_page._field_nodes["kind"]["custom"]["duration_box"] as Control
+	var duration_spin := _find_control(trait_page, "TraitDuration") as SpinBox
+	var duration_unit_option := _find_option(trait_page, "TraitDurationUnit")
+	_check(trait_kind_option != null and trait_kind_option.item_count == 2 and trait_kind_option.get_item_text(0) == "Passif" and trait_kind_option.get_item_text(1) == "Statut" and VoxelCreatorUi.option_value(trait_kind_option) == "passive" and trait_tag != null and trait_tag.visible and trait_tag.text == "Passif" and duration_box != null and not duration_box.visible and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "infinite" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", -1)) == 0 and bool(pack.build_content("status", "ember_instinct").get("permanent", false)), "Type combo offers Passif/Statut; selected Passif shows the Passif header tag, hides duration controls and stores infinite duration")
+	_check(trait_kind_option.get_parent() == duration_spin.get_parent().get_parent() and duration_spin.get_parent() == duration_box and duration_unit_option != null and duration_unit_option.get_parent() == duration_box and duration_unit_option.item_count == 2 and duration_unit_option.get_item_text(0) == "Tours" and duration_unit_option.get_item_text(1) == "Secondes", "Durée label, spinbox and Tours/Secondes combo live on the same row as the Type combo")
+	_check(not trait_page._field_nodes["descriptions"]["wrapper"].visible and trait_page._field_nodes["description"]["wrapper"].visible and not trait_page._section_cards["COMPORTEMENT"]["panel"].visible, "passive hides manual descriptions and the Comportement section and shows the automatic description")
+	var passive_desc_label := _find_control(trait_page, "AutoDescription_description") as Label
+	_check(passive_desc_label != null and passive_desc_label.text == "Après avoir infligé des dégâts : accorde +1 MP pendant 1 tour." and str(pack.get_content_def("status", "ember_instinct").get("descriptions", {}).get("en", "")) == "After dealing damage: grants +1 MP for 1 turn.", "automatic passive description is rendered with natural French and English text")
+	var passive_locale := _find_control(trait_page, "AutoDescriptionLocale") as OptionButton
+	_check(passive_locale != null and _select_option(passive_locale, "en") and (_find_control(trait_page, "AutoDescription_description") as Label).text == "After dealing damage: grants +1 MP for 1 turn.", "passive description language selector switches to English")
+	_select_option(_find_control(trait_page, "AutoDescriptionLocale") as OptionButton, "fr")
+	var trait_effects_root: VBoxContainer = trait_page._field_nodes["effects"]["custom"]["root"]
+	_check((pack.get_content_def("status", "ember_instinct")["effects"] as Array).size() == 1 and str(pack.get_content_def("status", "ember_instinct")["effects"][0].get("timing", "")) == "on_damage_dealt" and str(pack.get_content_def("status", "ember_instinct")["effects"][0].get("target", "")) == "self" and not (pack.get_content_def("status", "ember_instinct")["effects"][0] as Dictionary).has("chance") and _find_control(trait_effects_root, "EffectChance_0") == null, "unified effects carry their own application timing and target with no application chance")
+	var trait_effect_target := _find_option(trait_effects_root, "EffectTarget_0")
+	_check(trait_effect_target != null and trait_effect_target.item_count == 5 and VoxelCreatorUi.option_value(trait_effect_target) == "self", "unified effects editor exposes the target combo with 5 choices")
+	_check(_select_option(trait_effect_target, "trigger_target") and str(pack.get_content_def("status", "ember_instinct")["effects"][0].get("target", "")) == "trigger_target" and pack.validate_content_entry("status", "ember_instinct").is_empty() and (_find_control(trait_page, "AutoDescription_description") as Label).text.contains("(sur la cible du déclencheur)"), "changing a passive effect target updates the definition, validation and description")
+	trait_effect_target = _find_option(trait_page._field_nodes["effects"]["custom"]["root"], "EffectTarget_0")
+	_select_option(trait_effect_target, "self")
+	trait_effects_root = trait_page._field_nodes["effects"]["custom"]["root"]
+	var trait_timing := _find_option(trait_effects_root, "EffectTiming_0")
+	_check(trait_timing != null and _select_option(trait_timing, "on_turn_end") and str(pack.get_content_def("status", "ember_instinct")["effects"][0].get("timing", "")) == "on_turn_end" and pack.validate_content_entry("status", "ember_instinct").is_empty(), "unified timing dropdown edits the application moment of an effect")
+	passive_desc_label = _find_control(trait_page, "AutoDescription_description") as Label
+	_check(passive_desc_label != null and passive_desc_label.text.begins_with("À la fin du tour :") and str(pack.get_content_def("status", "ember_instinct").get("description", "")).begins_with("À la fin du tour :"), "editing a passive timing regenerates its automatic description live")
+	trait_timing = _find_option(trait_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_0")
+	_select_option(trait_timing, "on_damage_dealt")
+	# Switch Type to Statut: inline duration appears and status fields/sections become visible.
+	_check(_select_option(trait_kind_option, "status") and str(pack.get_content_def("status", "ember_instinct").get("kind", "")) == "status" and duration_box.visible and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "turns" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", 0)) == 2 and trait_tag.text == "Statut" and trait_page._field_nodes["descriptions"]["wrapper"].visible and not trait_page._field_nodes["description"]["wrapper"].visible and trait_page._section_cards["COMPORTEMENT"]["panel"].visible and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching Type to Statut reveals inline Durée controls, manual descriptions and Comportement; header tag becomes Statut")
+	_check(duration_spin != null and is_equal_approx(duration_spin.value, 2.0) and is_equal_approx(duration_spin.min_value, 1.0) and is_equal_approx(duration_spin.max_value, 20.0) and is_equal_approx(duration_spin.step, 1.0) and VoxelCreatorUi.option_value(duration_unit_option) == "turns", "Statut turns mode starts at 2 with integer-only spin steps 1..20")
+	_check(trait_page.set_field_value("default_duration", 2.6) and int(pack.get_content_def("status", "ember_instinct").get("default_duration", 0)) == 3 and is_equal_approx(duration_spin.value, 3.0) and pack.validate_content_entry("status", "ember_instinct").is_empty(), "turns duration only stores integers (decimals are rounded)")
+	_check(_select_option(duration_unit_option, "seconds") and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "seconds" and is_equal_approx(duration_spin.max_value, 999.0) and is_equal_approx(duration_spin.step, 0.1) and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching the duration unit to Secondes updates spin bounds/step for decimals")
+	duration_spin.set_value_no_signal(12.5)
+	duration_spin.value_changed.emit(12.5)
+	_check(is_equal_approx(float(pack.get_content_def("status", "ember_instinct").get("default_duration", 0.0)), 12.5) and pack.validate_content_entry("status", "ember_instinct").is_empty(), "Secondes duration accepts decimal values")
+	_check(_select_option(duration_unit_option, "turns") and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "turns" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", 0)) == 13 and is_equal_approx(duration_spin.value, 13.0) and is_equal_approx(duration_spin.step, 1.0) and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching back to Tours rounds 12.5 to 13 and restores integer steps")
+	_check(_select_option(trait_kind_option, "passive") and not duration_box.visible and str(pack.get_content_def("status", "ember_instinct").get("kind", "")) == "passive" and str(pack.get_content_def("status", "ember_instinct").get("duration_unit", "")) == "infinite" and int(pack.get_content_def("status", "ember_instinct").get("default_duration", -1)) == 0 and trait_tag.text == "Passif" and not trait_page._section_cards["COMPORTEMENT"]["panel"].visible and pack.validate_content_entry("status", "ember_instinct").is_empty(), "switching Type back to Passif hides Durée and restores infinite duration and permanent fields")
+
+	# Status entry: localized names/descriptions, inline duration, unified effects, restrictions.
+	trait_page.select_entry("burn")
+	_check(trait_page._entry_title_label.text == "Brûlure" and trait_page._entry_rows["burn"]["name_label"].text == "Brûlure" and not pack.get_content_def("status", "burn").has("name") and trait_tag.text == "Statut" and VoxelCreatorUi.option_value(trait_kind_option) == "status" and duration_box.visible and VoxelCreatorUi.option_value(duration_unit_option) == "turns" and is_equal_approx(duration_spin.value, 2.0) and trait_page._field_nodes["descriptions"]["wrapper"].visible and not trait_page._field_nodes["description"]["wrapper"].visible, "status entry uses localized names, Statut tag, inline turns duration 2 and manual descriptions")
+	var name_fr_edit := _find_control(trait_page, "Localized_names_fr") as LineEdit
+	var name_en_edit := _find_control(trait_page, "Localized_names_en") as LineEdit
+	_check(name_fr_edit != null and name_fr_edit.text == "Brûlure" and name_en_edit != null and name_en_edit.text == "Burn", "unified localized names expose FR and EN editors")
 	if name_en_edit != null:
 		name_en_edit.text = "Scald"
 		name_en_edit.text_changed.emit("Scald")
 	_check(str(pack.get_content_def("status", "burn")["names"].get("en", "")) == "Scald" and pack.validate_content_entry("status", "burn").is_empty() and str(pack.build_content("status", "burn").get("names", {}).get("en", "")) == "Scald", "editing a localized name updates the status definition and builder")
-	name_en_edit = _find_control(status_page, "Localized_names_en") as LineEdit
+	name_en_edit = _find_control(trait_page, "Localized_names_en") as LineEdit
 	if name_en_edit != null:
 		name_en_edit.text = "Burn"
 		name_en_edit.text_changed.emit("Burn")
-	var desc_fr_edit := _find_control(status_page, "Localized_descriptions_fr") as TextEdit
-	var desc_en_edit := _find_control(status_page, "Localized_descriptions_en") as TextEdit
+	var desc_fr_edit := _find_control(trait_page, "Localized_descriptions_fr") as TextEdit
+	var desc_en_edit := _find_control(trait_page, "Localized_descriptions_en") as TextEdit
 	_check(desc_fr_edit != null and desc_fr_edit.text.contains("dégâts magiques") and desc_en_edit != null and desc_en_edit.text.contains("magical"), "status localized descriptions expose FR and EN text editors")
-	var status_duration_unit_option := status_page._field_nodes["duration_unit"]["node"] as OptionButton
-	var status_duration_spin := status_page._field_nodes["default_duration"]["node"] as SpinBox
-	_check(status_duration_unit_option != null and status_duration_unit_option.item_count == 2 and VoxelCreatorUi.option_value(status_duration_unit_option) == "turns" and status_duration_spin != null and is_equal_approx(status_duration_spin.value, 2.0) and is_equal_approx(status_duration_spin.max_value, 20.0) and status_duration_spin.suffix == " tours", "status page exposes a turns/seconds duration unit selector with a turn-based default duration spin")
-	_check(_select_option(status_duration_unit_option, "seconds") and str(pack.get_content_def("status", "burn").get("duration_unit", "")) == "seconds" and is_equal_approx(status_duration_spin.max_value, 999.0) and is_equal_approx(status_duration_spin.step, 0.1) and status_duration_spin.suffix == " s" and pack.validate_content_entry("status", "burn").is_empty(), "switching a status duration unit to seconds updates the duration spin bounds/suffix and stays valid")
-	_check(status_page.set_field_value("default_duration", 12.5) and is_equal_approx(float(pack.get_content_def("status", "burn").get("default_duration", 0.0)), 12.5) and pack.validate_content_entry("status", "burn").is_empty(), "seconds status duration accepts decimal values")
-	_check(_select_option(status_duration_unit_option, "turns") and str(pack.get_content_def("status", "burn").get("duration_unit", "")) == "turns" and int(pack.get_content_def("status", "burn").get("default_duration", 0)) == 13 and is_equal_approx(status_duration_spin.value, 13.0) and status_duration_spin.suffix == " tours" and pack.validate_content_entry("status", "burn").is_empty(), "switching back to turns rounds and clamps the default duration and restores the turn-based spin")
-	_check(status_page.set_field_value("default_duration", 2) and int(pack.get_content_def("status", "burn").get("default_duration", 0)) == 2 and pack.validate_content_entry("status", "burn").is_empty(), "burn default duration is restored in turns")
-	var status_effects_root: VBoxContainer = status_page._field_nodes["effects"]["custom"]["root"]
+	var burn_desc_fr_original := desc_fr_edit.text if desc_fr_edit != null else ""
+	if desc_fr_edit != null:
+		desc_fr_edit.text = "Subit des dégâts magiques à la fin de chaque tour (test)."
+		desc_fr_edit.text_changed.emit()
+	_check(str(pack.get_content_def("status", "burn")["descriptions"].get("fr", "")).contains("(test)") and str(pack.build_content("status", "burn").get("description", "")).contains("(test)") and pack.validate_content_entry("status", "burn").is_empty(), "status manual descriptions are stored and kept by the unified builder")
+	desc_fr_edit = _find_control(trait_page, "Localized_descriptions_fr") as TextEdit
+	if desc_fr_edit != null:
+		desc_fr_edit.text = burn_desc_fr_original
+		desc_fr_edit.text_changed.emit()
+	var status_effects_root: VBoxContainer = trait_page._field_nodes["effects"]["custom"]["root"]
 	var status_timing_option := _find_option(status_effects_root, "EffectTiming_0")
-	_check((pack.get_content_def("status", "burn")["effects"] as Array).size() == 1 and status_timing_option != null and status_timing_option.item_count == 11 and status_timing_option.get_item_text(0) == "À l'application" and VoxelCreatorUi.option_value(status_timing_option) == "on_turn_end" and _find_option(status_effects_root, "EffectDamageType_0") != null and _find_option(status_effects_root, "EffectRatioStat_0_0") == null and VayloraDefs.is_choice(VayloraDefs.STATUS_EFFECT_TIMING_CHOICES, "before_attack_received"), "status effects editor uses status timings (including before_attack_received) and declarative damage fields")
-	_check(_select_option(status_timing_option, "on_apply") and str(pack.get_content_def("status", "burn")["effects"][0].get("timing", "")) == "on_apply" and pack.validate_content_entry("status", "burn").is_empty(), "status effect timing can be switched to on_apply")
-	status_effects_root = status_page._field_nodes["effects"]["custom"]["root"]
+	_check((pack.get_content_def("status", "burn")["effects"] as Array).size() == 1 and status_timing_option != null and status_timing_option.item_count == 18 and status_timing_option.get_item_text(0) == "À l'application" and VoxelCreatorUi.option_value(status_timing_option) == "on_turn_end" and _find_option(status_effects_root, "EffectDamageType_0") != null and _find_option(status_effects_root, "EffectTarget_0") != null and _find_option(status_effects_root, "EffectTarget_0").item_count == 5 and _find_option(status_effects_root, "EffectRatioStat_0_0") == null and VayloraDefs.is_choice(VayloraDefs.TRAIT_EFFECT_TIMING_CHOICES, "before_attack_received"), "unified effects editor uses the full timing list (incl. before_attack_received), per-effect targets and declarative damage fields")
+	_check(_select_option(status_timing_option, "on_apply") and str(pack.get_content_def("status", "burn")["effects"][0].get("timing", "")) == "on_apply" and pack.validate_content_entry("status", "burn").is_empty(), "unified effect timing can be switched to on_apply")
+	status_effects_root = trait_page._field_nodes["effects"]["custom"]["root"]
 	status_timing_option = _find_option(status_effects_root, "EffectTiming_0")
 	_select_option(status_timing_option, "on_turn_end")
-	status_effects_root = status_page._field_nodes["effects"]["custom"]["root"]
+	status_effects_root = trait_page._field_nodes["effects"]["custom"]["root"]
 	_find_button(status_effects_root, "EffectAdd").pressed.emit()
 	var burn_effects: Array = pack.get_content_def("status", "burn")["effects"]
-	_check(burn_effects.size() == 2 and str(burn_effects[1].get("type", "")) == "damage" and str(burn_effects[1].get("timing", "")) == "on_apply" and str(burn_effects[1].get("damage_type", "")) == "physical" and pack.validate_content_entry("status", "burn").is_empty(), "adding a status effect defaults to an on_apply physical damage effect with a valid ratio")
-	_find_button(status_page._field_nodes["effects"]["custom"]["root"], "EffectRemove_1").pressed.emit()
-	_check((pack.get_content_def("status", "burn")["effects"] as Array).size() == 1 and pack.validate_content_entry("status", "burn").is_empty(), "removing the added status effect restores the seeded status")
-	status_page.select_entry("rooted")
-	var prevents_move_check := _find_control(status_page, "Flag_restrictions_prevents_move") as CheckBox
-	var prevents_action_check := _find_control(status_page, "Flag_restrictions_prevents_action") as CheckBox
-	_check(prevents_move_check != null and prevents_move_check.button_pressed and prevents_action_check != null and not prevents_action_check.button_pressed and _find_control(status_page, "Flag_restrictions_guaranteed_evasion") != null and not (_find_control(status_page, "Flag_restrictions_guaranteed_evasion") as CheckBox).button_pressed, "status restriction flags render and reflect authored values")
-	status_page.select_entry("phantom")
-	var guaranteed_evasion_check := _find_control(status_page, "Flag_restrictions_guaranteed_evasion") as CheckBox
-	_check(guaranteed_evasion_check != null and guaranteed_evasion_check.button_pressed and guaranteed_evasion_check.text == "Esquive garantie (esquive toutes les attaques)" and not (_find_control(status_page, "Flag_restrictions_prevents_move") as CheckBox).button_pressed and pack.validate_content_entry("status", "phantom").is_empty(), "phantom status has the guaranteed evasion restriction flag checked")
-	status_page.select_entry("rooted")
-	status_page.select_entry("guard")
-	prevents_action_check = _find_control(status_page, "Flag_restrictions_prevents_action") as CheckBox
+	_check(burn_effects.size() == 2 and str(burn_effects[1].get("type", "")) == "damage" and str(burn_effects[1].get("timing", "")) == "on_apply" and str(burn_effects[1].get("target", "")) == "self" and str(burn_effects[1].get("damage_type", "")) == "physical" and pack.validate_content_entry("status", "burn").is_empty(), "adding a unified effect defaults to an on_apply self-targeted physical damage effect with a valid ratio")
+	_find_button(trait_page._field_nodes["effects"]["custom"]["root"], "EffectRemove_1").pressed.emit()
+	_check((pack.get_content_def("status", "burn")["effects"] as Array).size() == 1 and pack.validate_content_entry("status", "burn").is_empty(), "removing the added effect restores the seeded status")
+	trait_page.select_entry("rooted")
+	var prevents_move_check := _find_control(trait_page, "Flag_restrictions_prevents_move") as CheckBox
+	var prevents_action_check := _find_control(trait_page, "Flag_restrictions_prevents_action") as CheckBox
+	_check(prevents_move_check != null and prevents_move_check.button_pressed and prevents_action_check != null and not prevents_action_check.button_pressed and _find_control(trait_page, "Flag_restrictions_guaranteed_evasion") != null and not (_find_control(trait_page, "Flag_restrictions_guaranteed_evasion") as CheckBox).button_pressed, "restriction flags render and reflect authored values")
+	trait_page.select_entry("phantom")
+	var guaranteed_evasion_check := _find_control(trait_page, "Flag_restrictions_guaranteed_evasion") as CheckBox
+	_check(guaranteed_evasion_check != null and guaranteed_evasion_check.button_pressed and guaranteed_evasion_check.text == "Esquive garantie (esquive toutes les attaques)" and not (_find_control(trait_page, "Flag_restrictions_prevents_move") as CheckBox).button_pressed and pack.validate_content_entry("status", "phantom").is_empty(), "phantom status has the guaranteed evasion restriction flag checked")
+	trait_page.select_entry("rooted")
+	trait_page.select_entry("guard")
+	prevents_action_check = _find_control(trait_page, "Flag_restrictions_prevents_action") as CheckBox
 	if prevents_action_check != null:
 		prevents_action_check.button_pressed = true
 		prevents_action_check.toggled.emit(true)
 	_check(bool(pack.get_content_def("status", "guard")["restrictions"].get("prevents_action", false)) and pack.validate_content_entry("status", "guard").is_empty(), "toggling a restriction flag updates the status definition")
-	status_page.set_field_value("restrictions", {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false})
+	trait_page.set_field_value("restrictions", {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false})
 	_check(not bool(pack.get_content_def("status", "guard")["restrictions"].get("prevents_action", true)) and not bool(pack.get_content_def("status", "guard")["restrictions"].get("guaranteed_evasion", true)) and pack.validate_content_entry("status", "guard").is_empty(), "restriction flags reset to false through set_field_value")
-	status_page._on_new()
-	var new_status_id := status_page.get_selected_id()
-	_check(new_status_id == "status" and not pack.get_content_def("status", new_status_id).has("name") and str(pack.get_content_def("status", new_status_id)["names"].get("en", "")) == "New status" and str(pack.get_content_def("status", new_status_id).get("duration_unit", "")) == "turns" and is_equal_approx(float(pack.get_content_def("status", new_status_id).get("default_duration", 0.0)), 2.0) and pack.get_content_def("status", new_status_id).get("restrictions", {}) == {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false} and pack.validate_content_entry("status", new_status_id).is_empty(), "new status starts valid with FR/EN names, turn duration by default, all restriction flags off and no legacy name key")
-	status_page._on_delete()
-	_check(pack.get_content_defs("status").size() == 5, "deleting the new status restores the seeded statuses")
+	trait_page._on_new()
+	var new_trait_id := trait_page.get_selected_id()
+	_check(new_trait_id == "status" and not pack.get_content_def("status", new_trait_id).has("name") and str(pack.get_content_def("status", new_trait_id)["names"].get("fr", "")) == "Nouveau passif / statut" and str(pack.get_content_def("status", new_trait_id)["names"].get("en", "")) == "New passive / status" and str(pack.get_content_def("status", new_trait_id).get("kind", "")) == "status" and str(pack.get_content_def("status", new_trait_id).get("duration_unit", "")) == "turns" and is_equal_approx(float(pack.get_content_def("status", new_trait_id).get("default_duration", 0.0)), 2.0) and pack.get_content_def("status", new_trait_id).get("restrictions", {}) == {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false} and pack.validate_content_entry("status", new_trait_id).is_empty(), "new unified entry starts valid as a Statut with FR/EN names, turns duration 2, all restriction flags off and no legacy name key")
+	_check(_select_option(trait_kind_option, "passive") and str(pack.get_content_def("status", new_trait_id).get("kind", "")) == "passive" and str(pack.get_content_def("status", new_trait_id).get("duration_unit", "")) == "infinite" and bool(pack.build_content("status", new_trait_id).get("permanent", false)) and pack.validate_content_entry("status", new_trait_id).is_empty(), "the new entry can be switched to Passif with infinite permanent duration")
+	trait_page._on_delete()
+	_check(pack.get_content_defs("status").size() == 7, "deleting the new entry restores the seeded passives and statuses")
 
 	# ------------------------------------------------------------------
 	# 2. Species page: Feat Board graph + node-mode inspector + rewards + capture/CRUD.

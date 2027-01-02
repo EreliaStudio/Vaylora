@@ -11,8 +11,7 @@ const CATEGORIES := [
 		"title": "Combat",
 		"pages": [
 			{"id": "abilities", "type": "ability", "title": "Attaques"},
-			{"id": "passives", "type": "passive", "title": "Passifs"},
-			{"id": "statuses", "type": "status", "title": "Statuts"},
+			{"id": "statuses", "type": "status", "title": "Passifs & Statuts"},
 		],
 	},
 	{

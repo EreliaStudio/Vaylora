@@ -45,17 +45,6 @@ static func is_content_empty(pack: VoxelContentPack) -> bool:
 
 static func content_schemas() -> Dictionary:
 	return {
-		D.TYPE_PASSIVE: {
-			"id": D.TYPE_PASSIVE,
-			"folder": D.TYPE_SPECS[D.TYPE_PASSIVE]["folder"],
-			"label": D.TYPE_SPECS[D.TYPE_PASSIVE]["label"],
-			"plural": D.TYPE_SPECS[D.TYPE_PASSIVE]["plural"],
-			"description": "Passif de créature : déclencheur, cooldown et liste d'effets (bonus/malus, bouclier, jauge, soin...).",
-			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
-				return Validators.validate_passive(data, p, id),
-			"build": func(p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
-				return Builders.build_passive(p, id, data),
-		},
 		D.TYPE_ABILITY: {
 			"id": D.TYPE_ABILITY,
 			"folder": D.TYPE_SPECS[D.TYPE_ABILITY]["folder"],
@@ -72,11 +61,11 @@ static func content_schemas() -> Dictionary:
 			"folder": D.TYPE_SPECS[D.TYPE_STATUS]["folder"],
 			"label": D.TYPE_SPECS[D.TYPE_STATUS]["label"],
 			"plural": D.TYPE_SPECS[D.TYPE_STATUS]["plural"],
-			"description": "Statut éditable : noms/descriptions FR/EN, durée, empilement, tick, effets déclaratifs et restrictions.",
+			"description": "Passif permanent (durée infinie) ou statut temporaire (durée en tours ou secondes) : noms/descriptions FR/EN, effets déclaratifs et restrictions.",
 			"validate": func(data: Dictionary, p: VoxelContentPack, id: String) -> Array:
 				return Validators.validate_status(data, p, id),
-			"build": func(_p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
-				return Builders.build_status(id, data),
+			"build": func(p: VoxelContentPack, id: String, data: Dictionary) -> Dictionary:
+				return Builders.build_status(p, id, data),
 		},
 		D.TYPE_SPECIES: {
 			"id": D.TYPE_SPECIES,

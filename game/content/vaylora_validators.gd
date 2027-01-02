@@ -201,8 +201,11 @@ static func _validate_effects(effects, errors: Array, required: bool, allow_targ
 				var status_id := _text(effect.get("status_id", ""))
 				if status_id == "":
 					errors.append("%s : identifiant de statut obligatoire." % prefix)
-				elif pack != null and not pack.has_content(D.TYPE_STATUS, status_id):
-					errors.append("%s : statut introuvable : %s." % [prefix, status_id])
+				elif pack != null:
+					if not pack.has_content(D.TYPE_STATUS, status_id):
+						errors.append("%s : statut introuvable : %s." % [prefix, status_id])
+					elif not D.is_trait_kind(pack.get_content_def(D.TYPE_STATUS, status_id), D.TRAIT_KIND_STATUS):
+						errors.append("%s : l'élément référencé n'est pas un statut : %s." % [prefix, status_id])
 				_validate_effect_duration(effect, prefix, "la durée du statut", 1.0, errors)
 			"gauge":
 				if not _float_in(effect.get("seconds", 0.0), -30.0, 30.0):
@@ -267,21 +270,12 @@ static func validate_ability(data: Dictionary, pack: VoxelContentPack, _id: Stri
 	return errors
 
 
-static func validate_passive(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
-	var errors: Array = []
-	if _text(data.get("name", "")) == "":
-		errors.append("Le nom est obligatoire.")
-	# Passives are permanent: legacy cooldown fields are ignored (and stripped by builders).
-	_validate_effects(data.get("effects", []), errors, true, true, D.EFFECT_TIMING_CHOICES, pack)
-	return errors
-
-
-# ---------------------------------------------------------------------------
-# Status (new editable content type)
-# ---------------------------------------------------------------------------
-
 static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: String) -> Array:
 	var errors: Array = []
+	var kind_raw = data.get("kind", D.TRAIT_KIND_STATUS)
+	if not D.is_choice(D.TRAIT_KIND_CHOICES, kind_raw):
+		errors.append("Type invalide : %s." % str(kind_raw))
+	var kind := D.trait_kind(data)
 	var names = data.get("names", null)
 	if not (names is Dictionary):
 		errors.append("Le champ names doit être un objet {fr, en}.")
@@ -297,22 +291,25 @@ static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: Strin
 		for locale in ["fr", "en"]:
 			if (descriptions as Dictionary).has(locale) and not ((descriptions as Dictionary).get(locale) is String):
 				errors.append("La description %s doit être un texte." % locale.to_upper())
-	var status_duration_unit = data.get("duration_unit", "turns")
-	if not D.is_choice(D.STATUS_DURATION_UNIT_CHOICES, status_duration_unit):
-		errors.append("Unité de durée invalide : %s." % str(status_duration_unit))
-	elif str(status_duration_unit) == "seconds":
-		if not _float_in(data.get("default_duration", 2), 0.1, 999.0):
-			errors.append("La durée par défaut doit être un nombre entre 0,1 et 999 secondes.")
-	elif not _int_in(data.get("default_duration", 2), 1, 20):
-		errors.append("La durée par défaut doit être un entier entre 1 et 20.")
-	if not D.is_choice(D.STATUS_STACKING_CHOICES, data.get("stacking", "")):
-		errors.append("Mode d'empilement invalide : %s." % str(data.get("stacking", "")))
-	if not _int_in(data.get("max_stacks", 1), 1, 10):
-		errors.append("Le nombre maximal d'empilements doit être un entier entre 1 et 10.")
-	if not D.is_choice(D.STATUS_TICK_PHASE_CHOICES, data.get("tick_phase", "")):
-		errors.append("Phase de tick invalide : %s." % str(data.get("tick_phase", "")))
-	if not _is_bool(data.get("cleansable", true)):
-		errors.append("Le champ cleansable doit être un booléen.")
+	if kind == D.TRAIT_KIND_STATUS:
+		var status_duration_unit = data.get("duration_unit", "turns")
+		if not D.is_choice(D.STATUS_DURATION_UNIT_CHOICES, status_duration_unit):
+			errors.append("Unité de durée invalide : %s." % str(status_duration_unit))
+		elif str(status_duration_unit) == "seconds":
+			if not _float_in(data.get("default_duration", 2), 0.1, 999.0):
+				errors.append("La durée par défaut doit être un nombre entre 0,1 et 999 secondes.")
+		elif not _int_in(data.get("default_duration", 2), 1, 20):
+			errors.append("La durée par défaut doit être un entier entre 1 et 20.")
+		if not D.is_choice(D.STATUS_STACKING_CHOICES, data.get("stacking", "")):
+			errors.append("Mode d'empilement invalide : %s." % str(data.get("stacking", "")))
+		if not _int_in(data.get("max_stacks", 1), 1, 10):
+			errors.append("Le nombre maximal d'empilements doit être un entier entre 1 et 10.")
+		if not D.is_choice(D.STATUS_TICK_PHASE_CHOICES, data.get("tick_phase", "")):
+			errors.append("Phase de tick invalide : %s." % str(data.get("tick_phase", "")))
+		if not _is_bool(data.get("cleansable", true)):
+			errors.append("Le champ cleansable doit être un booléen.")
+	# Passives are permanent (infinite duration, not dispellable): duration/stacking/tick
+	# fields are ignored by validation and normalized by builders.
 	if data.has("color") and not _is_color(data.get("color", [])):
 		errors.append("La couleur doit être une couleur RGBA.")
 	if data.has("icon") and not (data.get("icon") is String):
@@ -328,7 +325,7 @@ static func validate_status(data: Dictionary, pack: VoxelContentPack, _id: Strin
 				errors.append("Restriction inconnue : %s." % flag)
 			elif not _is_bool((restrictions as Dictionary).get(flag_variant, false)):
 				errors.append("La restriction %s doit être un booléen." % flag)
-	_validate_effects(data.get("effects", []), errors, false, false, D.STATUS_EFFECT_TIMING_CHOICES, pack)
+	_validate_effects(data.get("effects", []), errors, false, true, D.TRAIT_EFFECT_TIMING_CHOICES, pack)
 	return errors
 
 
@@ -424,8 +421,11 @@ static func _validate_capture_conditions(conditions, pack: VoxelContentPack, err
 			"has_status":
 				if value == "":
 					errors.append("Condition de capture %d : identifiant de statut obligatoire." % (index + 1))
-				elif pack != null and not pack.has_content(D.TYPE_STATUS, value):
-					errors.append("Condition de capture %d : statut introuvable : %s." % [index + 1, value])
+				elif pack != null:
+					if not pack.has_content(D.TYPE_STATUS, value):
+						errors.append("Condition de capture %d : statut introuvable : %s." % [index + 1, value])
+					elif not D.is_trait_kind(pack.get_content_def(D.TYPE_STATUS, value), D.TRAIT_KIND_STATUS):
+						errors.append("Condition de capture %d : l'élément référencé n'est pas un statut : %s." % [index + 1, value])
 			"survived_turns":
 				var turns := _int_text(value)
 				if turns < 1 or turns > 20:
@@ -517,8 +517,10 @@ static func _validate_feat_rewards(rewards, pack: VoxelContentPack, species_id: 
 				var passive_id := _text(reward.get("passive", ""))
 				if passive_id == "":
 					errors.append("%s : passif obligatoire." % reward_prefix)
-				elif not pack.has_content(D.TYPE_PASSIVE, passive_id):
+				elif not pack.has_content(D.TYPE_STATUS, passive_id):
 					errors.append("%s : passif introuvable : %s." % [reward_prefix, passive_id])
+				elif not D.is_trait_kind(pack.get_content_def(D.TYPE_STATUS, passive_id), D.TRAIT_KIND_PASSIVE):
+					errors.append("%s : l'élément référencé n'est pas un passif : %s." % [reward_prefix, passive_id])
 				elif seen_passives.has(passive_id):
 					errors.append("%s : passif en double : %s." % [reward_prefix, passive_id])
 				seen_passives[passive_id] = true

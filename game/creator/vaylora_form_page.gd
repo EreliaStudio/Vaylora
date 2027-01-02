@@ -7,7 +7,7 @@ extends VoxelCreatorSchemaPage
 
 const D = preload("res://game/content/vaylora_defs.gd")
 
-const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description", "localized", "flags"]
+const CUSTOM_FIELD_TYPES := ["content_ref_list", "string_list", "list", "team_picker", "prefab_ref", "feat_board", "effects", "auto_description", "localized", "flags", "trait_kind"]
 
 var _feat_selected_node_id := ""
 var _active_feat_graph = null
@@ -274,6 +274,7 @@ func _restructure_form_into_sections() -> void:
 			if node is VBoxContainer and wrapper_to_key.has(node):
 				var key := str(wrapper_to_key[node])
 				_compact_field_wrapper(node as VBoxContainer, key)
+				_field_nodes[key]["section_title"] = title
 			body.add_child(node)
 		var card := PanelContainer.new()
 		card.name = "SectionCard_%s" % _section_slug(title)
@@ -441,23 +442,49 @@ func _merge_inline_extra(entry: Dictionary, extra_entry: Dictionary) -> void:
 
 
 func _apply_hidden_when_rules() -> void:
+	var data := get_selected_data()
 	for key_variant in _field_nodes.keys():
 		var entry: Dictionary = _field_nodes[key_variant]
 		var field: Dictionary = entry.get("field", {})
 		var hidden_when = field.get("hidden_when", {})
 		if not (hidden_when is Dictionary) or (hidden_when as Dictionary).is_empty():
 			continue
-		var extra_box = entry.get("inline_extra_box")
-		if not (extra_box is CanvasItem):
-			continue
-		var ref_entry: Dictionary = _field_nodes.get(str((hidden_when as Dictionary).get("field", "")), {})
+		var ref_key := str((hidden_when as Dictionary).get("field", ""))
+		var ref_entry: Dictionary = _field_nodes.get(ref_key, {})
 		var ref_node = ref_entry.get("node")
-		var should_show := true
+		var current := ""
 		if ref_node is OptionButton:
-			var current := VoxelCreatorUi.option_value(ref_node as OptionButton)
-			if current == str((hidden_when as Dictionary).get("value", "")):
-				should_show = false
-		(extra_box as CanvasItem).visible = should_show
+			current = VoxelCreatorUi.option_value(ref_node as OptionButton)
+		elif ref_key == "kind":
+			current = D.trait_kind(data) if not data.is_empty() else D.TRAIT_KIND_STATUS
+		else:
+			current = str(data.get(ref_key, "")) if not data.is_empty() else ""
+		var should_show := current != str((hidden_when as Dictionary).get("value", ""))
+		var extra_box = entry.get("inline_extra_box")
+		if extra_box is CanvasItem:
+			(extra_box as CanvasItem).visible = should_show
+		else:
+			var wrapper = entry.get("wrapper")
+			if wrapper is CanvasItem:
+				(wrapper as CanvasItem).visible = should_show
+	for title_variant in _section_order:
+		var title := str(title_variant)
+		if not _section_cards.has(title):
+			continue
+		var any_visible := false
+		for key_variant in _field_nodes.keys():
+			var entry: Dictionary = _field_nodes[key_variant]
+			if str(entry.get("section_title", "")) != title:
+				continue
+			var wrapper = entry.get("wrapper")
+			if wrapper is CanvasItem and (wrapper as CanvasItem).visible:
+				any_visible = true
+				break
+		var card = _section_cards[title].get("panel")
+		if card is CanvasItem:
+			(card as CanvasItem).visible = any_visible
+		if _section_nav_buttons.has(title):
+			(_section_nav_buttons[title] as Control).visible = any_visible
 
 
 func _set_section_expanded(title: String, expanded: bool) -> void:
@@ -564,7 +591,7 @@ func _inspector_scroll() -> ScrollContainer:
 
 func _auto_description_fallback() -> String:
 	var field := _find_field("description")
-	return str(field.get("default_timing", "on_turn_start" if content_type == D.TYPE_PASSIVE else "on_hit"))
+	return str(field.get("default_timing", "on_turn_start" if content_type == D.TYPE_STATUS else "on_hit"))
 
 
 func _auto_description_data_for(data: Dictionary) -> Dictionary:
@@ -584,10 +611,10 @@ func _auto_description_for(data: Dictionary, locale: String = "") -> String:
 func _sync_auto_description_data() -> void:
 	if pack == null or _selected_id == "":
 		return
-	if content_type != D.TYPE_ABILITY and content_type != D.TYPE_PASSIVE:
-		return
 	var data := pack.get_content_def(content_type, _selected_id)
 	if data.is_empty():
+		return
+	if content_type != D.TYPE_ABILITY and not (content_type == D.TYPE_STATUS and D.trait_kind(data) == D.TRAIT_KIND_PASSIVE):
 		return
 	var description_data := _auto_description_data_for(data)
 	var descriptions: Dictionary = description_data.get("descriptions", {})
@@ -640,24 +667,11 @@ func set_auto_description_locale(locale: String) -> bool:
 func _refresh_props() -> void:
 	_sync_auto_description_data()
 	super._refresh_props()
-	_apply_status_duration_controls()
+	if content_type == D.TYPE_STATUS:
+		_refresh_trait_kind_controls(_field_nodes.get("kind", {}))
+		_apply_hidden_when_rules()
 	_sync_feat_inspector_mode()
 	_refresh_entry_header()
-
-
-func _apply_status_duration_controls() -> void:
-	if content_type != D.TYPE_STATUS:
-		return
-	var duration_entry: Dictionary = _field_nodes.get("default_duration", {})
-	var spin := duration_entry.get("node") as SpinBox
-	if spin == null:
-		return
-	var data := get_selected_data()
-	var unit := D.normalize_duration_unit(data.get("duration_unit", "turns"))
-	_updating = true
-	_configure_duration_spin(spin, unit)
-	spin.set_value_no_signal(float(data.get("default_duration", 2)))
-	_updating = false
 
 
 func _refresh_validation() -> void:
@@ -1023,6 +1037,8 @@ func _refresh_entry_header(ids: Array = []) -> void:
 	_entry_title_label.tooltip_text = ("%s (%s)" % [_display_name(_selected_id, data), _selected_id]) if has_selection else ""
 	if _entry_tag_label != null:
 		var header_tag := str(page_config.get("header_tag", ""))
+		if content_type == D.TYPE_STATUS and has_selection:
+			header_tag = "Passif" if D.trait_kind(data) == D.TRAIT_KIND_PASSIVE else "Statut"
 		_entry_tag_label.text = header_tag
 		_entry_tag_label.visible = has_selection and header_tag != ""
 	if ids.is_empty() and has_selection:
@@ -1154,6 +1170,8 @@ func _default_for_field(field: Dictionary) -> Variant:
 				var choice_id := str((choice_variant as Dictionary).get("id", "")) if choice_variant is Dictionary else str(choice_variant)
 				flags[choice_id] = bool((raw_flags as Dictionary).get(choice_id, false)) if raw_flags is Dictionary else false
 			return flags
+		"trait_kind":
+			return D.normalize_trait_kind(field.get("default", D.TRAIT_KIND_STATUS))
 	return super._default_for_field(field)
 
 
@@ -1207,6 +1225,53 @@ func _build_field_control(key: String, field: Dictionary, entry: Dictionary) -> 
 				"locale_option": locale_option,
 			}
 			return auto_box
+		"trait_kind":
+			var kind_row := Ui.hbox(6)
+			kind_row.name = "TraitKindRow"
+			kind_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var kind_option := _effect_option(D.TRAIT_KIND_CHOICES, D.TRAIT_KIND_STATUS, "TraitKindOption", func(value: String) -> void:
+				if _updating:
+					return
+				set_field_value("kind", value)
+			)
+			kind_option.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			kind_option.custom_minimum_size.x = 150
+			kind_row.add_child(kind_option)
+			var duration_box := Ui.hbox(6)
+			duration_box.name = "TraitDurationBox"
+			duration_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var duration_label := Ui.muted("Durée :")
+			duration_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			duration_box.add_child(duration_label)
+			var duration_spin := Ui.spin(1.0, 20.0, 1.0, 2.0, 0)
+			duration_spin.name = "TraitDuration"
+			duration_spin.custom_minimum_size.x = 120
+			duration_spin.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			duration_spin.tooltip_text = "Durée du statut (entier en tours, décimal en secondes)"
+			duration_box.add_child(duration_spin)
+			var duration_unit_option := _effect_option(D.STATUS_DURATION_UNIT_CHOICES, "turns", "TraitDurationUnit", func(value: String) -> void:
+				if _updating:
+					return
+				_store_field_value("duration_unit", value, true)
+			)
+			duration_unit_option.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			duration_unit_option.custom_minimum_size.x = 120
+			duration_box.add_child(duration_unit_option)
+			kind_row.add_child(duration_box)
+			entry["custom"] = {
+				"type": "trait_kind",
+				"root": kind_row,
+				"kind_option": kind_option,
+				"duration_box": duration_box,
+				"duration_spin": duration_spin,
+				"duration_unit_option": duration_unit_option,
+			}
+			duration_spin.value_changed.connect(func(value: float) -> void:
+				if _updating:
+					return
+				_store_field_value("default_duration", value, true)
+			)
+			return kind_row
 		"prefab_ref":
 			var prefab_row := Ui.hbox(4)
 			prefab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1269,6 +1334,10 @@ func _write_control(entry: Dictionary, value: Variant) -> void:
 	if field_type == "auto_description":
 		_refresh_auto_description(entry)
 		return
+	if field_type == "trait_kind":
+		_refresh_trait_kind_controls(entry)
+		_apply_hidden_when_rules()
+		return
 	if field_type == "localized" or field_type == "flags":
 		entry["custom"]["state"] = _coerce_value(entry, value)
 		_rebuild_custom(entry)
@@ -1317,6 +1386,8 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 			return str(value).strip_edges() if value != null else ""
 		"auto_description":
 			return str(value) if value != null else ""
+		"trait_kind":
+			return D.normalize_trait_kind(value)
 		"localized":
 			var localized: Dictionary = {}
 			for locale in D.I18n.LOCALES:
@@ -1335,24 +1406,91 @@ func _coerce_value(entry: Dictionary, value: Variant) -> Variant:
 # Custom field rebuild dispatcher
 # ---------------------------------------------------------------------------
 
+func _refresh_trait_kind_controls(entry: Dictionary) -> void:
+	var custom: Dictionary = entry.get("custom", {})
+	if str(custom.get("type", "")) != "trait_kind":
+		return
+	var data := get_selected_data()
+	var kind := D.trait_kind(data) if not data.is_empty() else D.TRAIT_KIND_STATUS
+	var unit := D.normalize_duration_unit(data.get("duration_unit", "turns")) if not data.is_empty() else "turns"
+	var duration_value := float(data.get("default_duration", 2)) if not data.is_empty() else 2.0
+	var kind_option: OptionButton = custom.get("kind_option")
+	var duration_box: Control = custom.get("duration_box")
+	var duration_spin: SpinBox = custom.get("duration_spin")
+	var duration_unit_option: OptionButton = custom.get("duration_unit_option")
+	if kind_option == null or duration_box == null or duration_spin == null or duration_unit_option == null:
+		return
+	_updating = true
+	VoxelCreatorUi.option_select(kind_option, kind)
+	duration_box.visible = kind == D.TRAIT_KIND_STATUS
+	VoxelCreatorUi.option_select(duration_unit_option, unit)
+	_configure_duration_spin(duration_spin, unit, false)
+	duration_spin.set_value_no_signal(duration_value)
+	_updating = false
+
+
+func set_field_value(key: String, value: Variant) -> bool:
+	if content_type == D.TYPE_STATUS and (key == "kind" or key == "duration_unit" or key == "default_duration"):
+		return _store_field_value(key, value, true)
+	return super.set_field_value(key, value)
+
+
 func _store_field_value(key: String, value: Variant, sync_control: bool) -> bool:
-	if key == "description" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
+	if key == "description" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_STATUS):
 		return false
-	if content_type == D.TYPE_STATUS and key == "duration_unit":
-		var previous_data := get_selected_data()
-		var previous_unit := D.normalize_duration_unit(previous_data.get("duration_unit", "turns")) if not previous_data.is_empty() else "turns"
-		var stored_unit := super._store_field_value(key, value, sync_control)
-		if stored_unit:
-			var data := get_selected_data()
-			var new_unit := D.normalize_duration_unit(data.get("duration_unit", "turns"))
-			if new_unit != previous_unit:
-				set_field_value("default_duration", _normalize_duration_value(data.get("default_duration", 2), new_unit))
-			_apply_status_duration_controls()
-		return stored_unit
-	var stored := super._store_field_value(key, value, sync_control)
-	if stored and key == "effects" and (content_type == D.TYPE_ABILITY or content_type == D.TYPE_PASSIVE):
-		_sync_auto_description_data()
+	if content_type == D.TYPE_STATUS and key == "kind":
+		var data := get_selected_data()
+		if data.is_empty():
+			return false
+		var old_kind := D.trait_kind(data)
+		var new_kind := D.normalize_trait_kind(value)
+		data["kind"] = new_kind
+		if new_kind == D.TRAIT_KIND_PASSIVE:
+			data["duration_unit"] = D.DURATION_UNIT_INFINITE
+			data["default_duration"] = 0
+		elif old_kind != D.TRAIT_KIND_STATUS or not D.is_choice(D.STATUS_DURATION_UNIT_CHOICES, data.get("duration_unit", "")):
+			data["duration_unit"] = "turns"
+			data["default_duration"] = 2
+		pack.invalidate()
+		notify_changed("", true)
+		if new_kind == D.TRAIT_KIND_PASSIVE:
+			_sync_auto_description_data()
+		var descriptions_entry: Dictionary = _field_nodes.get("descriptions", {})
+		if not descriptions_entry.is_empty():
+			_updating = true
+			_write_control(descriptions_entry, data.get("descriptions", {"fr": "", "en": ""}))
+			_updating = false
+		_refresh_trait_kind_controls(_field_nodes.get("kind", {}))
 		_refresh_all_auto_descriptions()
+		_apply_hidden_when_rules()
+		_refresh_validation()
+		_refresh_entry_header()
+		data_changed.emit(_selected_id, data)
+		return true
+	if content_type == D.TYPE_STATUS and (key == "duration_unit" or key == "default_duration"):
+		var data := get_selected_data()
+		if data.is_empty() or D.trait_kind(data) != D.TRAIT_KIND_STATUS:
+			return false
+		if key == "duration_unit":
+			var new_unit := D.normalize_duration_unit(value)
+			data["duration_unit"] = new_unit
+			data["default_duration"] = _normalize_duration_value(data.get("default_duration", 2), new_unit)
+		else:
+			var unit := D.normalize_duration_unit(data.get("duration_unit", "turns"))
+			data["default_duration"] = _normalize_duration_value(value, unit)
+		pack.invalidate()
+		notify_changed("", true)
+		_refresh_trait_kind_controls(_field_nodes.get("kind", {}))
+		_refresh_validation()
+		data_changed.emit(_selected_id, data)
+		return true
+	var stored := super._store_field_value(key, value, sync_control)
+	if stored:
+		var data := get_selected_data()
+		var passive_auto := content_type == D.TYPE_ABILITY or (content_type == D.TYPE_STATUS and D.trait_kind(data) == D.TRAIT_KIND_PASSIVE)
+		if key == "effects" and passive_auto:
+			_sync_auto_description_data()
+			_refresh_all_auto_descriptions()
 	return stored
 
 
@@ -1718,12 +1856,14 @@ func _build_effect_ratios_editor(parent: VBoxContainer, effect: Dictionary, effe
 				_rebuild_custom(entry)
 		)
 		ratio_row.add_child(remove_ratio)
-	var add_row := _effect_row(parent, "")
 	var add_ratio_button := Ui.button("+ Ratio", true, false, false)
 	add_ratio_button.name = "EffectAddRatio_%d" % effect_index
 	add_ratio_button.disabled = available_stat == ""
 	add_ratio_button.tooltip_text = "Ajouter un ratio de statistique" if available_stat != "" else "Tous les ratios disponibles sont utilisés"
-	add_row.add_child(add_ratio_button)
+	add_ratio_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_ratio_button.custom_minimum_size = Vector2(140, 38)
+	add_ratio_button.add_theme_font_size_override("font_size", 14)
+	parent.add_child(add_ratio_button)
 	add_ratio_button.pressed.connect(func() -> void:
 		var current_effects: Array = entry["custom"]["state"]
 		if effect_index >= current_effects.size() or not (current_effects[effect_index] is Dictionary):
@@ -1767,7 +1907,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				target_value = "self"
 			(state[index] as Dictionary)["target"] = target_value
 	if state.is_empty():
-		root.add_child(Ui.wrapped_muted("Aucun effet." if content_type == D.TYPE_STATUS else "Aucun effet (au moins un requis)."))
+		root.add_child(Ui.wrapped_muted("Aucun effet."))
 	for index in state.size():
 		var effect: Dictionary = state[index]
 		var card := PanelContainer.new()
@@ -1904,7 +2044,7 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				_build_effect_ratios_editor(card_box, effect, effect_index, entry)
 			"status":
 				var status_row := _effect_row(card_box, "Statut")
-				var status_option := _make_option_button(D.TYPE_STATUS, str(effect.get("status_id", "")), {"empty_label": "(aucun statut)"})
+				var status_option := _make_option_button(D.TYPE_STATUS, str(effect.get("status_id", "")), {"empty_label": "(aucun statut)", "kind_filter": D.TRAIT_KIND_STATUS})
 				status_option.name = "EffectStatusId_%d" % index
 				status_option.item_selected.connect(func(_choice: int) -> void:
 					var current_effects: Array = entry["custom"]["state"]
@@ -1987,7 +2127,9 @@ func _populate_effects_editor(entry: Dictionary, root: VBoxContainer) -> void:
 				cleanse_row.add_child(cleanse_spin)
 	var add_button := Ui.button("Ajouter un effet", true, false, false)
 	add_button.name = "EffectAdd"
-	add_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	add_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_button.custom_minimum_size = Vector2(200, 38)
+	add_button.add_theme_font_size_override("font_size", 14)
 	add_button.pressed.connect(func() -> void:
 		var current_effects: Array = entry["custom"]["state"]
 		current_effects.append(_default_effect("damage", default_timing, with_target))
@@ -2435,7 +2577,7 @@ func _build_feat_rewards_editor(parent: VBoxContainer, node: Dictionary, _nodes:
 		match reward_type:
 			"passive":
 				card_box.add_child(Ui.muted("Passif à ajouter"))
-				var passive_option := _make_option_button(D.TYPE_PASSIVE, str(reward.get("passive", "")), {"empty_label": "(choisir un passif)"})
+				var passive_option := _make_option_button(D.TYPE_STATUS, str(reward.get("passive", "")), {"empty_label": "(choisir un passif)", "kind_filter": D.TRAIT_KIND_PASSIVE})
 				passive_option.name = "FeatRewardPassive_%d" % index
 				passive_option.item_selected.connect(func(_choice: int) -> void:
 					reward["passive"] = VoxelCreatorUi.option_value(passive_option)
@@ -2879,9 +3021,12 @@ func _make_option_button(target_type: String, current_value: String, field: Dict
 		var defs := pack.get_content_defs(target_type)
 		var ids: Array = defs.keys()
 		ids.sort()
+		var kind_filter := str(field.get("kind_filter", ""))
 		for id_variant in ids:
 			var id := str(id_variant)
 			var def: Dictionary = defs[id] if defs[id] is Dictionary else {}
+			if kind_filter != "" and D.trait_kind(def) != kind_filter:
+				continue
 			var label := D.display_name(def, id)
 			option.add_item("%s (%s)" % [label, id] if label != id else id)
 			option.set_item_metadata(option.item_count - 1, id)

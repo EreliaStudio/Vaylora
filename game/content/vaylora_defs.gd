@@ -6,7 +6,6 @@ extends RefCounted
 
 const I18n = preload("res://game/content/vaylora_i18n.gd")
 
-const TYPE_PASSIVE := "passive"
 const TYPE_ABILITY := "ability"
 const TYPE_STATUS := "status"
 const TYPE_SPECIES := "species"
@@ -19,14 +18,13 @@ const TYPE_BIOME := "biome"
 const TYPE_REGION := "region"
 
 const ALL_TYPES := [
-	TYPE_PASSIVE, TYPE_ABILITY, TYPE_STATUS, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE, TYPE_ENCOUNTER,
+	TYPE_ABILITY, TYPE_STATUS, TYPE_SPECIES, TYPE_AI, TYPE_CREATURE, TYPE_ENCOUNTER,
 	TYPE_ARENA, TYPE_TOWN, TYPE_BIOME, TYPE_REGION,
 ]
 
 const TYPE_SPECS := {
-	TYPE_PASSIVE: {"folder": "passives", "label": "Passif", "plural": "Passifs"},
 	TYPE_ABILITY: {"folder": "abilities", "label": "Attaque", "plural": "Attaques"},
-	TYPE_STATUS: {"folder": "statuses", "label": "Statut", "plural": "Statuts"},
+	TYPE_STATUS: {"folder": "statuses", "label": "Passif / Statut", "plural": "Passifs & Statuts"},
 	TYPE_SPECIES: {"folder": "species", "label": "Espèce", "plural": "Espèces"},
 	TYPE_AI: {"folder": "ai_profiles", "label": "IA de créature", "plural": "IA de créatures"},
 	TYPE_CREATURE: {"folder": "creatures", "label": "Créature unique", "plural": "Créatures uniques"},
@@ -38,7 +36,6 @@ const TYPE_SPECS := {
 }
 
 const PAGE_ABILITY := "abilities"
-const PAGE_PASSIVE := "passives"
 const PAGE_STATUS := "statuses"
 const PAGE_SPECIES := "species"
 const PAGE_CREATURE := "creatures"
@@ -141,6 +138,14 @@ const STAT_CHOICES := [
 	{"id": "crit_chance", "label": "Chance de critique (%)"},
 ]
 
+const TRAIT_KIND_PASSIVE := "passive"
+const TRAIT_KIND_STATUS := "status"
+
+const TRAIT_KIND_CHOICES := [
+	{"id": "passive", "label": "Passif"},
+	{"id": "status", "label": "Statut"},
+]
+
 const STATUS_STACKING_CHOICES := [
 	{"id": "refresh", "label": "Rafraîchir la durée"},
 	{"id": "stack", "label": "Empiler (max_stacks)"},
@@ -156,6 +161,8 @@ const STATUS_DURATION_UNIT_CHOICES := [
 	{"id": "turns", "label": "Tours"},
 	{"id": "seconds", "label": "Secondes"},
 ]
+
+const DURATION_UNIT_INFINITE := "infinite"
 
 const STATUS_RESTRICTION_CHOICES := [
 	{"id": "prevents_move", "label": "Empêche le déplacement"},
@@ -305,18 +312,25 @@ const EFFECT_TIMING_CHOICES := [
 	{"id": "on_capture_ready", "label": "Quand la condition de capture est remplie"},
 ]
 
-const STATUS_EFFECT_TIMING_CHOICES := [
+const TRAIT_EFFECT_TIMING_CHOICES := [
 	{"id": "on_apply", "label": "À l'application"},
-	{"id": "on_turn_start", "label": "Au début du tour"},
-	{"id": "on_turn_end", "label": "À la fin du tour"},
-	{"id": "on_damage_taken", "label": "Après avoir subi des dégâts"},
-	{"id": "on_damage_dealt", "label": "Après avoir infligé des dégâts"},
 	{"id": "before_attack_received", "label": "Avant de subir une attaque"},
 	{"id": "on_attack_received", "label": "Quand la créature reçoit une attaque"},
 	{"id": "on_attack_cast", "label": "Quand la créature lance une attaque"},
+	{"id": "on_cast", "label": "Au lancement de l'attaque"},
+	{"id": "on_hit", "label": "À l'impact (attaque reçue / infligée)"},
+	{"id": "on_turn_start", "label": "Au début du tour"},
+	{"id": "on_turn_end", "label": "À la fin du tour"},
+	{"id": "on_spend_ap", "label": "Quand un AP est dépensé"},
+	{"id": "on_spend_mp", "label": "Quand un MP est dépensé"},
+	{"id": "on_damage_dealt", "label": "Après avoir infligé des dégâts"},
+	{"id": "on_damage_taken", "label": "Après avoir subi des dégâts"},
 	{"id": "on_heal_done", "label": "Après avoir soigné"},
 	{"id": "on_status_applied", "label": "Après avoir appliqué un statut"},
 	{"id": "on_enemy_ko", "label": "Quand un ennemi est mis à terre"},
+	{"id": "on_ally_damaged", "label": "Quand un allié subit des dégâts"},
+	{"id": "on_low_hp", "label": "Sous 50 % de PV"},
+	{"id": "on_capture_ready", "label": "Quand la condition de capture est remplie"},
 ]
 
 const ENCOUNTER_KIND_CHOICES := [
@@ -377,6 +391,18 @@ static func normalize_duration_unit(value) -> String:
 	return "seconds" if str(value) == "seconds" else "turns"
 
 
+static func normalize_trait_kind(value) -> String:
+	return TRAIT_KIND_PASSIVE if str(value) == TRAIT_KIND_PASSIVE else TRAIT_KIND_STATUS
+
+
+static func trait_kind(data: Dictionary) -> String:
+	return TRAIT_KIND_PASSIVE if str(data.get("kind", TRAIT_KIND_STATUS)) == TRAIT_KIND_PASSIVE else TRAIT_KIND_STATUS
+
+
+static func is_trait_kind(data: Dictionary, kind: String) -> bool:
+	return trait_kind(data) == kind
+
+
 static func choice_label(choices: Array, value: String) -> String:
 	for choice in choices:
 		if choice is Dictionary:
@@ -416,6 +442,8 @@ static func localized_status_labels(pack: VoxelContentPack) -> Dictionary:
 		var id := str(id_variant)
 		var def = defs[id_variant]
 		var data: Dictionary = def if def is Dictionary else {}
+		if trait_kind(data) != TRAIT_KIND_STATUS:
+			continue
 		for locale in I18n.LOCALES:
 			(labels[locale] as Dictionary)[id] = display_name(data, id, locale)
 	return labels

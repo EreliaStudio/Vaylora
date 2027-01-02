@@ -2,6 +2,27 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.8] — 2027-01-02
+
+- **Modèle**:
+  - Added the implicit **ancre centrale** (ancestral model root) shown only as a violet
+    sphere (`#A78BFA`, no label); top-level cards show `ancre centrale`.
+  - Removed the slot click menu: yellow slots are visual/snap targets only; clicking a part
+    selects it and the **Suppr** key removes the selected part.
+  - Removed the **Animation** play/stop bar from the model preview.
+  - Part cards, **Ajouter partie** menu, model open menu and animation selector now show
+    stored translation keys instead of resolved French/locale strings (they were coming
+    from `content_display_name` resolving the pack locale catalog).
+  - **Pivoter** now rotates only the selected part's local orientation relative to its
+    slot; position, parent part and slot definition stay untouched (a weapon can be
+    oriented inside a hand without rotating the hand).
+  - Removed the redundant bottom **Supprimer la partie** button (each card already has a trash button).
+  - Synced from GVF **v0.52.9** (commit `0dfd843`).
+- Tests: content **160**, creator **391** → **551 assertions** green. Captures:
+  `docs/screenshots/vaylora_creator_v44/` (`03_modele_final.png`,
+  `03b_modele_ajouter_partie.png`, `03c_modele_selection.png`,
+  `03d_modele_suppression_suppr.png`).
+
 ## [0.11.7] — 2027-01-02
 
 - **Modèle**:

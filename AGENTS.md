@@ -7,7 +7,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 ## Architecture rules
 
 - `addons/voxel_framework/` is the **generic** Godot Voxel Framework addon copied from
-  `EreliaStudio/GodotVoxelFramework` (v0.52.8, commit `a52e700`). It must stay
+  `EreliaStudio/GodotVoxelFramework` (v0.52.9, commit `0dfd843`). It must stay
   game-agnostic: never import Vaylora files or put Vaylora rules/content inside it.
   `scripts/test.sh` checks this.
 - Vaylora is a consumer layer under `game/`:

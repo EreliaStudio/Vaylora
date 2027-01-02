@@ -31,16 +31,9 @@ var _node_props: VBoxContainer
 var _node_summary: Label
 var _add_part_button: Button
 var _add_part_menu: PopupMenu
-var _delete_node_button: Button
-var _anim_select: OptionButton
-var _play_button: Button
-var _stop_button: Button
-var _anim_label: Label
-var _slot_menu: PopupMenu
-var _slot_menu_parent_index := -1
-var _slot_menu_slot_name := ""
 var _slot_markers: Array = []
 var _root_anchor_markers: Array = []
+var _central_anchor_marker: MeshInstance3D
 var _slot_marker_gold_material: StandardMaterial3D
 var _slot_marker_selected_material: StandardMaterial3D
 var _root_anchor_material: StandardMaterial3D
@@ -62,8 +55,6 @@ var _gizmo_drag: Dictionary = {"active": false}
 
 var _selected_id := ""
 var _selected_node := -1
-var _preview_anim_id := ""
-var _playing_preview := false
 var _updating := false
 var _preview_initialized := false
 var _mesh_cache: Dictionary = {}
@@ -92,17 +83,8 @@ func on_shown() -> void:
 	_refresh_all()
 
 
-func _process(_delta: float) -> void:
-	if not is_visible_in_tree():
-		return
-	if _selected_node >= 0 and _instance != null and _playing_preview and _preview_anim_id != "":
-		_refresh_gizmo()
-
-
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not (event is InputEventKey):
-		return
-	if _slot_menu != null and _slot_menu.visible:
 		return
 	var key_event := event as InputEventKey
 	if not key_event.pressed or key_event.echo:
@@ -118,6 +100,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_set_gizmo_mode("translate")
 		KEY_E:
 			_set_gizmo_mode("scale")
+		KEY_DELETE:
+			if _selected_node >= 0 and not bool(_anchor_drag.get("active", false)) and not bool(_gizmo_drag.get("active", false)):
+				_delete_node_at(_selected_node)
 		_:
 			return
 
@@ -188,24 +173,6 @@ func _build() -> void:
 		_gizmo_mode_bar.add_child(mode_button)
 		_gizmo_mode_buttons[mode_id] = mode_button
 	_gizmo_mode_bar.visible = false
-	var anim_bar := Ui.panel("PageBar")
-	anim_bar.custom_minimum_size.y = 46
-	center_box.add_child(anim_bar)
-	var anim_row := Ui.hbox(8)
-	anim_bar.add_child(anim_row)
-	anim_row.add_child(Ui.muted("Animation"))
-	_anim_select = Ui.option([], "")
-	_anim_select.custom_minimum_size.x = 190
-	_anim_select.item_selected.connect(_on_anim_selected)
-	anim_row.add_child(_anim_select)
-	_play_button = Ui.button("Lire", true)
-	_play_button.pressed.connect(_on_play_preview)
-	anim_row.add_child(_play_button)
-	_stop_button = Ui.button("Stop")
-	_stop_button.pressed.connect(_on_stop_preview)
-	anim_row.add_child(_stop_button)
-	_anim_label = Ui.muted("")
-	anim_row.add_child(_anim_label)
 
 	# ---- Right ----
 	var right := Ui.panel()
@@ -238,7 +205,7 @@ func _build() -> void:
 	_add_part_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_add_part_button.custom_minimum_size = Vector2(200, 38)
 	_add_part_button.add_theme_font_size_override("font_size", 14)
-	_add_part_button.tooltip_text = "Ajouter une partie sans parent"
+	_add_part_button.tooltip_text = "Ajouter une partie sur l'ancre centrale"
 	_add_part_button.pressed.connect(_open_add_part_menu)
 	props.add_child(_add_part_button)
 	_add_part_menu = PopupMenu.new()
@@ -251,20 +218,10 @@ func _build() -> void:
 	props.add_child(_node_summary)
 	_node_props = Ui.vbox(6)
 	props.add_child(_node_props)
-	_delete_node_button = Ui.button("Supprimer la partie", false, true)
-	_delete_node_button.tooltip_text = "Supprimer la partie ; ses enfants deviennent sans parent"
-	_delete_node_button.pressed.connect(_on_delete_node)
-	props.add_child(_delete_node_button)
 	props.add_child(Ui.divider())
 	_message_label = Ui.muted("")
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	props.add_child(_message_label)
-	_slot_menu = PopupMenu.new()
-	_slot_menu.name = "SlotMenu"
-	add_child(_slot_menu)
-	_slot_menu.about_to_popup.connect(func() -> void: _populate_slot_menu(_slot_menu))
-	_slot_menu.index_pressed.connect(_on_slot_menu_index_pressed)
-	_slot_menu.popup_hide.connect(_clear_slot_marker_selection)
 
 
 func _build_document_bar(parent: Control) -> void:
@@ -321,7 +278,12 @@ func _populate_open_menu(popup: PopupMenu) -> void:
 		var id := str(id_variant)
 		var def: Dictionary = pack.model_defs[id]
 		var idx := popup.item_count
-		popup.add_radio_check_item(pack.content_display_name(def, id), idx)
+		var model_label := str(def.get("name_key", "")).strip_edges()
+		if model_label == "":
+			model_label = str(def.get("name", id)).strip_edges()
+		if model_label == "":
+			model_label = id
+		popup.add_radio_check_item(model_label, idx)
 		popup.set_item_metadata(idx, id)
 		if id == _selected_id:
 			popup.set_item_checked(idx, true)
@@ -430,9 +392,6 @@ func _refresh_list() -> void:
 func _select(id: String, reset_camera: bool) -> void:
 	if not pack.model_defs.has(id):
 		return
-	if id != _selected_id:
-		_preview_anim_id = ""
-		_playing_preview = false
 	_selected_id = id
 	_selected_node = -1
 	_selected_slot_marker_node = -1
@@ -441,8 +400,6 @@ func _select(id: String, reset_camera: bool) -> void:
 	_gizmo_drag = {"active": false}
 	_gizmo_active_axis = -1
 	_gizmo_hover_axis = -1
-	if _slot_menu != null:
-		_slot_menu.hide()
 	_message_label.text = ""
 	_preview_initialized = false if reset_camera else _preview_initialized
 	_refresh_list()
@@ -475,7 +432,6 @@ func _refresh_all() -> void:
 	_updating = false
 	_rebuild_nodes_list()
 	_rebuild_node_props()
-	_rebuild_anim_select()
 	_refresh_preview()
 	_update_validation()
 	if creator != null:
@@ -483,10 +439,16 @@ func _refresh_all() -> void:
 
 
 func _part_display_name(part_id: String) -> String:
+	# Creator labels are stored translation keys, never resolved locale strings.
 	if part_id == "":
 		return ""
-	if pack.part_defs.has(part_id):
-		return pack.content_display_name(pack.part_defs[part_id], part_id)
+	if pack != null and pack.part_defs.has(part_id):
+		var def: Dictionary = pack.part_defs[part_id]
+		var key := str(def.get("name_key", "")).strip_edges()
+		if key == "":
+			key = str(def.get("name", "")).strip_edges()
+		if key != "":
+			return key
 	return part_id
 
 
@@ -547,6 +509,7 @@ func _build_node_card(index: int, nodes: Array, children_by_parent: Dictionary, 
 	if part_display.strip_edges() == "":
 		part_display = part_id
 	var title := Ui.label(part_display, "BodyLabel")
+	title.name = "NodeTitle"
 	title.add_theme_font_size_override("font_size", 13)
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -554,12 +517,13 @@ func _build_node_card(index: int, nodes: Array, children_by_parent: Dictionary, 
 	text_box.add_child(title)
 	var node_name := str(node.get("name", "node"))
 	var parent_index := int(node.get("parent", -1))
-	var status_text := "Sans parent"
-	var status_color := Color("#34D399")
+	var status_text := "ancre centrale"
+	var status_color := Color("#A78BFA")
 	if parent_index >= 0 and parent_index < nodes.size():
 		status_text = "slot %s" % str(node.get("slot", ""))
 		status_color = Color("#8FA6C5")
 	var subtitle := Ui.label("%s · %s" % [node_name, status_text], "MutedLabel")
+	subtitle.name = "NodeSubtitle"
 	subtitle.add_theme_font_size_override("font_size", 10)
 	subtitle.add_theme_color_override("font_color", status_color)
 	subtitle.clip_text = true
@@ -609,7 +573,6 @@ func _build_node_card(index: int, nodes: Array, children_by_parent: Dictionary, 
 func _rebuild_node_props() -> void:
 	Ui.clear(_node_props)
 	var nodes := _nodes()
-	_delete_node_button.disabled = _selected_node < 0 or _selected_node >= nodes.size()
 	if _selected_node < 0 or _selected_node >= nodes.size():
 		_node_summary.text = ""
 		return
@@ -617,7 +580,7 @@ func _rebuild_node_props() -> void:
 	var parent := int(node.get("parent", -1))
 	var node_name := str(node.get("name", "node"))
 	if parent < 0:
-		_node_summary.text = "Partie « %s » · sans parent" % node_name
+		_node_summary.text = "Partie « %s » · ancre centrale" % node_name
 	else:
 		var parent_name := str((nodes[parent] as Dictionary).get("name", "node")) if parent < nodes.size() else "?"
 		_node_summary.text = "Partie « %s » · %s · slot %s" % [node_name, parent_name, str(node.get("slot", ""))]
@@ -737,67 +700,9 @@ func _add_unparented_part(part_id: String) -> int:
 	_anchor_drag = {"active": false}
 	pack.invalidate()
 	_refresh_all()
-	_message_label.text = "Partie « %s » ajoutée sans parent." % _part_display_name(part_id)
+	_message_label.text = "Partie « %s » ajoutée sur l'ancre centrale." % str(node.get("name", part_id))
 	_message_label.add_theme_color_override("font_color", Color("#34D399"))
 	return nodes.size() - 1
-
-
-func _rebuild_anim_select() -> void:
-	Ui.clear_option(_anim_select)
-	_anim_select.add_item("— Aucune —")
-	_anim_select.set_item_metadata(0, "")
-	var valid_ids: Array = []
-	var ids: Array = pack.anim_defs.keys()
-	ids.sort()
-	for id in ids:
-		var def: Dictionary = pack.anim_defs[id]
-		if str(def.get("model", "")) == _selected_id:
-			valid_ids.append(str(id))
-			_anim_select.add_item(pack.content_display_name(def, str(id)), _anim_select.item_count)
-			_anim_select.set_item_metadata(_anim_select.item_count - 1, str(id))
-	if not valid_ids.has(_preview_anim_id):
-		_preview_anim_id = ""
-		_playing_preview = false
-	for i in _anim_select.item_count:
-		if str(_anim_select.get_item_metadata(i)) == _preview_anim_id:
-			_anim_select.select(i)
-			break
-	_anim_select.disabled = ids.is_empty()
-	_play_button.disabled = _preview_anim_id == ""
-	_stop_button.disabled = _preview_anim_id == ""
-	_anim_label.text = "Aucune animation liée à ce modèle." if valid_ids.is_empty() else ("Lecture : %s" % _preview_anim_id if _playing_preview else "Arrêtée")
-
-
-func _on_anim_selected(index: int) -> void:
-	_preview_anim_id = str(_anim_select.get_item_metadata(index))
-	_playing_preview = _preview_anim_id != ""
-	_update_anim_controls()
-	if _instance != null and _playing_preview and _preview_anim_id != "":
-		_instance.play(_preview_anim_id)
-	elif _instance != null:
-		_instance.stop_animation()
-
-
-func _on_play_preview() -> void:
-	if _preview_anim_id == "":
-		return
-	_playing_preview = true
-	if _instance != null:
-		_instance.play(_preview_anim_id)
-	_update_anim_controls()
-
-
-func _on_stop_preview() -> void:
-	_playing_preview = false
-	if _instance != null:
-		_instance.stop_animation()
-	_update_anim_controls()
-
-
-func _update_anim_controls() -> void:
-	_play_button.disabled = _preview_anim_id == ""
-	_stop_button.disabled = _preview_anim_id == ""
-	_anim_label.text = "Aucune animation liée à ce modèle." if _preview_anim_id == "" else ("Lecture : %s" % _preview_anim_id if _playing_preview else "Arrêtée")
 
 
 # ---------------------------------------------------------------------------
@@ -810,7 +715,6 @@ func _node_structural_changed(_rebuild_add: bool = false) -> void:
 		creator.notify_changed("")
 	_rebuild_nodes_list()
 	_rebuild_node_props()
-	_rebuild_anim_select()
 	_refresh_preview()
 	_update_validation()
 
@@ -821,12 +725,6 @@ func _node_value_changed() -> void:
 		creator.notify_changed("")
 	_refresh_preview()
 	_update_validation()
-
-
-func _on_delete_node() -> void:
-	if _selected_node < 0:
-		return
-	_delete_node_at(_selected_node)
 
 
 func _delete_node_at(node_index: int) -> bool:
@@ -872,7 +770,7 @@ func _delete_node_at(node_index: int) -> bool:
 	_anchor_drag = {"active": false}
 	var suffix := ""
 	if not child_indices.is_empty():
-		suffix = " · %d enfant(s) sans parent" % child_indices.size()
+		suffix = " · %d enfant(s) rattaché(s) à l'ancre centrale" % child_indices.size()
 	_message_label.text = "Partie « %s » supprimée%s." % [removed_name, suffix]
 	_message_label.add_theme_color_override("font_color", Color("#A9BCD8"))
 	pack.invalidate()
@@ -891,6 +789,7 @@ func _refresh_preview() -> void:
 		return
 	_preview.clear_content()
 	_instance = null
+	_central_anchor_marker = null
 	_slot_markers.clear()
 	_root_anchor_markers.clear()
 	_selected_slot_marker_node = -1
@@ -908,8 +807,6 @@ func _refresh_preview() -> void:
 	_instance.setup(model, snapshot["parts"], snapshot["animations"], _mesh_cache)
 	_preview.get_content_root().add_child(_instance)
 	_rebuild_slot_markers()
-	if _playing_preview and _preview_anim_id != "":
-		_instance.play(_preview_anim_id)
 	_refresh_gizmo()
 
 
@@ -950,6 +847,25 @@ func _rebuild_slot_markers() -> void:
 	_slot_marker_gold_material = gold
 	_slot_marker_selected_material = selected
 	_root_anchor_material = green
+	var central_sphere := SphereMesh.new()
+	central_sphere.radius = 0.16
+	central_sphere.height = 0.32
+	central_sphere.radial_segments = 18
+	central_sphere.rings = 9
+	var central_material := StandardMaterial3D.new()
+	central_material.albedo_color = Color("#A78BFA")
+	central_material.emission_enabled = true
+	central_material.emission = Color("#A78BFA")
+	central_material.emission_energy_multiplier = 0.9
+	central_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	central_material.no_depth_test = true
+	central_material.render_priority = 5
+	_central_anchor_marker = MeshInstance3D.new()
+	_central_anchor_marker.name = "CentralAnchorSphere"
+	_central_anchor_marker.mesh = central_sphere
+	_central_anchor_marker.material_override = central_material
+	_central_anchor_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_instance.add_child(_central_anchor_marker)
 	var nodes := _nodes()
 	for i in nodes.size():
 		var node: Dictionary = nodes[i]
@@ -1033,9 +949,12 @@ func _refresh_marker_visibility() -> void:
 	for marker_variant in _slot_markers:
 		if marker_variant is Node3D and is_instance_valid(marker_variant):
 			(marker_variant as Node3D).visible = slots_visible
+	var central_valid := _central_anchor_marker != null and is_instance_valid(_central_anchor_marker)
+	var central_world := _central_anchor_marker.global_position if central_valid else Vector3.ZERO
 	for marker_variant in _root_anchor_markers:
 		if marker_variant is Node3D and is_instance_valid(marker_variant):
-			(marker_variant as Node3D).visible = true
+			var root_marker := marker_variant as Node3D
+			root_marker.visible = not (central_valid and root_marker.global_position.distance_to(central_world) < 0.08)
 
 
 func _apply_slot_marker_selection() -> void:
@@ -1077,64 +996,6 @@ func _select_node(index: int) -> void:
 	_rebuild_nodes_list()
 	_rebuild_node_props()
 	_refresh_gizmo()
-
-
-func _open_slot_menu(parent_index: int, slot_name: String, screen_position: Vector2) -> void:
-	if _selected_id == "" or not pack.model_defs.has(_selected_id):
-		return
-	_slot_menu_parent_index = parent_index
-	_slot_menu_slot_name = slot_name
-	_select_slot_marker(parent_index, slot_name)
-	_populate_slot_menu(_slot_menu)
-	if _slot_menu.item_count == 0 or _preview == null:
-		return
-	_slot_menu.position = Vector2i(_preview.get_screen_position() + screen_position)
-	_slot_menu.reset_size()
-	_slot_menu.popup()
-
-
-func _populate_slot_menu(popup: PopupMenu) -> void:
-	popup.clear()
-	var nodes := _nodes()
-	if _slot_menu_parent_index < 0 or _slot_menu_parent_index >= nodes.size() or _slot_menu_slot_name == "":
-		popup.add_item("Aucun slot sélectionné", 0)
-		popup.set_item_disabled(0, true)
-		return
-	var parent_node: Dictionary = nodes[_slot_menu_parent_index]
-	var title_index := popup.item_count
-	popup.add_item("Sur %s · %s" % [str(parent_node.get("name", "node")), _slot_menu_slot_name], title_index)
-	popup.set_item_disabled(title_index, true)
-	var attached_indices: Array = []
-	for i in nodes.size():
-		var node: Dictionary = nodes[i]
-		if int(node.get("parent", -1)) == _slot_menu_parent_index and str(node.get("slot", "")) == _slot_menu_slot_name:
-			attached_indices.append(i)
-	if attached_indices.is_empty():
-		var empty_index := popup.item_count
-		popup.add_item("Aucune partie attachée", empty_index)
-		popup.set_item_disabled(empty_index, true)
-		return
-	popup.add_separator()
-	var trash_icon := Icons.texture("delete")
-	for i in attached_indices:
-		var node: Dictionary = nodes[i]
-		var part_id := str(node.get("part_id", ""))
-		var label := "%s (%s)" % [_part_display_name(part_id), str(node.get("name", "node"))]
-		var item_index := popup.item_count
-		if trash_icon != null:
-			popup.add_icon_item(trash_icon, label, item_index)
-		else:
-			popup.add_item(label, item_index)
-		popup.set_item_metadata(item_index, {"action": "delete", "node_index": i})
-
-
-func _on_slot_menu_index_pressed(index: int) -> void:
-	if _slot_menu == null or _slot_menu.is_item_disabled(index):
-		return
-	var meta = _slot_menu.get_item_metadata(index)
-	_slot_menu.hide()
-	if meta is Dictionary and str((meta as Dictionary).get("action", "")) == "delete":
-		_delete_node_at(int((meta as Dictionary).get("node_index", -1)))
 
 
 func _find_snap_slot(node_index: int, anchor_world: Vector3, screen_position = null) -> Dictionary:
@@ -1281,7 +1142,7 @@ func _finish_anchor_drag() -> void:
 			_message_label.add_theme_color_override("font_color", Color("#34D399"))
 		else:
 			node["position"] = drag.get("free_position", node.get("position", [0.0, 0.0, 0.0]))
-			_message_label.text = "Partie « %s » déplacée sans parent." % str(node.get("name", "node"))
+			_message_label.text = "Partie « %s » déplacée sur l'ancre centrale." % str(node.get("name", "node"))
 			_message_label.add_theme_color_override("font_color", Color("#A9BCD8"))
 	_clear_slot_marker_selection()
 	pack.invalidate()
@@ -1626,7 +1487,6 @@ func _on_preview_clicked(screen_position: Vector2) -> void:
 		return
 	var slot_hit := _pick_slot_marker(screen_position)
 	if not slot_hit.is_empty():
-		_open_slot_menu(int(slot_hit["node"]), str(slot_hit["slot"]), screen_position)
 		return
 	var part_hit := _pick_part(screen_position)
 	if part_hit >= 0:
@@ -1688,7 +1548,6 @@ func _begin_gizmo_drag(axis: int, mouse_pos: Vector2) -> void:
 		"node": node,
 		"start_value": value,
 		"start_rotation": VoxelContentPack.v3(node.get("rotation", [0.0, 0.0, 0.0])),
-		"start_position": VoxelContentPack.v3(node.get("position", [0.0, 0.0, 0.0])),
 		"start_mouse": mouse_pos,
 		"basis": basis,
 		"pivot": pivot,
@@ -1790,8 +1649,10 @@ func _update_gizmo_drag(mouse_pos: Vector2) -> void:
 
 
 func _apply_gizmo_rotation(node: Dictionary, axis: int, delta_deg: float) -> void:
+	# Rotate only this node's local orientation relative to its articulation slot; the parent
+	# part, its slot definition and the node position are left untouched so a weapon can be
+	# oriented inside a hand without rotating the hand or complicating animation joints.
 	var start_rotation: Vector3 = _gizmo_drag.get("start_rotation", VoxelContentPack.v3(node.get("rotation", [0.0, 0.0, 0.0])))
-	var start_position: Vector3 = _gizmo_drag.get("start_position", VoxelContentPack.v3(node.get("position", [0.0, 0.0, 0.0])))
 	var start_basis := Basis.from_euler(Vector3(deg_to_rad(start_rotation.x), deg_to_rad(start_rotation.y), deg_to_rad(start_rotation.z)))
 	var axis_vec := Vector3.RIGHT
 	if axis == 1:
@@ -1801,13 +1662,10 @@ func _apply_gizmo_rotation(node: Dictionary, axis: int, delta_deg: float) -> voi
 	var delta_basis := Basis(axis_vec, deg_to_rad(delta_deg))
 	var new_basis := delta_basis * start_basis
 	var new_euler := new_basis.get_euler() * (180.0 / PI)
-	var new_position := delta_basis * start_position
 	node["rotation"] = VoxelContentPack.a3(new_euler)
-	node["position"] = VoxelContentPack.a3(new_position)
 	if _instance != null:
 		var element: Node3D = _instance.get_element_node(str(node.get("name", "node")))
 		if element != null:
-			element.position = new_position
 			element.rotation_degrees = new_euler
 	pack.invalidate()
 	if creator != null:

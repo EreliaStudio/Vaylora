@@ -18,6 +18,7 @@ var _feat_node := ""
 var _scroll_inspector := -1
 var _search := ""
 var _set_fields: Array = []
+var _toggle_texts: Array = []
 
 
 func _initialize() -> void:
@@ -63,6 +64,9 @@ func _initialize() -> void:
 			"--set-field":
 				index += 1
 				_set_fields.append(args[index] if index < args.size() else "")
+			"--toggle-text":
+				index += 1
+				_toggle_texts.append(args[index] if index < args.size() else "")
 		index += 1
 	call_deferred("_run")
 
@@ -77,6 +81,16 @@ func _parse_capture_value(text: String) -> Variant:
 	if text.is_valid_float():
 		return text.to_float()
 	return text
+
+
+func _find_check_box_by_text(node: Node, text: String) -> CheckBox:
+	if node is CheckBox and (node as CheckBox).text == text:
+		return node as CheckBox
+	for child in node.get_children():
+		var found := _find_check_box_by_text(child, text)
+		if found != null:
+			return found
+	return null
 
 
 func _find_scroll_container(node: Node) -> ScrollContainer:
@@ -144,6 +158,12 @@ func _run() -> void:
 				if not _set_fields.is_empty() and editor.has_method("save_pack"):
 					editor.save_pack()
 					await process_frame
+			if page != null:
+				for toggle_text in _toggle_texts:
+					var toggle := _find_check_box_by_text(page, str(toggle_text))
+					if toggle != null and not toggle.button_pressed:
+						toggle.button_pressed = true
+						await process_frame
 			if page != null and _feat_node != "" and page.has_method("open_feat_node"):
 				page.open_feat_node(_feat_node)
 				await process_frame

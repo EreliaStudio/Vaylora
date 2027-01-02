@@ -523,7 +523,7 @@ static func biome_page_spec() -> Dictionary:
 			"item_title_field": "name_key",
 			"add_label": "Ajouter un sous-biome",
 			"empty_text": "Aucun sous-biome (au moins un requis).",
-			"section": "Sous-biomes, combats sauvages et prefabs",
+			"section": "Sous-biomes et prefabs",
 			"default": [default_sub_biome.duplicate(true)],
 			"item_fields": [
 				{"key": "id", "label": "Identifiant du sous-biome", "type": "string", "default": "sub_biome", "placeholder": "ex. meadow_commons"},

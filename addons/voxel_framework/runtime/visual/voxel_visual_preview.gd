@@ -8,16 +8,20 @@ var preview_kind: String = "entity"
 var snapshot: Dictionary = {}
 var definition: Dictionary = {}
 var preview_id: String = ""
+var display_name_override := ""
+var model_name_override := ""
 var stage: VoxelPreviewStage
 var info_label: Label
 
 
-static func make(p_kind: String, p_snapshot: Dictionary, p_definition: Dictionary, p_id: String) -> VoxelVisualPreview:
+static func make(p_kind: String, p_snapshot: Dictionary, p_definition: Dictionary, p_id: String, p_display_name: String = "", p_model_name: String = "") -> VoxelVisualPreview:
 	var preview := VoxelVisualPreview.new()
 	preview.preview_kind = p_kind
 	preview.snapshot = p_snapshot
 	preview.definition = p_definition.duplicate(true)
 	preview.preview_id = p_id
+	preview.display_name_override = p_display_name
+	preview.model_name_override = p_model_name
 	return preview
 
 
@@ -40,11 +44,13 @@ func _populate() -> void:
 	if stage == null:
 		return
 	stage.clear_content()
-	var display_name := str(definition.get("name", preview_id))
+	var display_name: String = display_name_override if display_name_override.strip_edges() != "" else str(definition.get("name", preview_id))
+	var model_id := str(definition.get("model", "?"))
+	var model_name: String = model_name_override if model_name_override.strip_edges() != "" else model_id
 	var entity := VoxelVisualEntity.new()
 	stage.get_content_root().add_child(entity)
 	var ok := entity.setup_definition(definition, snapshot, {})
-	info_label.text = "Entité visuelle · %s\nModèle : %s" % [display_name, str(definition.get("model", "?"))]
+	info_label.text = "Entité visuelle · %s\nModèle : %s" % [display_name, model_name]
 	if not ok:
 		info_label.text += "  (modèle introuvable)"
 	var scale_value := maxf(0.25, float(definition.get("scale", 1.0)))

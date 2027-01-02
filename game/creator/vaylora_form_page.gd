@@ -1144,6 +1144,14 @@ func _auto_assign_entry_keys(id: String, previous_id: String = "") -> void:
 			if not VayloraTranslations.looks_like_key(str(node.get("description_key", ""))):
 				node["description_key"] = "content.species.%s.feat.%s.description" % [id, nid]
 				keys_to_ensure.append(str(node["description_key"]))
+		var capture_index := 0
+		for condition_variant in data.get("capture_conditions", []):
+			if condition_variant is Dictionary:
+				var condition: Dictionary = condition_variant
+				if not VayloraTranslations.looks_like_key(str(condition.get("description_key", ""))):
+					condition["description_key"] = "content.species.%s.capture.%d.description" % [id, capture_index]
+					keys_to_ensure.append(str(condition["description_key"]))
+			capture_index += 1
 	if content_type == D.TYPE_BIOME:
 		for i in (data.get("strata", []) as Array).size():
 			var layer = data["strata"][i]
@@ -2385,25 +2393,25 @@ func _populate_feat_board_editor(entry: Dictionary, root: VBoxContainer) -> void
 		_feat_selected_node_id = ""
 	_feat_ensure_selection(state)
 	var summary_row := Ui.hbox(6)
-	var count_label := Ui.label("%d feat(s)" % state.size(), "BoldLabel")
+	var count_label := Ui.label("%d nœud(s)" % state.size(), "BoldLabel")
 	count_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	summary_row.add_child(count_label)
 	var add_button := Ui.button("", false, false, true)
 	add_button.name = "FeatInspectorAddNode"
 	add_button.custom_minimum_size = Vector2(32, 30)
-	Icons.apply_icon(add_button, "new", "Ajouter un feat (relié au nœud sélectionné)", 16)
+	Icons.apply_icon(add_button, "new", "Ajouter un nœud (relié au nœud sélectionné)", 16)
 	add_button.pressed.connect(func() -> void: feat_add_node())
 	summary_row.add_child(add_button)
 	var delete_button := Ui.button("", false, true)
 	delete_button.name = "FeatInspectorDeleteNode"
 	delete_button.custom_minimum_size = Vector2(32, 30)
-	Icons.apply_icon(delete_button, "delete", "Supprimer le feat sélectionné", 16)
+	Icons.apply_icon(delete_button, "delete", "Supprimer le nœud sélectionné", 16)
 	delete_button.disabled = state.size() <= 1 or _feat_selected_node_id == ""
 	delete_button.pressed.connect(func() -> void: feat_remove_node(_feat_selected_node_id))
 	summary_row.add_child(delete_button)
 	root.add_child(summary_row)
 	if state.is_empty():
-		root.add_child(Ui.wrapped_muted("Aucun nœud de Feat Board : créez le nœud racine (cercle 0) puis ajoutez des feats reliés."))
+		root.add_child(Ui.wrapped_muted("Aucun nœud de Feat Board : créez le nœud racine (cercle 0) puis ajoutez des nœuds reliés."))
 		return
 	var selector_row := Ui.hbox(4)
 	root.add_child(selector_row)
@@ -3196,7 +3204,7 @@ func _populate_list_editor(entry: Dictionary, root: VBoxContainer) -> void:
 		var title_text := "%s %d" % [item_title, index + 1]
 		var title_field := str(field.get("item_title_field", ""))
 		if title_field != "":
-			var suffix := str(item.get(title_field, "")).strip_edges()
+			var suffix := _item_title_display(item, field.get("item_fields", []), title_field)
 			if suffix != "":
 				title_text += " — " + suffix
 		var title_label := Ui.label(title_text, "BoldLabel")
@@ -3258,14 +3266,52 @@ func _populate_list_editor(entry: Dictionary, root: VBoxContainer) -> void:
 		var current: Array = entry["custom"]["state"]
 		if field.has("max_items") and current.size() >= int(field["max_items"]):
 			return
-		current.append(_default_item(field.get("item_fields", [])))
+		current.append(_default_item(field.get("item_fields", []), field, current.size()))
 		_commit_custom(entry)
 		rebuild.call()
 	)
 	root.add_child(add_button)
 
 
-func _default_item(item_fields: Array) -> Dictionary:
+func _item_title_display(item: Dictionary, item_fields: Array, title_field: String) -> String:
+	var raw := str(item.get(title_field, "")).strip_edges()
+	if raw == "":
+		return ""
+	var field_type := ""
+	var target_content := ""
+	for field_variant in item_fields:
+		if field_variant is Dictionary and str((field_variant as Dictionary).get("key", "")) == title_field:
+			field_type = str((field_variant as Dictionary).get("type", "string"))
+			target_content = str((field_variant as Dictionary).get("content", ""))
+			break
+	if field_type == "translation_key" or title_field.ends_with("_key"):
+		if pack != null and pack.translations != null:
+			return pack.translations.resolve(raw, "fr").strip_edges()
+		return raw
+	if field_type == "content_ref" and target_content != "" and pack != null:
+		var def: Dictionary = pack.get_content_def(target_content, raw)
+		if not def.is_empty():
+			var label := D.display_name(def, raw, "fr", pack.translations)
+			return label if label != "" else raw
+	return raw
+
+
+func _nested_translation_key(field: Dictionary, item: Dictionary, sub_key: String, index: int) -> String:
+	var field_key := str(field.get("key", ""))
+	if content_type == D.TYPE_BIOME and field_key == "strata" and sub_key == "name_key":
+		return "content.biome.%s.stratum.%d.name" % [_selected_id, index]
+	if content_type == D.TYPE_BIOME and field_key == "sub_biomes":
+		var sid := VoxelContentPack.slug(str(item.get("id", "sub_biome")), "sub_biome")
+		if sub_key == "name_key":
+			return "content.biome.%s.sub_biome.%s.name" % [_selected_id, sid]
+		if sub_key == "description_key":
+			return "content.biome.%s.sub_biome.%s.description" % [_selected_id, sid]
+	if content_type == D.TYPE_SPECIES and field_key == "capture_conditions" and sub_key == "description_key":
+		return "content.species.%s.capture.%d.description" % [_selected_id, index]
+	return ""
+
+
+func _default_item(item_fields: Array, owner_field: Dictionary = {}, index: int = 0) -> Dictionary:
 	var item: Dictionary = {}
 	for field_variant in item_fields:
 		if not (field_variant is Dictionary):
@@ -3301,9 +3347,11 @@ func _default_item(item_fields: Array) -> Dictionary:
 			"translation_key":
 				var default_key := str(field.get("default", "")) if field.has("default") else ""
 				if default_key == "":
+					default_key = _nested_translation_key(owner_field, item, key, index)
+				if default_key == "":
 					_new_key_serial += 1
 					default_key = "content.new.%s_%d" % [key, _new_key_serial]
-					VayloraTranslations.ensure_key(pack, default_key)
+				VayloraTranslations.ensure_key(pack, default_key)
 				item[key] = default_key
 			"list":
 				var raw_list = field.get("default", [])
@@ -3633,8 +3681,10 @@ func _build_nested_list(field: Dictionary, get_value: Callable, set_value: Calla
 			var item_title := str(field.get("item_title", "Élément"))
 			var title_text := "%s %d" % [item_title, index + 1]
 			var title_field := str(field.get("item_title_field", ""))
-			if title_field != "" and str(item.get(title_field, "")).strip_edges() != "":
-				title_text += " — " + str(item.get(title_field, "")).strip_edges()
+			if title_field != "":
+				var suffix := _item_title_display(item, item_fields, title_field)
+				if suffix != "":
+					title_text += " — " + suffix
 			var title_label := Ui.label(title_text, "BoldLabel")
 			title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			title_label.clip_text = true
@@ -3658,7 +3708,7 @@ func _build_nested_list(field: Dictionary, get_value: Callable, set_value: Calla
 		add_button.name = "NestedAddList_%s" % key
 		add_button.pressed.connect(func() -> void:
 			var current: Array = get_value.call() if get_value.call() is Array else []
-			current.append(_default_item(item_fields))
+			current.append(_default_item(item_fields, field, current.size()))
 			set_value.call(current)
 			rebuild_holder[0].call()
 		)

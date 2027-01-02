@@ -522,10 +522,13 @@ func _build() -> void:
 	props.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.add_child(props)
 	props.add_child(Ui.section("CLIP D'ANIMATION"))
-	props.add_child(Ui.muted("Nom affiché"))
+	props.add_child(Ui.muted("Clé du nom" if VoxelTranslations.key_mode else "Nom affiché"))
 	_name_edit = Ui.line_edit("", "Nom de l'animation")
 	_name_edit.text_changed.connect(_on_name_changed)
-	_name_edit.focus_exited.connect(_refresh_list)
+	_name_edit.focus_exited.connect(func() -> void:
+		pack.ensure_display_name_key(str(_name_edit.text))
+		_refresh_list()
+	)
 	props.add_child(_name_edit)
 	var model_row := Ui.hbox(6)
 	var model_lbl := Ui.muted("Modèle")
@@ -849,7 +852,9 @@ func _open_menu_items() -> Array:
 	for id_variant in _sorted_ids():
 		var id := str(id_variant)
 		var def: Dictionary = pack.anim_defs[id]
-		items.append({"id": id, "label": "%s   [%s]" % [str(def.get("name", id)), str(def.get("model", "—"))]})
+		var model_id := str(def.get("model", "—"))
+		var model_label := pack.content_display_name(pack.model_defs.get(model_id, {}), model_id)
+		items.append({"id": id, "label": "%s   [%s]" % [pack.content_display_name(def, id), model_label]})
 	return items
 
 
@@ -920,7 +925,7 @@ func _refresh_all() -> void:
 	var model_ids: Array = pack.model_defs.keys()
 	model_ids.sort()
 	for id in model_ids:
-		_model_select.add_item(str(pack.model_defs[id].get("name", id)), _model_select.item_count)
+		_model_select.add_item(pack.content_display_name(pack.model_defs[id], str(id)), _model_select.item_count)
 		_model_select.set_item_metadata(_model_select.item_count - 1, str(id))
 	VoxelCreatorUi.option_select(_model_select, str(def.get("model", "")))
 	_updating = false
@@ -2073,7 +2078,7 @@ func _on_new() -> void:
 			model_id = current_model
 	pack.anim_defs[id] = {
 		"id": id,
-		"name": "Animation %d" % (pack.anim_defs.size() + 1),
+		"name": pack.make_content_display_name("animation", id, "Animation %d" % (pack.anim_defs.size() + 1)),
 		"model": model_id,
 		"duration": 1.0,
 		"loop": true,
@@ -2096,7 +2101,8 @@ func _on_duplicate() -> void:
 	var id := VoxelContentPack.next_id(str(_selected_id), pack.anim_defs)
 	var copy: Dictionary = source.duplicate(true)
 	copy["id"] = id
-	copy["name"] = str(source.get("name", _selected_id)) + " copie"
+	var base_name := str(source.get("name", _selected_id))
+	copy["name"] = pack.make_content_display_name("animation", id, base_name + " copie", base_name)
 	pack.anim_defs[id] = copy
 	pack.invalidate()
 	_refresh_list()

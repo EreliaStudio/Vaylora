@@ -100,6 +100,12 @@ specs carry `group`, `group_title` and `group_order`; the Studio exposes `get_pa
   locale)` resolve content keys; `ensure_key(s)` auto-add; `prepare_pack(pack)` enables key
   mode, seeds locales, migrates built-in names/descriptions to keys and ensures referenced
   keys. Auto keys: `content.<type>.<id>.name` / `.description`.
+- `VoxelContentPack.content_display_name(data, fallback_id, locale)` resolves custom
+  `name_key` and built-in `name` keys for menus, `content_ref`/`map` selectors, list card
+  headers and previews. In key mode, built-in/schema pages auto-generate
+  `content.<type>.<id>.name` (entities also `.description`) keys for new/duplicated entries
+  and copy translations on duplicate (`make_content_display_key` / `ensure_display_name_key`);
+  built-in name fields are labelled « Clé du nom ».
 - `VayloraDefs.describe_effect(effect, locale, status_labels, translations)` /
   `describe_effects(effects, fallback_timing, locale, status_labels, translations)` /
   `localized_descriptions(...)` build natural descriptions from effects + catalog keys
@@ -519,7 +525,7 @@ importer only fills missing files so user-edited prefabs are preserved).
   height/roads/bush prefabs, 5-voxel height sampling), save/reload/hash/zip, negative
   validation per type (incl. passive targets, status schema, status cross-references and
   `damaged_by_damage_type`).
-- `tests/creator_test.gd` — **372** assertions: Studio page registration (hub first), hub by
+- `tests/creator_test.gd` — **388** assertions: Studio page registration (hub first), hub by
   default, grouped navigation (Accueil / Combat / Créatures / Monde / Visuels, direct buttons
   and menus, active highlight + page title), hub category rows (no subtitles/summaries) /
   Ouvrir and Nouveau actions, visible content browser (search filter, empty result, filtered count,

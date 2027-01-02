@@ -198,7 +198,7 @@ func _draw() -> void:
 	draw_rect(rect, Color("#223652"), false, 1.0)
 	var font := get_theme_default_font()
 	if _nodes.is_empty():
-		var empty_text := "Aucun feat — créez le nœud racine pour commencer l'arbre"
+		var empty_text := "Aucun nœud — créez le nœud racine pour commencer l'arbre"
 		var empty_size := font.get_string_size(empty_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 		draw_string(font, Vector2((size.x - empty_size.x) * 0.5, size.y * 0.5), empty_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#8094B0"))
 		return

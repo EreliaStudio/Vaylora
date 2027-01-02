@@ -98,10 +98,13 @@ func _build() -> void:
 	props.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.add_child(props)
 	props.add_child(Ui.section("PROPRIÉTÉS"))
-	props.add_child(Ui.muted("Nom affiché"))
+	props.add_child(Ui.muted("Clé du nom" if VoxelTranslations.key_mode else "Nom affiché"))
 	_name_edit = Ui.line_edit("", "Nom de la collision")
 	_name_edit.text_changed.connect(_on_name_changed)
-	_name_edit.focus_exited.connect(_refresh_list)
+	_name_edit.focus_exited.connect(func() -> void:
+		pack.ensure_display_name_key(str(_name_edit.text))
+		_refresh_list()
+	)
 	props.add_child(_name_edit)
 	_info_label = Ui.muted("")
 	props.add_child(_info_label)
@@ -123,7 +126,7 @@ func _build() -> void:
 func _header_items() -> Array:
 	var items: Array = []
 	for id in _sorted_ids():
-		items.append({"id": str(id), "label": str(pack.collision_shape_defs[id].get("name", id))})
+		items.append({"id": str(id), "label": pack.content_display_name(pack.collision_shape_defs[id], str(id))})
 	return items
 
 
@@ -132,7 +135,7 @@ func _header_shape_items() -> Array:
 	var ids: Array = pack.shape_defs.keys()
 	ids.sort()
 	for id in ids:
-		items.append({"id": str(id), "label": str(pack.shape_defs[id].get("name", id))})
+		items.append({"id": str(id), "label": pack.content_display_name(pack.shape_defs[id], str(id))})
 	return items
 
 
@@ -372,7 +375,7 @@ func _refresh_list() -> void:
 	Ui.clear(_list_box)
 	for id in _sorted_ids():
 		var def: Dictionary = pack.collision_shape_defs[id]
-		var btn := Ui.list_button(str(def.get("name", id)), str(id) == _selected_id, func(): _select(str(id), true))
+		var btn := Ui.list_button(pack.content_display_name(def, str(id)), str(id) == _selected_id, func(): _select(str(id), true))
 		btn.tooltip_text = "id: %s" % id
 		_list_box.add_child(btn)
 
@@ -602,7 +605,7 @@ func _on_new() -> void:
 	var id := VoxelContentPack.next_id("collision", pack.collision_shape_defs)
 	var shape := VoxelCollisionShape.new()
 	shape.make_box(Vector3.ZERO, Vector3.ONE)
-	var display := "Collision %d" % (pack.collision_shape_defs.size() + 1)
+	var display := pack.make_content_display_name("collision_shape", id, "Collision %d" % (pack.collision_shape_defs.size() + 1))
 	pack.collision_shape_defs[id] = {"id": id, "name": display, "data": VoxelContentPack.collision_shape_to_dict(shape)}
 	pack.invalidate()
 	_selected_id = id
@@ -617,9 +620,10 @@ func _on_duplicate() -> void:
 		return
 	var source: Dictionary = pack.collision_shape_defs[_selected_id]
 	var id := VoxelContentPack.next_id(str(_selected_id), pack.collision_shape_defs)
+	var base_name := str(source.get("name", _selected_id))
 	pack.collision_shape_defs[id] = {
 		"id": id,
-		"name": str(source.get("name", _selected_id)) + " copie",
+		"name": pack.make_content_display_name("collision_shape", id, base_name + " copie", base_name),
 		"data": (source.get("data", {}) as Dictionary).duplicate(true),
 		"sketch": (source.get("sketch", {}) as Dictionary).duplicate(true),
 	}

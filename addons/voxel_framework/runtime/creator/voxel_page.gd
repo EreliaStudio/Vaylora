@@ -222,10 +222,13 @@ func _build() -> void:
 
 	props.add_child(Ui.section("DÉFINITION"))
 	props.add_child(Ui.wrapped_muted("Un voxel = une forme de rendu, une collision optionnelle, un matériau, des slots (tuiles + flipbook), des tags et une lumière optionnelle."))
-	props.add_child(Ui.muted("Nom affiché"))
+	props.add_child(Ui.muted("Clé du nom" if VoxelTranslations.key_mode else "Nom affiché"))
 	_name_edit = Ui.line_edit("", "Nom du voxel")
 	_name_edit.text_changed.connect(_on_name_changed)
-	_name_edit.focus_exited.connect(_refresh_list)
+	_name_edit.focus_exited.connect(func() -> void:
+		pack.ensure_display_name_key(str(_name_edit.text))
+		_refresh_list()
+	)
 	props.add_child(_name_edit)
 	var id_row := Ui.hbox(6)
 	var id_lbl := Ui.muted("ID registre")
@@ -237,7 +240,7 @@ func _build() -> void:
 	id_row.add_child(_id_spin)
 	props.add_child(id_row)
 
-	_shape_select = _add_selector(props, "Forme rendu", "render", "_on_shape_selected", "Ouvrir l'éditeur Forme", "shape")
+	_shape_select = _add_selector(props, "Forme de rendu", "render", "_on_shape_selected", "Ouvrir l'éditeur Forme", "shape")
 	_collision_select = _add_selector(props, "Collision", "collision", "_on_collision_selected", "Ouvrir l'éditeur Collision", "collision_shape")
 	_material_select = _add_selector(props, "Matériau", "material", "_on_material_selected", "Ouvrir l'éditeur Matériaux", "material")
 
@@ -459,7 +462,7 @@ func _open_menu_items() -> Array:
 	for id_variant in _sorted_ids():
 		var id := str(id_variant)
 		var def: Dictionary = pack.voxel_defs[id]
-		items.append({"id": id, "label": "%d · %s" % [int(def.get("registry_id", 0)), str(def.get("name", id))]})
+		items.append({"id": id, "label": "%d · %s" % [int(def.get("registry_id", 0)), pack.content_display_name(def, id)]})
 	return items
 
 
@@ -572,7 +575,7 @@ func _populate_options(select: OptionButton, defs: Dictionary, selected: String,
 	var ids: Array = defs.keys()
 	ids.sort()
 	for id in ids:
-		select.add_item(str(defs[id].get("name", id)), select.item_count)
+		select.add_item(pack.content_display_name(defs[id], str(id)), select.item_count)
 		select.set_item_metadata(select.item_count - 1, str(id))
 	VoxelCreatorUi.option_select(select, selected)
 
@@ -1031,7 +1034,7 @@ func _on_new() -> void:
 			slots[str(slot)] = {"tile": 0}
 	var def := {
 		"id": id,
-		"name": "Voxel %d" % (pack.voxel_defs.size() + 1),
+		"name": pack.make_content_display_name("voxel", id, "Voxel %d" % (pack.voxel_defs.size() + 1)),
 		"registry_id": pack.next_voxel_registry_id(),
 		"render": {"shape": shape_id},
 		"material": material_id,
@@ -1057,7 +1060,8 @@ func _on_duplicate() -> void:
 	var id := VoxelContentPack.next_id(str(_selected_id), pack.voxel_defs)
 	var copy: Dictionary = source.duplicate(true)
 	copy["id"] = id
-	copy["name"] = str(source.get("name", _selected_id)) + " copie"
+	var base_name := str(source.get("name", _selected_id))
+	copy["name"] = pack.make_content_display_name("voxel", id, base_name + " copie", base_name)
 	copy["registry_id"] = pack.next_voxel_registry_id()
 	pack.voxel_defs[id] = copy
 	pack.invalidate()

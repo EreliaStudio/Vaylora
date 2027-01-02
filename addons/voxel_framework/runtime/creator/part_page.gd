@@ -124,10 +124,13 @@ func _build() -> void:
 	right_scroll.add_child(props)
 
 	props.add_child(Ui.section("PROPRIÉTÉS"))
-	props.add_child(Ui.muted("Nom affiché"))
+	props.add_child(Ui.muted("Clé du nom" if VoxelTranslations.key_mode else "Nom affiché"))
 	_name_edit = Ui.line_edit("", "Nom de la partie")
 	_name_edit.text_changed.connect(_on_name_changed)
-	_name_edit.focus_exited.connect(_refresh_list)
+	_name_edit.focus_exited.connect(func() -> void:
+		pack.ensure_display_name_key(str(_name_edit.text))
+		_refresh_list()
+	)
 	props.add_child(_name_edit)
 	var color_row := Ui.hbox(6)
 	var color_lbl := Ui.muted("Couleur de base")
@@ -143,16 +146,16 @@ func _build() -> void:
 
 
 	# Slots / anchors: row list (name + relative position + trash icon), wide add button below.
-	props.add_child(Ui.section("SLOTS D'ARTICULATION"))
+	props.add_child(Ui.section("EMPLACEMENTS D'ARTICULATION"))
 	_slots_list = Ui.vbox(4)
 	props.add_child(_slots_list)
-	_add_anchor_button = Ui.button("Ajouter anchor", true)
+	_add_anchor_button = Ui.button("Ajouter un ancrage", true)
 	_add_anchor_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_add_anchor_button.custom_minimum_size = Vector2(0, 32)
-	_add_anchor_button.tooltip_text = "Ajouter un anchor (slot d'articulation)"
+	_add_anchor_button.tooltip_text = "Ajouter un ancrage (emplacement d'articulation)"
 	_add_anchor_button.pressed.connect(_on_add_slot)
 	props.add_child(_add_anchor_button)
-	_slot_summary = Ui.muted("Sélectionnez un anchor pour régler sa position et son orientation.")
+	_slot_summary = Ui.muted("Sélectionnez un ancrage pour régler sa position et son orientation.")
 	props.add_child(_slot_summary)
 	_slot_props = Ui.vbox(6)
 	props.add_child(_slot_props)
@@ -239,7 +242,7 @@ func _refresh_list() -> void:
 	Ui.clear(_list_box)
 	for id in _sorted_ids():
 		var def: Dictionary = pack.part_defs[id]
-		var text := str(def.get("name", id))
+		var text := pack.content_display_name(def, str(id))
 		var btn := Ui.list_button(text, str(id) == _selected_id, func(): _select(str(id), true))
 		btn.tooltip_text = "id: %s · %d forme(s) · %d slot(s)" % [id, (def.get("forms", []) as Array).size(), (def.get("slots", []) as Array).size()]
 		_list_box.add_child(btn)
@@ -337,7 +340,7 @@ func _rebuild_slots_list() -> void:
 	Ui.clear(_slots_list)
 	var slots := _slots()
 	if slots.is_empty():
-		_slots_list.add_child(Ui.muted("Aucun anchor."))
+		_slots_list.add_child(Ui.muted("Aucun ancrage."))
 		return
 	for i in slots.size():
 		var slot: Dictionary = slots[i]
@@ -354,7 +357,7 @@ func _rebuild_slots_list() -> void:
 		row.add_child(select_btn)
 		var remove_btn := Ui.button("", false, true)
 		remove_btn.custom_minimum_size = Vector2(32, 30)
-		Icons.apply_icon(remove_btn, "delete", "Retirer l'anchor", 16)
+		Icons.apply_icon(remove_btn, "delete", "Retirer l'ancrage", 16)
 		remove_btn.pressed.connect(func(): _on_delete_slot_at(i))
 		row.add_child(remove_btn)
 
@@ -378,7 +381,7 @@ func _on_add_slot() -> void:
 	_rebuild_slot_props()
 	_refresh_preview()
 	_update_validation()
-	_message_label.text = "Anchor « anchor_%d » ajouté." % index
+	_message_label.text = "Ancrage « anchor_%d » ajouté." % index
 	_message_label.add_theme_color_override("font_color", Color("#34D399"))
 
 
@@ -405,7 +408,7 @@ func _on_delete_slot_at(index: int) -> void:
 	_rebuild_slot_props()
 	_refresh_preview()
 	_update_validation()
-	_message_label.text = "Anchor « %s » retiré." % removed_name
+	_message_label.text = "Ancrage « %s » retiré." % removed_name
 	_message_label.add_theme_color_override("font_color", Color("#A9BCD8"))
 
 
@@ -424,15 +427,15 @@ func _rebuild_slot_props() -> void:
 	Ui.clear(_slot_props)
 	var slots := _slots()
 	if _selected_slot < 0 or _selected_slot >= slots.size():
-		_slot_summary.text = "Aucun anchor sélectionné." if slots.is_empty() else "Sélectionnez un anchor dans la liste."
+		_slot_summary.text = "Aucun ancrage sélectionné." if slots.is_empty() else "Sélectionnez un ancrage dans la liste."
 		return
 	var slot: Dictionary = slots[_selected_slot]
-	_slot_summary.text = "Anchor « %s »" % str(slot.get("name", "slot"))
+	_slot_summary.text = "Ancrage « %s »" % str(slot.get("name", "slot"))
 	var name_row := Ui.hbox(6)
 	var lbl := Ui.muted("Nom")
 	lbl.custom_minimum_size.x = 76
 	name_row.add_child(lbl)
-	var name_edit := Ui.line_edit(str(slot.get("name", "slot")), "nom de l'anchor")
+	var name_edit := Ui.line_edit(str(slot.get("name", "slot")), "nom de l'ancrage")
 	name_edit.text_changed.connect(func(text):
 		if _updating:
 			return
@@ -597,7 +600,7 @@ func _update_validation() -> void:
 	var info: Dictionary = part.get_bake_info()
 	var atlas_size := int(info.get("texture_size", 512))
 	var effective_ppu := int(round(float(info.get("pixels_per_unit", info.get("requested_pixels_per_unit", 64.0)))))
-	_info_label.text = "%d polygones · %d triangles · %d slot(s) · atlas %d×%d · %d px/u" % [
+	_info_label.text = "%d polygones · %d triangles · %d slot(s)\natlas %d×%d · %d px/u" % [
 		int(info.get("polygons", 0)), int(info.get("triangles", 0)), int(info.get("slots", 0)),
 		atlas_size, atlas_size, effective_ppu]
 	if _sketch != null and not _sketch.is_empty():
@@ -681,7 +684,7 @@ func _on_redo() -> void:
 func _header_items() -> Array:
 	var items: Array = []
 	for id in _sorted_ids():
-		items.append({"id": str(id), "label": str(pack.part_defs[id].get("name", id))})
+		items.append({"id": str(id), "label": pack.content_display_name(pack.part_defs[id], str(id))})
 	return items
 
 
@@ -924,7 +927,7 @@ func _on_new() -> void:
 	var color: Color = PALETTE[pack.part_defs.size() % PALETTE.size()]
 	var def := {
 		"id": id,
-		"name": "Partie %d" % (pack.part_defs.size() + 1),
+		"name": pack.make_content_display_name("part", id, "Partie %d" % (pack.part_defs.size() + 1)),
 		"forms": [{"op": "add", "kind": "box", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "size": [1.0, 1.0, 1.0], "sides": 6}],
 		"slots": [{"name": "top", "position": [0.0, 0.5, 0.0], "rotation": [0.0, 0.0, 0.0]}],
 		"base_color": VoxelContentPack.acolor(color),
@@ -951,7 +954,8 @@ func _on_duplicate() -> void:
 	var id := VoxelContentPack.next_id(str(_selected_id), pack.part_defs)
 	var copy: Dictionary = source.duplicate(true)
 	copy["id"] = id
-	copy["name"] = str(source.get("name", _selected_id)) + " copie"
+	var base_name := str(source.get("name", _selected_id))
+	copy["name"] = pack.make_content_display_name("part", id, base_name + " copie", base_name)
 	copy["texture"] = "textures/parts/%s.png" % id
 	pack.part_defs[id] = copy
 	var image := pack.part_image(_selected_id, true)

@@ -137,10 +137,13 @@ func _build() -> void:
 	props.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.add_child(props)
 	props.add_child(Ui.section("PROPRIÉTÉS"))
-	props.add_child(Ui.muted("Nom affiché"))
+	props.add_child(Ui.muted("Clé du nom" if VoxelTranslations.key_mode else "Nom affiché"))
 	_name_edit = Ui.line_edit("", "Nom du modèle")
 	_name_edit.text_changed.connect(_on_name_changed)
-	_name_edit.focus_exited.connect(_refresh_list)
+	_name_edit.focus_exited.connect(func() -> void:
+		pack.ensure_display_name_key(str(_name_edit.text))
+		_refresh_list()
+	)
 	props.add_child(_name_edit)
 	_info_label = Ui.muted("")
 	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -237,7 +240,7 @@ func _populate_open_menu(popup: PopupMenu) -> void:
 		var id := str(id_variant)
 		var def: Dictionary = pack.model_defs[id]
 		var idx := popup.item_count
-		popup.add_radio_check_item(str(def.get("name", id)), idx)
+		popup.add_radio_check_item(pack.content_display_name(def, id), idx)
 		popup.set_item_metadata(idx, id)
 		if id == _selected_id:
 			popup.set_item_checked(idx, true)
@@ -515,7 +518,7 @@ func _rebuild_add_controls() -> void:
 	var part_ids: Array = pack.part_defs.keys()
 	part_ids.sort()
 	for id in part_ids:
-		_add_part_select.add_item(str(pack.part_defs[id].get("name", id)), _add_part_select.item_count)
+		_add_part_select.add_item(pack.content_display_name(pack.part_defs[id], str(id)), _add_part_select.item_count)
 		_add_part_select.set_item_metadata(_add_part_select.item_count - 1, str(id))
 	_add_node_button.disabled = part_ids.is_empty()
 	_rebuild_add_parent_options()
@@ -582,7 +585,7 @@ func _rebuild_anim_select() -> void:
 		var def: Dictionary = pack.anim_defs[id]
 		if str(def.get("model", "")) == _selected_id:
 			valid_ids.append(str(id))
-			_anim_select.add_item(str(def.get("name", id)), _anim_select.item_count)
+			_anim_select.add_item(pack.content_display_name(def, str(id)), _anim_select.item_count)
 			_anim_select.set_item_metadata(_anim_select.item_count - 1, str(id))
 	if not valid_ids.has(_preview_anim_id):
 		_preview_anim_id = ""
@@ -828,7 +831,7 @@ func _on_new() -> void:
 			"rotation": [0.0, 0.0, 0.0],
 			"scale": [1.0, 1.0, 1.0],
 		})
-	pack.model_defs[id] = {"id": id, "name": "Modèle %d" % (pack.model_defs.size() + 1), "nodes": nodes}
+	pack.model_defs[id] = {"id": id, "name": pack.make_content_display_name("model", id, "Modèle %d" % (pack.model_defs.size() + 1)), "nodes": nodes}
 	pack.invalidate()
 	_selected_id = ""
 	_refresh_list()
@@ -844,7 +847,8 @@ func _on_duplicate() -> void:
 	var id := VoxelContentPack.next_id(str(_selected_id), pack.model_defs)
 	var copy: Dictionary = source.duplicate(true)
 	copy["id"] = id
-	copy["name"] = str(source.get("name", _selected_id)) + " copie"
+	var base_name := str(source.get("name", _selected_id))
+	copy["name"] = pack.make_content_display_name("model", id, base_name + " copie", base_name)
 	pack.model_defs[id] = copy
 	pack.invalidate()
 	_refresh_list()

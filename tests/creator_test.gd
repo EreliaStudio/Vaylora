@@ -89,6 +89,15 @@ func _select_option(option: OptionButton, wanted_id: String) -> bool:
 	return false
 
 
+func _option_label_for(option: OptionButton, wanted_id: String) -> String:
+	if option == null:
+		return ""
+	for index in option.item_count:
+		if str(option.get_item_metadata(index)) == wanted_id:
+			return option.get_item_text(index)
+	return ""
+
+
 func _first_option_button(root: Node) -> OptionButton:
 	if root is OptionButton:
 		return root
@@ -201,6 +210,10 @@ func _run() -> void:
 		else:
 			_check(page._form_layout and page._form_scroll != null and page._preview_host == null and page._right_panel != null and not page._right_panel.visible and page._fields_box.visible, "page %s uses the full-width form layout without preview" % page_id)
 			_check(not page._section_cards.is_empty() and page._section_nav_bar != null and page._section_nav_buttons.size() == page._section_order.size() and page._section_cards.size() == page._section_order.size(), "page %s groups fields into collapsible section cards with a section nav bar" % page_id)
+		if page_id == "creatures":
+			var species_ref := page._field_nodes["species"]["node"] as OptionButton
+			var ai_ref := page._field_nodes["ai_profile"]["node"] as OptionButton
+			_check(_option_label_for(species_ref, "flameling") == "Flamillon (flameling)" and _option_label_for(ai_ref, "wild_instinct") == "Instinct sauvage (wild_instinct)", "top-level content references show resolved translation names with ids instead of raw ids")
 		if page_id == "species":
 			var species_hint := str(page._field_nodes["visual_entity"]["field"].get("hint", ""))
 			var species_hint_visible := false
@@ -625,6 +638,8 @@ func _run() -> void:
 	var add_cap := _find_button(cap_root, "AddList_capture_conditions")
 	add_cap.pressed.emit()
 	_check((pack.get_content_def("species", "flameling").get("capture_conditions", []) as Array).size() == 2, "add capture condition button appends a condition")
+	var added_capture_key := str((pack.get_content_def("species", "flameling")["capture_conditions"][1] as Dictionary).get("description_key", ""))
+	_check(added_capture_key == "content.species.flameling.capture.1.description" and pack.translations.has_key(added_capture_key), "new nested species capture condition auto-generates its indexed description key")
 	_check(not pack.validate_content_entry("species", "flameling").is_empty(), "new capture condition with empty value is flagged")
 	var remove_cap := _find_button(cap_root, "RemoveList_capture_conditions_1")
 	remove_cap.pressed.emit()
@@ -640,7 +655,7 @@ func _run() -> void:
 	_check(new_species_id == "species" and str(pack.get_content_def("species", new_species_id).get("name_key", "")) == "content.species.species.name" and pack.translations.has_key("content.species.species.name") and not pack.get_content_def("species", new_species_id).has("name"), "new species button creates a default entry with auto-generated translation key in locale files")
 	var new_species: Dictionary = pack.get_content_def("species", new_species_id)
 	_check((new_species.get("feat_nodes", []) as Array).size() == 1 and str(new_species["feat_nodes"][0].get("id", "")) == "root", "new species ships with a root Feat node")
-	_check((new_species.get("capture_conditions", []) as Array).size() == 1, "new species ships with a starter capture condition")
+	_check((new_species.get("capture_conditions", []) as Array).size() == 1 and str((new_species["capture_conditions"][0] as Dictionary).get("description_key", "")) == "content.species.species.capture.0.description" and pack.translations.has_key("content.species.species.capture.0.description"), "new species ships with a starter capture condition whose description key is auto-generated")
 	_check(not pack.validate_content_entry("species", new_species_id).is_empty(), "new species requires a base ability before validating")
 	_check(species_page.set_field_value("base_ability", "strike") and pack.validate_content_entry("species", new_species_id).is_empty(), "selecting a base ability makes the new species valid")
 	species_page._on_duplicate()
@@ -813,6 +828,10 @@ func _run() -> void:
 	editor.open_page("arenas")
 	await process_frame
 	var arena_page: VayloraFormPage = editor.get_page("arenas")
+	var arena_town_ref := arena_page._field_nodes["town"]["node"] as OptionButton
+	var arena_biome_ref := arena_page._field_nodes["biome"]["node"] as OptionButton
+	var arena_champion_ref := arena_page._field_nodes["champion"]["node"] as OptionButton
+	_check(_option_label_for(arena_town_ref, "hearthvale") == "Braiseval (hearthvale)" and _option_label_for(arena_biome_ref, "verdant_meadow") == "Prairies de Verdant (verdant_meadow)" and _option_label_for(arena_champion_ref, "champion_ignis") == "Champion Ignis (champion_ignis)", "arena references display resolved names for town, biome and champion")
 	arena_page.select_entry("arena_ember_hall")
 	var prefab_option := _find_control(arena_page, "PrefabOption_interior_prefab") as OptionButton
 	_check(prefab_option != null and prefab_option.item_count == PrefabStore.list_prefabs(VayloraDefs.prefab_dir).size() + 1, "arena prefab picker lists all Studio prefabs")
@@ -895,7 +914,12 @@ func _run() -> void:
 	_check(biome_page._form_layout and biome_page._preview_host == null and sampled_grid.size() == 22 and VayloraContent.biome_level_heights(biome_sampling) == [8, 13, 18, 23], "biome page uses the form layout and height sampling still exposes 5-voxel tiers")
 	var strata_root: VBoxContainer = biome_page._field_nodes["strata"]["custom"]["root"]
 	_check(strata_root.get_child_count() == 4, "biome renders 3 strata cards + add button")
+	var strata_title := strata_root.get_child(0).get_child(0).get_child(0).get_child(0) as Label
+	var road_title := biome_page._field_nodes["road_blocks"]["custom"]["root"].get_child(0).get_child(0).get_child(0).get_child(0) as Label
+	_check(strata_title != null and strata_title.text == "Strate 1 — Humus" and road_title != null and road_title.text == "Bloc de route 1 — Planches", "list card headers resolve translation keys and content reference names instead of raw keys")
 	_find_button(strata_root, "AddList_strata").pressed.emit()
+	var added_strata_key := str((pack.get_content_def("biome", "verdant_meadow")["strata"][3] as Dictionary).get("name_key", ""))
+	_check(added_strata_key == "content.biome.verdant_meadow.stratum.3.name" and pack.translations.has_key(added_strata_key), "adding a stratum auto-generates its indexed translation key")
 	_check((pack.get_content_def("biome", "verdant_meadow")["strata"] as Array).size() == 4 and not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "adding a stratum without a voxel is flagged")
 	_find_button(biome_page._field_nodes["strata"]["custom"]["root"], "RemoveList_strata_3").pressed.emit()
 	_check((pack.get_content_def("biome", "verdant_meadow")["strata"] as Array).size() == 3 and pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "removing the extra stratum restores validity")
@@ -903,9 +927,14 @@ func _run() -> void:
 	biome_page.set_field_value("height_step", 5)
 	var biome_root: VBoxContainer = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
 	_check(biome_root.get_child_count() == 3, "biome renders 2 sub-biome cards + add button")
+	var sub_biome_title := biome_root.get_child(0).get_child(0).get_child(0).get_child(0) as Label
+	_check(sub_biome_title != null and sub_biome_title.text == "Sous-biome 1 — Prairies communes", "sub-biome card header resolves its translation key name")
 	_find_button(biome_root, "AddList_sub_biomes").pressed.emit()
 	var verdant := pack.get_content_def("biome", "verdant_meadow")
 	_check((verdant.get("sub_biomes", []) as Array).size() == 3, "add sub-biome appends a default sub-biome")
+	var added_sub_key := str((verdant["sub_biomes"][2] as Dictionary).get("name_key", ""))
+	var added_sub_desc_key := str((verdant["sub_biomes"][2] as Dictionary).get("description_key", ""))
+	_check(added_sub_key == "content.biome.verdant_meadow.sub_biome.sub_biome.name" and added_sub_desc_key == "content.biome.verdant_meadow.sub_biome.sub_biome.description" and pack.translations.has_key(added_sub_key) and pack.translations.has_key(added_sub_desc_key), "adding a sub-biome auto-generates its name and description translation keys")
 	_check(not pack.validate_content_entry("biome", "verdant_meadow").is_empty(), "sub-biome without wild encounters is flagged")
 	biome_root = biome_page._field_nodes["sub_biomes"]["custom"]["root"]
 	var new_sub_card: Node = biome_root.get_child(2)
@@ -1023,6 +1052,59 @@ func _run() -> void:
 	_check(pack.validate_content_entry("region", new_region_id).is_empty(), "region validates once the start town is in its town list")
 	region_page._on_delete()
 	_check(pack.get_content_defs("region").size() == 1, "deleting the new region restores the seeded count")
+
+	# ------------------------------------------------------------------
+	# 9b. Built-in framework pages resolve locale names and auto-key new entries.
+	# ------------------------------------------------------------------
+	editor.open_page("voxel")
+	await process_frame
+	var voxel_page = editor.get_page("voxel")
+	var voxel_menu: PopupMenu = voxel_page._document_bar.open_button.get_popup()
+	voxel_page._document_bar._populate(voxel_menu)
+	var voxel_menu_labels: Array = []
+	for index in voxel_menu.item_count:
+		voxel_menu_labels.append(voxel_menu.get_item_text(index))
+	var voxel_menu_ok := false
+	var voxel_menu_raw := false
+	for label_variant in voxel_menu_labels:
+		if str(label_variant).ends_with("Pierre"):
+			voxel_menu_ok = true
+		if str(label_variant).contains("content.voxel"):
+			voxel_menu_raw = true
+	_check(voxel_menu_ok and not voxel_menu_raw, "built-in Ouvrir menu resolves voxel translation keys to display names")
+	voxel_page._select("stone", true)
+	var shape_select := voxel_page._shape_select as OptionButton
+	var material_select := voxel_page._material_select as OptionButton
+	_check(_option_label_for(shape_select, "cube") == "Cube" and _option_label_for(material_select, "starter") == "Starter Atlas", "built-in voxel shape and material selectors resolve translation keys")
+	var voxel_count_before := pack.voxel_defs.size()
+	voxel_page._on_new()
+	var new_voxel_id: String = str(voxel_page._selected_id)
+	var new_voxel_name := str((pack.voxel_defs[new_voxel_id] as Dictionary).get("name", ""))
+	_check(new_voxel_name == "content.voxel.%s.name" % new_voxel_id and pack.translations.has_key(new_voxel_name), "new built-in voxel stores an auto-generated translation key")
+	voxel_page._on_duplicate()
+	var dup_voxel_id: String = str(voxel_page._selected_id)
+	var dup_voxel_name := str((pack.voxel_defs[dup_voxel_id] as Dictionary).get("name", ""))
+	_check(dup_voxel_name == "content.voxel.%s.name" % dup_voxel_id and dup_voxel_name != new_voxel_name and pack.translations.has_key(dup_voxel_name), "duplicated built-in voxel gets its own translation key")
+	voxel_page._on_delete()
+	voxel_page._select(new_voxel_id, true)
+	voxel_page._on_delete()
+	_check(pack.voxel_defs.size() == voxel_count_before, "deleting the test built-in voxels restores the pack")
+	editor.open_page("entities")
+	await process_frame
+	var entity_page = editor.get_page("entities")
+	entity_page.select_entry("flameling_visual")
+	await process_frame
+	var entity_preview = entity_page._preview_host.get_child(0) if entity_page._preview_host.get_child_count() > 0 else null
+	_check(entity_preview is VoxelVisualPreview and (entity_preview as VoxelVisualPreview).info_label.text.contains("Flamillon (visuel)") and (entity_preview as VoxelVisualPreview).info_label.text.contains("Golem de pierre") and not (entity_preview as VoxelVisualPreview).info_label.text.contains("content."), "visual entity preview resolves entity and model translation keys")
+	var entity_model_select := entity_page._field_nodes["model"]["node"] as OptionButton
+	_check(_option_label_for(entity_model_select, "golem") == "Golem de pierre (golem)" and str(entity_page._field_nodes["description"]["field"].get("label", "")) == "Clé de description", "entity model reference displays the resolved model name and the description field is labelled as a key")
+	var entity_count_before := pack.get_content_defs("entity").size()
+	entity_page._on_new()
+	var new_entity_id: String = entity_page.get_selected_id()
+	var new_entity_def: Dictionary = pack.get_content_def("entity", new_entity_id)
+	_check(new_entity_id != "" and str(new_entity_def.get("name", "")) == "content.entity.%s.name" % new_entity_id and str(new_entity_def.get("description", "")) == "content.entity.%s.description" % new_entity_id and pack.translations.has_key(str(new_entity_def.get("name", ""))) and pack.translations.has_key(str(new_entity_def.get("description", ""))), "new visual entity auto-generates its name and description translation keys")
+	entity_page._on_delete()
+	_check(pack.get_content_defs("entity").size() == entity_count_before and pack.validate().is_empty(), "deleting the test entity restores the visual entity catalogue")
 
 	# ------------------------------------------------------------------
 	# 10. Save from creator + studio lifecycle.

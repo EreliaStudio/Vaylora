@@ -156,10 +156,13 @@ func _build() -> void:
 	props.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.add_child(props)
 	props.add_child(Ui.section("DÉFINITION"))
-	props.add_child(Ui.muted("Nom affiché"))
+	props.add_child(Ui.muted("Clé du nom" if VoxelTranslations.key_mode else "Nom affiché"))
 	_name_edit = Ui.line_edit("", "Nom du matériau")
 	_name_edit.text_changed.connect(_on_name_changed)
-	_name_edit.focus_exited.connect(_refresh_list)
+	_name_edit.focus_exited.connect(func() -> void:
+		pack.ensure_display_name_key(str(_name_edit.text))
+		_refresh_list()
+	)
 	props.add_child(_name_edit)
 	_texture_path_label = Ui.muted("")
 	_texture_path_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -294,7 +297,7 @@ func _open_menu_items() -> Array:
 		var id := str(id_variant)
 		var def: Dictionary = pack.material_defs[id]
 		var atlas: Dictionary = def.get("atlas", {})
-		items.append({"id": id, "label": "%s · %d×%d" % [str(def.get("name", id)), int(atlas.get("columns", 1)), int(atlas.get("rows", 1))]})
+		items.append({"id": id, "label": "%s · %d×%d" % [pack.content_display_name(def, id), int(atlas.get("columns", 1)), int(atlas.get("rows", 1))]})
 	return items
 
 
@@ -566,7 +569,7 @@ func _on_new() -> void:
 	pack.write_png_file(atlas_rel, _default_placeholder_image())
 	var def := {
 		"id": id,
-		"name": "Matériau %d" % (pack.material_defs.size() + 1),
+		"name": pack.make_content_display_name("material", id, "Matériau %d" % (pack.material_defs.size() + 1)),
 		"atlas": {"texture": atlas_rel, "columns": 4, "rows": 4},
 		"tint": [1.0, 1.0, 1.0, 1.0],
 		"roughness": 0.85,
@@ -591,7 +594,8 @@ func _on_duplicate() -> void:
 	var id := VoxelContentPack.next_id(str(_selected_id), pack.material_defs)
 	var copy: Dictionary = source.duplicate(true)
 	copy["id"] = id
-	copy["name"] = str(source.get("name", _selected_id)) + " copie"
+	var base_name := str(source.get("name", _selected_id))
+	copy["name"] = pack.make_content_display_name("material", id, base_name + " copie", base_name)
 	var atlas: Dictionary = copy.get("atlas", {})
 	atlas["texture"] = "textures/materials/%s.png" % id
 	copy["atlas"] = atlas

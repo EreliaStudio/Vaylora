@@ -2,6 +2,33 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.9.1] — 2027-01-02
+
+- **Screen-by-screen creator review fixes**:
+  - **French UI**: launcher title is now « Vaylora — Créateur de contenu »; Feat Board
+    counters/tooltips/empty states use « nœud(s) » instead of « feat(s) ».
+  - **Translation display everywhere**: top-level `content_ref` fields (Espèces, Créatures,
+    Combats, Arènes, Villes, Régions, …), built-in page selectors/menus (Voxel shape/
+    collision/material, Modèle part/animation, Animation model, Matériau/Voxel/Modèle/
+    Partie menus) and the Entité preview now resolve locale names instead of showing raw
+    ids/keys. Nested list card headers resolve translation keys and content reference names
+    (e.g. « Strate 1 — Humus », « Sous-biome 1 — Prairies communes », « Bloc de route 1 —
+    Planches »).
+  - **Key-mode consistency in generic pages**: new/duplicated built-in entries (voxels,
+    materials, shapes, collision shapes, parts, models, animations) and visual entities
+    auto-generate `content.<type>.<id>.name/.description` keys, ensure them in every locale
+    file and copy translations on duplicate; built-in name fields are labelled « Clé du nom »
+    in key mode. New nested species capture conditions, biome strata and sub-biomes
+    auto-generate indexed/named keys instead of generic `content.new.*` keys.
+  - **Layout/wording polish**: Biomes section nav fits without a horizontal scrollbar
+    (« Sous-biomes et prefabs »); Partie uses « ancrage » / « EMPLACEMENTS D'ARTICULATION »
+    labels (data ids remain `anchor_N`), its info line wraps cleanly; Voxel selector is
+    labelled « Forme de rendu ».
+  - Framework sync: Godot Voxel Framework **v0.52.1** (commit `97ff526`) with
+    `content_display_name` / `make_content_display_key` / `ensure_display_name_key` helpers.
+- Tests: content **159**, creator **372 → 388** → **547 assertions** green. Starter pack
+  stays **2.0.0**. New captures in `docs/screenshots/vaylora_creator_v20/`.
+
 ## [0.9.0] — 2027-01-02
 
 - **Translation-key content model (all displayed text is a key)**:

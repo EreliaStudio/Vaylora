@@ -254,6 +254,57 @@ static func _collect_keys_recursive(value, keys: Array) -> void:
 				_collect_keys_recursive(item, keys)
 
 
+## Resolves a definition's display name through the translation catalog. Supports custom
+## `name_key` entries and built-in/schema `name` translation keys, falling back to the raw
+## value then `fallback_id`.
+func content_display_name(data: Dictionary, fallback_id: String = "", locale: String = "fr") -> String:
+	if data.is_empty():
+		return fallback_id
+	var lookup := str(data.get("name_key", "")).strip_edges()
+	if lookup == "":
+		lookup = str(data.get("name", "")).strip_edges()
+	if lookup == "":
+		return fallback_id
+	if translations != null:
+		var resolved := translations.resolve(lookup, locale)
+		if resolved.strip_edges() != "":
+			return resolved
+	return lookup
+
+
+## Generates a stored display/description key for a new/duplicated built-in or schema entry.
+## In key mode this becomes `content.<type>.<id>.<field>` (e.g. `.name` / `.description`),
+## copying existing translation values from `copy_from_key` when present, and ensures the
+## key exists in every locale file.
+func make_content_display_key(type_id: String, id: String, field: String, fallback_text: String, copy_from_key: String = "") -> String:
+	if not VoxelTranslations.key_mode:
+		return fallback_text
+	var key := "content.%s.%s.%s" % [type_id, id, field]
+	if translations != null:
+		if copy_from_key != "" and copy_from_key != key and translations.has_key(copy_from_key):
+			for locale_variant in translations.locale_ids():
+				var locale := str(locale_variant)
+				var text := translations.get_text(copy_from_key, locale)
+				if text.strip_edges() != "":
+					translations.set_translation(key, locale, text)
+		translations.ensure_key(key)
+	return key
+
+
+## Convenience wrapper generating the stored `name` key.
+func make_content_display_name(type_id: String, id: String, fallback_text: String, copy_from_key: String = "") -> String:
+	return make_content_display_key(type_id, id, "name", fallback_text, copy_from_key)
+
+
+## Ensures a display name key exists in every locale file (no-op outside key mode).
+func ensure_display_name_key(value: String) -> void:
+	if not VoxelTranslations.key_mode or translations == null:
+		return
+	var key := value.strip_edges()
+	if key != "":
+		translations.ensure_key(key)
+
+
 func invalidate() -> void:
 	_snapshot = {}
 
@@ -468,8 +519,16 @@ func duplicate_content(type_id: String, source_id: String, suffix: String = "cop
 	var new_id := next_id(source_id + "_" + clean_suffix, defs)
 	var copy: Dictionary = (defs[source_id] as Dictionary).duplicate(true)
 	copy["id"] = new_id
-	var base_name := str(copy.get("name", source_id))
-	copy["name"] = base_name + (" (copie)" if clean_suffix == "copie" else " (%s)" % clean_suffix)
+	var suffix_text := "(copie)" if clean_suffix == "copie" else "(%s)" % clean_suffix
+	if VoxelTranslations.key_mode and copy.has("name"):
+		var source_key := str(copy.get("name", ""))
+		copy["name"] = make_content_display_name(type_id, new_id, source_key if source_key != "" else source_id + " " + suffix_text, source_key)
+	else:
+		var base_name := str(copy.get("name", source_id))
+		copy["name"] = base_name + " " + suffix_text
+	if VoxelTranslations.key_mode and copy.has("description") and not copy.has("description_key"):
+		var source_desc := str(copy.get("description", ""))
+		copy["description"] = make_content_display_key(type_id, new_id, "description", source_desc, source_desc)
 	defs[new_id] = copy
 	invalidate()
 	return new_id

@@ -45,7 +45,7 @@ func _build_launcher() -> void:
 	center.add_child(panel)
 	var box := Ui.vbox(12)
 	panel.add_child(box)
-	box.add_child(Ui.title("Vaylora — Content Creator"))
+	box.add_child(Ui.title("Vaylora — Créateur de contenu"))
 	box.add_child(Ui.divider())
 	_counts_box = Ui.vbox(4)
 	box.add_child(_counts_box)

@@ -716,7 +716,10 @@ page unique « Passifs & Statuts »), distingué par un champ `kind` :
   avec des paramètres positionnels façon `std::format` (`{0}`, `{1}`, `{{`/`}}`). Les noms
   affichés des contenus génériques du framework (voxels, matériaux, formes, collision,
   parties, modèles, animations, entités) sont également migrés en clés
-  `content.<type>.<id>.name`.
+  `content.<type>.<id>.name`. Les menus, sélecteurs de références, en-têtes de listes et
+  aperçus affichent les traductions résolues (repli sur la clé) ; les nouvelles entrées et
+  copies (y compris les contenus génériques du framework) génèrent automatiquement leurs
+  clés `content.<type>.<id>.name/.description`, ajoutées vides dans chaque langue.
 - `addons/voxel_framework/` reste **strictement générique** ; Vaylora vit dans
   `game/content/` et `game/creator/` (et `game/runtime/` pour le runtime à venir).
 - Contenu **data-only JSON** dans le pack (`user://pack/`), sauvegarde/hash/zip via le flux

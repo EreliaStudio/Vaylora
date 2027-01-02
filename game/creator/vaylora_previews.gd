@@ -122,7 +122,7 @@ static func _condition_text(condition: Dictionary, pack: VoxelContentPack = null
 		"damaged_by_damage_type":
 			detail = D.choice_label(D.DAMAGE_TYPE_CHOICES, value)
 		"used_ability":
-			detail = value
+			detail = VayloraContent.def_name(pack, D.TYPE_ABILITY, value) if pack != null and value != "" else value
 	var description := VayloraTranslations.translate(pack, str(condition.get("description_key", "")), "fr") if str(condition.get("description_key", "")) != "" else ""
 	var text := "%s%s" % [label, (" : " + detail) if detail != "" else ""]
 	if description != "":
@@ -161,12 +161,12 @@ static func species_preview(page, id: String, data: Dictionary) -> Control:
 	var board_title := Ui.section("FEAT BOARD — ARBRE DE DÉBLOCAGE")
 	board_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board_header.add_child(board_title)
-	board_header.add_child(Ui.badge("%d feat(s)" % feat_nodes.size(), Color("#38BDF8")))
+	board_header.add_child(Ui.badge("%d nœud(s)" % feat_nodes.size(), Color("#38BDF8")))
 	board_box.add_child(board_header)
 	var toolbar := Ui.hbox(6)
 	var add_feat_button := Ui.button("+ Nouveau nœud", false, false, true)
 	add_feat_button.name = "FeatAddNode"
-	add_feat_button.tooltip_text = "Ajouter un feat relié au nœud sélectionné"
+	add_feat_button.tooltip_text = "Ajouter un nœud relié au nœud sélectionné"
 	add_feat_button.pressed.connect(func() -> void:
 		if page != null and page.has_method("feat_add_node"):
 			page.feat_add_node()

@@ -152,7 +152,7 @@ static func entity_page_spec() -> Dictionary:
 				},
 				{"key": "walk_threshold", "label": "Seuil marche (vitesse)", "type": "float", "min": 0.0, "max": 20.0, "step": 0.05, "default": 0.15, "section": "Déplacements"},
 				{"key": "run_threshold", "label": "Seuil course (vitesse)", "type": "float", "min": 0.0, "max": 40.0, "step": 0.1, "default": 4.0},
-				{"key": "description", "label": "Description", "type": "text", "default": "", "section": "Note"},
+				{"key": "description", "label": "Clé de description" if VoxelTranslations.key_mode else "Description", "type": "text", "default": "", "section": "Note"},
 			],
 			"hint": "Une entité visuelle = modèle partagé + échelle + dictionnaire clé → animation. La gameplay (PV, IA, équipement, feat board) et les effets visuels sont gérés par le jeu.",
 			"open_tooltip": "Ouvrir une entité",
@@ -171,4 +171,7 @@ static func build_visual_preview(page, _content_type: String, id: String, data: 
 	if page == null or page.pack == null:
 		return Control.new()
 	var snapshot: Dictionary = page.pack.build_snapshot(false)
-	return VoxelVisualPreview.make("entity", snapshot, data, id)
+	var display_name: String = page.pack.content_display_name(data, id)
+	var model_id := str(data.get("model", ""))
+	var model_name: String = page.pack.content_display_name(page.pack.model_defs.get(model_id, {}), model_id)
+	return VoxelVisualPreview.make("entity", snapshot, data, id, display_name, model_name)

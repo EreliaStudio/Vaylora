@@ -7,7 +7,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 ## Architecture rules
 
 - `addons/voxel_framework/` is the **generic** Godot Voxel Framework addon copied from
-  `EreliaStudio/GodotVoxelFramework` (v0.52.0, commit `ce23137`). It must stay
+  `EreliaStudio/GodotVoxelFramework` (v0.52.1, commit `97ff526`). It must stay
   game-agnostic: never import Vaylora files or put Vaylora rules/content inside it.
   `scripts/test.sh` checks this.
 - Vaylora is a consumer layer under `game/`:
@@ -66,8 +66,11 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   (`ensure_key(s)`, creator key-field commit, `pack.save()` in key mode). The creator only
   edits keys (`translation_key` field type, single « Clé du nom » / « Clé de description »
   inputs), never translations; new/duplicated entries auto-generate
-  `content.<type>.<id>.name/.description` keys. Browser/header/previews resolve translations
-  from the locale files with key fallback.
+  `content.<type>.<id>.name/.description` keys. Browser/header/previews/menus/selectors resolve
+  translations from the locale files with key fallback (`pack.content_display_name` for
+  generic content). Built-in and schema pages auto-key new/duplicated entries in key mode
+  (`make_content_display_key`), copy translations on duplicate and label their name field
+  « Clé du nom ».
 - **Automatic descriptions via catalog**: attacks and passive-kind entries store no
   description text or format templates/params. `VayloraI18n` / `VayloraDefs.render_description(data,
   locale, use_formula, stats, translations, status_labels)` assembles descriptions from
@@ -197,7 +200,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 159 content assertions, 372 creator assertions, starter validation, main smoke,
+  (import, 159 content assertions, 388 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

@@ -87,7 +87,8 @@ func _resolve_config() -> void:
 			auto_name = false
 		_fields.append(field)
 	if auto_name:
-		_fields.push_front({"key": "name", "type": "string", "label": str(page_config.get("name_label", "Nom"))})
+		var default_name_label := "Clé du nom" if VoxelTranslations.key_mode else "Nom"
+		_fields.push_front({"key": "name", "type": "string", "label": str(page_config.get("name_label", default_name_label))})
 
 
 func _type_label() -> String:
@@ -183,7 +184,7 @@ func _open_menu_items() -> Array:
 	for id_variant in ids:
 		var id := str(id_variant)
 		var def: Dictionary = defs[id] if defs[id] is Dictionary else {}
-		var text := str(def.get("name", id)).strip_edges()
+		var text := pack.content_display_name(def, id).strip_edges() if not def.is_empty() else id
 		if text == "":
 			text = id
 		items.append({"id": id, "label": text})
@@ -338,7 +339,7 @@ func _refresh_content_ref_options(entry: Dictionary) -> void:
 	for id_variant in ids:
 		var id := str(id_variant)
 		var def: Dictionary = defs[id] if defs[id] is Dictionary else {}
-		var label := str(def.get("name", id))
+		var label := pack.content_display_name(def, id)
 		_add_option(option, id, "%s (%s)" % [label, id] if label != id else id)
 
 
@@ -493,7 +494,7 @@ func _populate_map_content_options(option: OptionButton, field: Dictionary, curr
 		for id_variant in ids:
 			var id := str(id_variant)
 			var def: Dictionary = defs[id] if defs[id] is Dictionary else {}
-			var label := str(def.get("name", id))
+			var label := pack.content_display_name(def, id)
 			_add_option(option, id, "%s (%s)" % [label, id] if label != id else id)
 	var wanted := current.strip_edges()
 	VoxelCreatorUi.option_select(option, wanted)
@@ -758,8 +759,16 @@ func _on_new() -> void:
 	var new_id := pack.create_content(content_type, prefix, defaults)
 	if new_id == "":
 		return
+	if VoxelTranslations.key_mode:
+		var stored = pack.get_content_def(content_type, new_id)
+		if stored is Dictionary and not (stored as Dictionary).has("name_key"):
+			var base_name := str((stored as Dictionary).get("name", prefix.capitalize()))
+			(stored as Dictionary)["name"] = pack.make_content_display_name(content_type, new_id, base_name)
+		if stored is Dictionary and (stored as Dictionary).has("description") and not (stored as Dictionary).has("description_key"):
+			(stored as Dictionary)["description"] = pack.make_content_display_key(content_type, new_id, "description", str((stored as Dictionary).get("description", "")))
 	_selected_id = new_id
-	_message_label.text = "%s « %s » créé." % [_type_label(), str(defaults.get("name", new_id))]
+	var created_name := pack.content_display_name(pack.get_content_def(content_type, new_id), new_id)
+	_message_label.text = "%s « %s » créé." % [_type_label(), created_name]
 	notify_changed(_message_label.text)
 	refresh()
 	selection_changed.emit(new_id)

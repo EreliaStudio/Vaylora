@@ -486,10 +486,23 @@ func _rebuild_nodes_list() -> void:
 		var parent := int(node.get("parent", -1))
 		var slot_part := "" if parent < 0 else "  ←  slot " + str(node.get("slot", ""))
 		var text := "%s%s  [%s]%s" % [prefix, str(node.get("name", "node")), str(node.get("part_id", "")), slot_part]
+		var row := Ui.hbox(4)
+		row.name = "NodeRow_%d" % i
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var btn := Ui.list_button(text, i == _selected_node, func():
 			_select_node(i)
 		)
-		_nodes_list.add_child(btn)
+		btn.name = "NodeSelect_%d" % i
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(btn)
+		var remove_btn := Ui.button("", false, true)
+		remove_btn.name = "NodeDelete_%d" % i
+		remove_btn.custom_minimum_size = Vector2(30, 30)
+		remove_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		Icons.apply_icon(remove_btn, "delete", "Supprimer ce nœud et ses enfants", 15)
+		remove_btn.pressed.connect(func() -> void: _delete_node_at(i))
+		row.add_child(remove_btn)
+		_nodes_list.add_child(row)
 
 
 func _rebuild_node_props() -> void:

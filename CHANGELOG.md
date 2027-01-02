@@ -2,6 +2,15 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.11.6] — 2027-01-02
+
+- **Modèle**: every row in the inspector **Hiérarchie des nœuds** is selectable (shows the
+  part gizmo) and gains a trash button on the right that deletes that node and its
+  descendants. Synced from GVF **v0.52.7** (commit `78cc6b3`).
+- Tests: content **160**, creator **391** → **551 assertions** green. Captures:
+  `docs/screenshots/vaylora_creator_v38/02_modele_inspecteur_liste.png`,
+  `02b_modele_inspecteur_apres_suppression.png`.
+
 ## [0.11.5] — 2027-01-02
 
 - **Modèle**:

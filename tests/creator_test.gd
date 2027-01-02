@@ -268,9 +268,15 @@ func _run() -> void:
 	await process_frame
 	var attack_page: VayloraFormPage = editor.get_page("abilities")
 	attack_page.select_entry("ember_spit")
-	_check(attack_page._field_nodes.has("range_shape") and attack_page._field_nodes.has("area_shape") and attack_page._field_nodes.has("line_of_sight") and attack_page._field_nodes.has("effects") and attack_page._field_nodes.has("precision") and not attack_page._field_nodes.has("pattern") and not attack_page._field_nodes.has("power"), "attack page exposes attack precision, range shape, LoS, area shape and effects list fields")
+	_check(attack_page._field_nodes.has("range_shape") and attack_page._field_nodes.has("area_shape") and attack_page._field_nodes.has("line_of_sight") and attack_page._field_nodes.has("effects") and attack_page._field_nodes.has("precision") and attack_page._field_nodes.has("max_precision") and not attack_page._field_nodes.has("pattern") and not attack_page._field_nodes.has("power"), "attack page exposes attack precision, max precision, range shape, LoS, area shape and effects list fields")
 	_check(str(attack_page._field_nodes["precision"]["field"].get("label", "")) == "Précision" and attack_page._field_nodes["precision"]["field"].get("min", 0) == 0 and attack_page._field_nodes["precision"]["field"].get("max", 0) == 999 and attack_page.set_field_value("precision", 20) and int(pack.get_content_def("ability", "ember_spit").get("precision", 0)) == 20 and pack.validate_content_entry("ability", "ember_spit").is_empty(), "attack precision field is editable and validated")
 	attack_page.set_field_value("precision", 14)
+	var max_precision_check := attack_page._field_nodes["max_precision"]["node"] as CheckBox
+	_check(max_precision_check != null and max_precision_check.text == "Précision maximale (ne rate jamais)" and not max_precision_check.button_pressed and not bool(pack.get_content_def("ability", "ember_spit").get("max_precision", true)) and attack_page.set_field_value("max_precision", true) and bool(pack.get_content_def("ability", "ember_spit").get("max_precision", false)) and pack.validate_content_entry("ability", "ember_spit").is_empty(), "attack page exposes an editable max precision (never misses) checkbox defaulting off")
+	attack_page.set_field_value("max_precision", false)
+	attack_page.select_entry("light_pulse")
+	_check((attack_page._field_nodes["max_precision"]["node"] as CheckBox).button_pressed and bool(pack.build_content("ability", "light_pulse").get("max_precision", false)), "seeded light_pulse attack has max precision checked")
+	attack_page.select_entry("ember_spit")
 	_check(not attack_page._field_nodes.has("visual_casting") and not attack_page._field_nodes.has("visual_cast") and not attack_page._field_nodes.has("visual_projectile") and not attack_page._field_nodes.has("visual_target_hit") and not attack_page._field_nodes.has("visual_target_instant"), "attack page exposes no work-in-progress visual effect slots")
 	_check(attack_page._field_nodes.has("description") and str(attack_page._field_nodes["description"]["type"]) == "auto_description", "attack page replaces the manual description with an automatic description field")
 	var attack_desc_label := _find_control(attack_page, "AutoDescription_description") as Label
@@ -379,7 +385,7 @@ func _run() -> void:
 	_check(new_effect_type != null and _select_option(new_effect_type, "status"), "effect type dropdown switches the effect and its fields")
 	_check(str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("type", "")) == "status" and str(pack.get_content_def("ability", "ember_spit")["effects"][2].get("timing", "")) == "on_hit" and not (pack.get_content_def("ability", "ember_spit")["effects"][2] as Dictionary).has("chance") and _find_control(attack_page._field_nodes["effects"]["custom"]["root"], "EffectChance_2") == null and pack.validate_content_entry("ability", "ember_spit").is_empty(), "switching effect type keeps timing, resets type-specific defaults and exposes no application chance control")
 	var status_option := _find_option(attack_page._field_nodes["effects"]["custom"]["root"], "EffectStatusId_2")
-	_check(status_option != null and status_option.item_count == 5, "attack status effect offers a dropdown of existing status definitions")
+	_check(status_option != null and status_option.item_count == 6, "attack status effect offers a dropdown of existing status definitions including phantom")
 	if status_option != null:
 		_select_option(status_option, "chilled")
 	var timing_option := _find_option(attack_page._field_nodes["effects"]["custom"]["root"], "EffectTiming_2")
@@ -463,20 +469,24 @@ func _run() -> void:
 	status_page.select_entry("rooted")
 	var prevents_move_check := _find_control(status_page, "Flag_restrictions_prevents_move") as CheckBox
 	var prevents_action_check := _find_control(status_page, "Flag_restrictions_prevents_action") as CheckBox
-	_check(prevents_move_check != null and prevents_move_check.button_pressed and prevents_action_check != null and not prevents_action_check.button_pressed, "status restriction flags render and reflect authored values")
+	_check(prevents_move_check != null and prevents_move_check.button_pressed and prevents_action_check != null and not prevents_action_check.button_pressed and _find_control(status_page, "Flag_restrictions_guaranteed_evasion") != null and not (_find_control(status_page, "Flag_restrictions_guaranteed_evasion") as CheckBox).button_pressed, "status restriction flags render and reflect authored values")
+	status_page.select_entry("phantom")
+	var guaranteed_evasion_check := _find_control(status_page, "Flag_restrictions_guaranteed_evasion") as CheckBox
+	_check(guaranteed_evasion_check != null and guaranteed_evasion_check.button_pressed and guaranteed_evasion_check.text == "Esquive garantie (esquive toutes les attaques)" and not (_find_control(status_page, "Flag_restrictions_prevents_move") as CheckBox).button_pressed and pack.validate_content_entry("status", "phantom").is_empty(), "phantom status has the guaranteed evasion restriction flag checked")
+	status_page.select_entry("rooted")
 	status_page.select_entry("guard")
 	prevents_action_check = _find_control(status_page, "Flag_restrictions_prevents_action") as CheckBox
 	if prevents_action_check != null:
 		prevents_action_check.button_pressed = true
 		prevents_action_check.toggled.emit(true)
 	_check(bool(pack.get_content_def("status", "guard")["restrictions"].get("prevents_action", false)) and pack.validate_content_entry("status", "guard").is_empty(), "toggling a restriction flag updates the status definition")
-	status_page.set_field_value("restrictions", {"prevents_move": false, "prevents_action": false})
-	_check(not bool(pack.get_content_def("status", "guard")["restrictions"].get("prevents_action", true)) and pack.validate_content_entry("status", "guard").is_empty(), "restriction flags reset to false through set_field_value")
+	status_page.set_field_value("restrictions", {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false})
+	_check(not bool(pack.get_content_def("status", "guard")["restrictions"].get("prevents_action", true)) and not bool(pack.get_content_def("status", "guard")["restrictions"].get("guaranteed_evasion", true)) and pack.validate_content_entry("status", "guard").is_empty(), "restriction flags reset to false through set_field_value")
 	status_page._on_new()
 	var new_status_id := status_page.get_selected_id()
-	_check(new_status_id == "status" and not pack.get_content_def("status", new_status_id).has("name") and str(pack.get_content_def("status", new_status_id)["names"].get("en", "")) == "New status" and pack.validate_content_entry("status", new_status_id).is_empty(), "new status starts valid with FR/EN names and no legacy name key")
+	_check(new_status_id == "status" and not pack.get_content_def("status", new_status_id).has("name") and str(pack.get_content_def("status", new_status_id)["names"].get("en", "")) == "New status" and pack.get_content_def("status", new_status_id).get("restrictions", {}) == {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false} and pack.validate_content_entry("status", new_status_id).is_empty(), "new status starts valid with FR/EN names, all restriction flags off and no legacy name key")
 	status_page._on_delete()
-	_check(pack.get_content_defs("status").size() == 4, "deleting the new status restores the seeded statuses")
+	_check(pack.get_content_defs("status").size() == 5, "deleting the new status restores the seeded statuses")
 
 	# ------------------------------------------------------------------
 	# 2. Species page: Feat Board graph + node-mode inspector + rewards + capture/CRUD.

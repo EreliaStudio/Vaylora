@@ -1,5 +1,5 @@
 extends RefCounted
-## Starter Vaylora content: 10 abilities, 2 passives, 4 species with Feat Boards, 4 AI profiles,
+## Starter Vaylora content: 10 abilities, 2 passives, 5 statuses, 4 species with Feat Boards, 4 AI profiles,
 ## 10 unique creatures, wild/trainer/champion/league encounters with 9 teams each,
 ## one arena + town + two biomes with sub-biome wild tables, and one region.
 ## Everything is data-only and written through the regular VoxelContentPack API.
@@ -20,6 +20,7 @@ static func _attack(id: String, name: String, precision: int, target_type: Strin
 		"description": "",
 		"target_type": target_type,
 		"precision": precision,
+		"max_precision": false,
 		"range_shape": range_shape,
 		"ap_cost": ap_cost,
 		"range_min": range_min,
@@ -34,8 +35,8 @@ static func _attack(id: String, name: String, precision: int, target_type: Strin
 	return data
 
 
-static func _restrictions(prevents_move: bool = false, prevents_action: bool = false) -> Dictionary:
-	return {"prevents_move": prevents_move, "prevents_action": prevents_action}
+static func _restrictions(prevents_move: bool = false, prevents_action: bool = false, guaranteed_evasion: bool = false) -> Dictionary:
+	return {"prevents_move": prevents_move, "prevents_action": prevents_action, "guaranteed_evasion": guaranteed_evasion}
 
 
 static func _seed_statuses(pack: VoxelContentPack) -> void:
@@ -89,6 +90,22 @@ static func _seed_statuses(pack: VoxelContentPack) -> void:
 			"icon": "",
 			"effects": [],
 			"restrictions": _restrictions(true, false),
+		},
+		"phantom": {
+			"names": {"fr": "Fantomatique", "en": "Phantom"},
+			"descriptions": {
+				"fr": "Esquive toutes les attaques qui la ciblent.",
+				"en": "Dodges every attack targeting it.",
+			},
+			"default_duration": 1,
+			"stacking": "refresh",
+			"max_stacks": 1,
+			"tick_phase": "turn_end",
+			"cleansable": true,
+			"color": [0.7, 0.85, 1.0, 0.65],
+			"icon": "",
+			"effects": [],
+			"restrictions": _restrictions(false, false, true),
 		},
 		"chilled": {
 			"names": {"fr": "Gel", "en": "Chilled"},
@@ -324,7 +341,7 @@ static func _seed_abilities(pack: VoxelContentPack) -> void:
 		}),
 		"light_pulse": _attack("light_pulse", "Impulsion lumineuse", 22, "enemy", 2, 1, 4, "line", true, "none", 0, [
 			_effect("damage", {"power": 28, "damage_type": "magical", "ratios": [{"stat": "puissance", "ratio": 100.0}], "crit_allowed": true, "hits": 1}),
-		]),
+		], {"max_precision": true}),
 	}
 	var status_labels := D.localized_status_labels(pack)
 	for id in defs:

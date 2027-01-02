@@ -62,6 +62,7 @@ static func ability_page_spec() -> Dictionary:
 	config["fields"] = [
 		{"key": "target_type", "label": "Ciblage", "type": "option", "choices": D.TARGET_TYPE_CHOICES, "default": "enemy"},
 		{"key": "precision", "label": "Précision", "type": "int", "min": 0, "max": 999, "default": 10},
+		{"key": "max_precision", "label": "Précision maximale (ne rate jamais)", "type": "bool", "default": false, "hint": "Ignore l'Esquive de la cible : l'attaque touche toujours, sauf si la cible possède un statut d'Esquive garantie (fantomatique)."},
 		{"key": "range_shape", "label": "Type de portée", "type": "option", "choices": D.RANGE_SHAPE_CHOICES, "default": "single", "section": "Portée et zone"},
 		{"key": "range_min", "label": "Portée", "type": "int", "min": 0, "max": 12, "default": 0, "inline_pair": "range_max"},
 		{"key": "range_max", "label": "Portée max", "type": "int", "min": 0, "max": 12, "default": 3, "inline_pair_of": "range_min"},
@@ -140,7 +141,7 @@ static func status_page_spec() -> Dictionary:
 		"color": [0.65, 0.72, 0.82, 1.0],
 		"icon": "",
 		"effects": [],
-		"restrictions": {"prevents_move": false, "prevents_action": false},
+		"restrictions": {"prevents_move": false, "prevents_action": false, "guaranteed_evasion": false},
 	}
 	config["fields"] = [
 		{"key": "names", "label": "Noms (FR / EN)", "type": "localized", "default": {"fr": "", "en": ""}, "section": "Général"},

@@ -155,6 +155,7 @@ const STATUS_TICK_PHASE_CHOICES := [
 const STATUS_RESTRICTION_CHOICES := [
 	{"id": "prevents_move", "label": "Empêche le déplacement"},
 	{"id": "prevents_action", "label": "Empêche les actions"},
+	{"id": "guaranteed_evasion", "label": "Esquive garantie (esquive toutes les attaques)"},
 ]
 
 const FEAT_EVENT_CHOICES := [
@@ -492,9 +493,15 @@ static func team_for_badges(encounter: Dictionary, badges: int) -> Array:
 	return []
 
 
-## Deterministic hit rule (no RNG): attacker Precision + attack Precision must be strictly
-## greater than the target's Esquive. Equality is dodged.
-static func attack_hits(attacker_precision: float, attack_precision: float, target_esquive: float) -> bool:
+## Deterministic hit rule (no RNG): a target under a guaranteed-evasion (phantom) status
+## dodges every attack; otherwise a max-precision attack ("never misses") always hits;
+## otherwise attacker Precision + attack Precision must be strictly greater than the
+## target's Esquive (equality is dodged).
+static func attack_hits(attacker_precision: float, attack_precision: float, target_esquive: float, max_precision: bool = false, target_guaranteed_evasion: bool = false) -> bool:
+	if target_guaranteed_evasion:
+		return false
+	if max_precision:
+		return true
 	return attacker_precision + attack_precision > target_esquive
 
 

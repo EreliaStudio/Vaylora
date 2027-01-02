@@ -43,23 +43,29 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   percentage. Species/creature fields carry these stats and modifiers (`mod_force`,
   `mod_puissance`, `mod_defense`, `mod_resistance`, `mod_esquive`, `mod_precision`,
   `mod_crit_chance`, `mod_hp`, `mod_ap`, `mod_mp`, `mod_readiness_seconds`). Every attack
-  (`ability`) also carries an integer `precision` (0–999, default 10). Hit resolution is
-  deterministic: `attack_hits(attacker_precision, attack_precision, target_esquive)` is
-  true iff `attacker_precision + attack_precision > target_esquive` (strict; equality is
-  dodged). No RNG outside critical hits; buffs/debuffs on Esquive/Précision drive dodging
-  and accuracy. Seed keeps species Esquive slightly below basic attack totals so a small
-  Esquive investment dodges basic attacks while advanced attacks still hit.
+  (`ability`) also carries an integer `precision` (0–999, default 10) and boolean
+  `max_precision` (default false, « Précision maximale (ne rate jamais) »). Hit resolution
+  is deterministic via `attack_hits(attacker_precision, attack_precision, target_esquive,
+  max_precision = false, target_guaranteed_evasion = false)`: a `guaranteed_evasion`
+  target dodges every attack (including max precision), a `max_precision` attack otherwise
+  always hits, and otherwise the attack hits iff `attacker_precision + attack_precision >
+  target_esquive` (strict; equality is dodged). No RNG outside critical hits;
+  buffs/debuffs on Esquive/Précision drive dodging and accuracy. Seed keeps species Esquive
+  slightly below basic attack totals so a small Esquive investment dodges basic attacks
+  while advanced attacks still hit; seeded `light_pulse` is max precision.
 - **No application RNG**: `status`, `buff` and `debuff` effects have no `chance` field
   (removed from data/editor/validators/descriptions); they always apply and legacy `chance`
   keys are ignored by validators and stripped by builders. AI target policies expose no
   `random` choice. Critical hits keep `crit_chance` / `crit_allowed`; no other application
-  RNG is allowed. `Esquive`/`Précision` stats are authored for dodge/accuracy later.
+  RNG is allowed. `Esquive`/`Précision` stats feed the deterministic hit rule above.
 - **Statuses** (`status` / `statuses/`) are editable content: `names`/`descriptions`
   `{fr, en}`, `default_duration` 1–20, `stacking` refresh/stack/independent, `max_stacks`
   1–10, `tick_phase` turn_start/turn_end, `cleansable`, optional color/icon, declarative
   `effects` (status timings `STATUS_EFFECT_TIMING_CHOICES` incl. `on_apply`) and
-  `restrictions` flags (`prevents_move`, `prevents_action`). Status effects and capture
-  `has_status` conditions require existing status ids.
+  `restrictions` flags (`prevents_move`, `prevents_action`, `guaranteed_evasion`).
+  Seeded `phantom` (FR « Fantomatique », EN « Phantom ») carries
+  `guaranteed_evasion: true` and no effects; status effects and capture `has_status`
+  conditions require existing status ids.
 - **Species** capture conditions are all required (AND); `damaged_by_element` is replaced by
   `damaged_by_damage_type` (`physical`/`magical`). The Feat Board lives inside the
   species (`feat_nodes`) as an acyclic tree/graph with `requires` links and optional `pos`:
@@ -155,7 +161,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
 - Godot 4.8: `/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64`; Xvfb display `:99`
   (1400×900) for windowed screenshots/captures.
 - Before commit: run `GODOT=/home/ubuntu/godot-bin/Godot_v4.8-stable_linux.x86_64 ./scripts/test.sh`
-  (import, 151 content assertions, 363 creator assertions, starter validation, main smoke,
+  (import, 155 content assertions, 366 creator assertions, starter validation, main smoke,
   addon generic check). Update tests and docs when behavior changes.
 - Screenshots go in a **new versioned folder** under `docs/screenshots/` (e.g.
   `vaylora_creator_v12/`) and are never overwritten; use `tools/capture.gd` (options include

@@ -330,10 +330,14 @@ positions du lanceur et de la cible uniquement sur des tuiles libres/valides.
 | `puissance` | **Puissance** : statistique offensive magique | 0–999 |
 | `defense` | **Défense** : réduit les dégâts **physiques** reçus | 0–999 |
 | `resistance` | **Résistance** : réduit les dégâts **magiques** reçus | 0–999 |
+| `esquive` | **Esquive** : seuil défensif pour esquiver les attaques | 0–999 |
+| `precision` | **Précision** : stat offensive pour toucher (s'ajoute à la Précision de l'attaque) | 0–999 |
 | `crit_chance` | Chance de coup critique | 0–100 % |
 
 - **Aucun niveau, aucun XP.** Les stats effectives = stats de base de l'espèce + modificateurs
   de la créature unique + bonus de Feat Board débloqués + bonus/malus de combat actifs.
+- `esquive` et `precision` sont implémentées dans le créateur (espèces, modificateurs de
+  créature, Feat Board, buffs/debuffs) et alimentent la règle de touche déterministe (§ 4.5).
 - Les stats `attack` et `defense` actuelles sont remplacées : `attack` → `force`, `defense`
   → `defense` (physique), ajout de `puissance` et `resistance` ; `crit_chance` passe d'une
   fraction 0–1 à un pourcentage 0–100 dans le créateur cible (migration à faire).
@@ -351,9 +355,17 @@ positions du lanceur et de la cible uniquement sur des tuiles libres/valides.
   - **Mitigation** : dégâts finaux = dégâts bruts × `100 / (100 + stat défensive)`, avec
     `Défense` pour le physique et `Résistance` pour le magique.
   - Arrondi à l'entier le plus proche, **minimum 1 dégât** par touche.
-  - **Les attaques touchent toujours** : aucune chance de toucher, aucune précision.
+  - **Touche déterministe, sans RNG** : une attaque touche si
+    `Précision de la créature + Précision de l'attaque > Esquive de la cible` (comparaison
+    stricte : l'égalité est esquivée).
+  - **Précision maximale** (`max_precision`, option « ne rate jamais ») : ignore l'Esquive
+    et touche toujours.
+  - **Esquive garantie** (restriction de statut `guaranteed_evasion`, ex. statut
+    « Fantomatique ») : la cible esquive **toutes** les attaques, y compris celles à
+    Précision maximale (l'Esquive garantie est prioritaire).
   - `hits` (1–10) : chaque touche applique le calcul séparément (jet de critique par touche
-    **(proposition)**).
+    **(proposition)**). Seuls les coups critiques utilisent un tirage aléatoire
+    (`crit_chance`) ; aucune autre chance de RNG (application de statut/buff, ciblage IA).
 - **Soins / boucliers** : `base + Σ (ratio_i × stat_i)`, sans critique ni mitigation
   adverse ; le bouclier absorbe les dégâts avant les PV et expire après `duration` tours.
 - **Pas de dégâts « purs »** ni de type « élémentaire » : seuls `physical` et `magical`
@@ -369,10 +381,10 @@ Vocabulaire cible des effets (chaque effet porte un `timing`, voir la liste ci-d
 | --- | --- |
 | `damage` | `power` (base) 1–9999, `damage_type` (`physical`/`magical`), `ratios` (liste `{stat, ratio %}`), `crit_allowed`, `hits` 1–10 |
 | `heal` | `power` 1–9999, `ratios` (même principe que damage) |
-| `status` | `status_id` (statut existant, § 4.7), `duration` 1–20, `chance` 0–100 |
+| `status` | `status_id` (statut existant, § 4.7), `duration` 1–20 (application garantie, sans `chance`) |
 | `gauge` | `seconds` −30…30, `percent` −100…100 (pas les deux à zéro) |
 | `shield` | `power` 1–9999, `ratios`, `duration` 1–20 |
-| `buff` / `debuff` | `stat` (force, puissance, defense, resistance, hp, ap, mp, readiness_seconds, crit_chance), `modifier` non nul, `duration` 1–20, `chance` 0–100 |
+| `buff` / `debuff` | `stat` (hp, force, puissance, defense, resistance, esquive, precision, ap, mp, readiness_seconds, crit_chance), `modifier` non nul, `duration` 1–20 (application garantie, sans `chance`) |
 | `push` / `pull` | `distance` 1–6 |
 | `swap` | aucune valeur |
 | `cleanse` | `count` 1–10 |
@@ -390,7 +402,8 @@ Vocabulaire cible des effets (chaque effet porte un `timing`, voir la liste ci-d
 - **Descriptions automatiques** : générées en **FR et EN** depuis les effets (aucune
   description manuelle), en tenant compte des nouveaux libellés (Force, Puissance,
   Défense, Résistance, physique/magique, statuts du créateur, ratios multiples).
-- **Coefficients/portée** : `ap_cost` 0–10, `cooldown` 0–20, portée `range_min`/`range_max`
+- **Coefficients/portée** : `precision` 0–999 (défaut 10), `max_precision` booléen (défaut
+  faux), `ap_cost` 0–10, `cooldown` 0–20, portée `range_min`/`range_max`
   0–12, `area_radius` 0–6 (≥ 1 si zone ≠ `none`), `target_type` ennemi/allié/soi/tuile/tout,
   `line_of_sight` booléen.
 
@@ -406,11 +419,13 @@ Les statuts sont un **type de contenu éditable dans le créateur** (page « Sta
   moment d'application (`on_apply`, `on_turn_start`, `on_turn_end`, `on_damage_taken`,
   `on_damage_dealt`…) et cible implicite (le porteur du statut, ou l'attaquant pour les
   effets réactifs).
-- **Restrictions** : drapeaux déclaratifs (ex. `prevents_move` = Enracinement,
-  `prevents_action`…) pour les statuts qui bloquent une action.
-- Les statuts existants (`burn`, `guard`, `rooted`, `chilled`) migrent vers ce type ; les
-  effets `status` et les conditions `has_status`/`no_status` référencent des statuts
-  existants (validation croisée).
+- **Restrictions** : drapeaux déclaratifs (`prevents_move` = Enracinement,
+  `prevents_action`… et `guaranteed_evasion` = « Esquive garantie (esquive toutes les
+  attaques) », prioritaire sur `max_precision`).
+- Les statuts (`burn`, `guard`, `rooted`, `phantom` = Fantomatique avec
+  `guaranteed_evasion`, `chilled`) sont seedés comme contenu éditable ; les effets `status`
+  et les conditions `has_status`/`no_status` référencent des statuts existants (validation
+  croisée).
 - Durées : comptées en **tours de la créature porteuse** ; le tick a lieu au moment
   `tick_phase` de son tour **(proposition)**.
 - Empilement : `refresh` rafraîchit la durée, `stack` ajoute puis plafonne à `max_stacks`,
@@ -1028,3 +1043,8 @@ position. **Aucun combat n'est encore jouable.**
 | 54 | Langue du présent document | **Français**, dans `docs/CAHIER_DES_CHARGES.md` |
 | 55 | Déplacement tactique | **4 directions, 1 MP/pas, Manhattan, adjacence 4 voisins** |
 | 56 | Hauteur en combat | **Palier ajouté à la portée** + **LoS 3D**, pas de saut de falaise |
+| 57 | Touche & Esquive | **Déterministe** : `Précision créature + Précision attaque > Esquive cible` (strict, égalité esquivée), sans RNG hors critiques |
+| 58 | Précision maximale | Case `max_precision` (« ne rate jamais ») sur les attaques : ignore l'Esquive et touche toujours |
+| 59 | Fantomatique | Restriction de statut `guaranteed_evasion` : la cible esquive toutes les attaques ; statut seed `phantom` (Fantomatique) |
+| 60 | Priorité Fantomatique | L'Esquive garantie (**Fantomatique**) est prioritaire sur la Précision maximale : même une attaque « ne rate jamais » est esquivée |
+| 61 | RNG d'application | **Supprimé** : aucun `chance` sur statut/buff/debuff, aucun ciblage IA `random` ; seuls les coups critiques restent aléatoires |

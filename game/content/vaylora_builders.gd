@@ -135,6 +135,7 @@ static func build_ability(pack: VoxelContentPack, id: String, data: Dictionary) 
 		"description_params": description_data.get("params", {}),
 		"target_type": str(data.get("target_type", "enemy")),
 		"precision": _int(data.get("precision", 10), 10),
+		"max_precision": bool(data.get("max_precision", false)),
 		"range_shape": str(data.get("range_shape", data.get("pattern", "single"))),
 		"ap_cost": _int(data.get("ap_cost", 1), 1),
 		"range_min": _int(data.get("range_min", 0)),

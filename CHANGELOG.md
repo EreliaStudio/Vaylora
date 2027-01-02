@@ -2,6 +2,25 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.6.0] — 2027-01-02
+
+- **Max-precision attacks (« Précision maximale (ne rate jamais) »)**:
+  - Every attack (`ability`) gains a `max_precision` boolean (default false), edited in
+    the Attaques **Général** section, validated and exposed by the builder. A max-precision
+    attack ignores the target's Esquive and always hits.
+  - Seeded `light_pulse` (Impulsion lumineuse) uses `max_precision: true`.
+- **Guaranteed-evasion statuses (« Fantomatique »)**:
+  - New status restriction flag `guaranteed_evasion` (« Esquive garantie (esquive toutes
+    les attaques) ») in `STATUS_RESTRICTION_CHOICES`, the Statuts restriction flags editor,
+    validators and builders.
+  - New seeded status `phantom` (FR « Fantomatique », EN « Phantom », no declarative
+    effects) with `guaranteed_evasion: true`; seed now holds 5 statuses.
+  - Precedence: a `guaranteed_evasion` target dodges every attack, including
+    `max_precision` ones. `VayloraDefs.attack_hits(attacker_precision, attack_precision,
+    target_esquive, max_precision = false, target_guaranteed_evasion = false)` implements
+    this order: guaranteed evasion → max precision → `attacker + attack precision > esquive`.
+- Tests: content **155**, creator **366** → **521 assertions** green. Starter pack **1.7.0**.
+
 ## [0.5.0] — 2027-01-02
 
 - **Attack precision stat + deterministic hit rule**:

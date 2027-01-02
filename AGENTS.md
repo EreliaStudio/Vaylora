@@ -153,7 +153,7 @@ messages are **French** (matching the Godot Voxel Framework Studio conventions).
   also carry `target` (`self` default, `trigger_target`, `event_source`, `all_allies`,
   `all_enemies`), validated and normalized by builders, and descriptions mention non-self
   targets. Effects editor supports ↑/↓ reorder and duplicate (order is significant); the
-  `+ Ratio` and `Ajouter un effet` primary buttons are centered, larger and placed after their
+  `Ajouter un ratio` and `Ajouter un effet` primary buttons are centered, larger and placed after their
   lists. Feat Board passive rewards must reference an existing `kind = passive` definition.
   Legacy single-kind
   ability fields (and legacy `scaling_stat`/`attack` stats in old data) migrate automatically

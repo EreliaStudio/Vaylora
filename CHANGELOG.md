@@ -2,6 +2,11 @@
 
 All notable changes to Vaylora are recorded here.
 
+## [0.8.1] — 2027-01-02
+
+- Effects editor: the centered light-blue ratio button is now labelled **« Ajouter un ratio »**
+  instead of « + Ratio ».
+
 ## [0.8.0] — 2027-01-02
 
 - **Unified Passifs & Statuts content type**:

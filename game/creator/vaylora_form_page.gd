@@ -1856,12 +1856,12 @@ func _build_effect_ratios_editor(parent: VBoxContainer, effect: Dictionary, effe
 				_rebuild_custom(entry)
 		)
 		ratio_row.add_child(remove_ratio)
-	var add_ratio_button := Ui.button("+ Ratio", true, false, false)
+	var add_ratio_button := Ui.button("Ajouter un ratio", true, false, false)
 	add_ratio_button.name = "EffectAddRatio_%d" % effect_index
 	add_ratio_button.disabled = available_stat == ""
 	add_ratio_button.tooltip_text = "Ajouter un ratio de statistique" if available_stat != "" else "Tous les ratios disponibles sont utilisés"
 	add_ratio_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	add_ratio_button.custom_minimum_size = Vector2(140, 38)
+	add_ratio_button.custom_minimum_size = Vector2(180, 38)
 	add_ratio_button.add_theme_font_size_override("font_size", 14)
 	parent.add_child(add_ratio_button)
 	add_ratio_button.pressed.connect(func() -> void:
